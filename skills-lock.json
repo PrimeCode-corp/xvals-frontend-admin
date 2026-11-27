@@ -1,0 +1,117 @@
+{
+  "version": 2,
+  "skills": {
+    "axios": {
+      "source": "claude-dev-suite/claude-dev-suite",
+      "commit": "b6a8182be20e76fc2744877af3126d1e58779876",
+      "sourceType": "github",
+      "skillPath": "skills/api-integration/axios/SKILL.md",
+      "computedHash": "8cd3dbdbc68daffdba376b2854a55dc43f79902fa2d208618a0e211a429a3052"
+    },
+    "css": {
+      "source": "Mindrally/skills",
+      "commit": "7682ca77710e0971eab4e0ae5dddfa281aea0ba5",
+      "sourceType": "github",
+      "skillPath": "css/SKILL.md",
+      "computedHash": "58f40c8c494dc793143130ea6b8fbceeed058ce2c5d304181f13a67975bd4f6e"
+    },
+    "frontend-architecture": {
+      "source": "sickn33/agentic-awesome-skills",
+      "commit": "560a2b034d8ce3eb90445841ab6a53df7132926a",
+      "sourceType": "github",
+      "skillPath": "skills/frontend-architecture/SKILL.md",
+      "computedHash": "177404ae36c8d86df6e0cab3c6527df6560f48702fc05ee56951bba6c94df8d2"
+    },
+    "msw": {
+      "source": "anivar/msw-skill",
+      "commit": "bab7f87c3c2b504fce730752f5c771d290058841",
+      "sourceType": "github",
+      "skillPath": "SKILL.md",
+      "computedHash": "e1eb5cfe34902f11492b76f53d694396c86033b6f66643e9ebee92c6278517ba"
+    },
+    "react-hook-form": {
+      "source": "pproenca/dot-skills",
+      "commit": "cf93c57cac89d6fc3e4194686000411567f5caf3",
+      "sourceType": "github",
+      "skillPath": "skills/.curated/react-hook-form/SKILL.md",
+      "computedHash": "1bf04dd22b6b89e075c1418fe864698ae9973fdd6a0a93d76c69bdd7edcacb27"
+    },
+    "react-query": {
+      "source": "umxr/react-query-skills",
+      "commit": "f3a5a67685f72a1f052bfec873b4e3a0dfaf2d15",
+      "sourceType": "github",
+      "skillPath": "skills/react-query/SKILL.md",
+      "computedHash": "c65de578a7728203883acee742bdff52dd41d7ad3f5854a432313b6d0f9f67d8"
+    },
+    "react-router-declarative-mode": {
+      "source": "remix-run/agent-skills",
+      "commit": "33578aae4aa36a90c9f8f602105a1ccb0f4efe45",
+      "sourceType": "github",
+      "skillPath": "skills/react-router-declarative-mode/SKILL.md",
+      "computedHash": "78be5e86612107430112a043ff0f501c5177db8f12ce5e069245442e891e11b8"
+    },
+    "react-vite-best-practices": {
+      "source": "AsyrafHussin/agent-skills",
+      "commit": "1aa0ff717c10309226c9e678f00873976450fd76",
+      "sourceType": "github",
+      "skillPath": "skills/react-vite-best-practices/SKILL.md",
+      "computedHash": "db8e3e2224aa28562593fb65b9e588fa71a5568e641958b935006bd288d71f4c"
+    },
+    "shadcn": {
+      "source": "shadcn-ui/ui",
+      "commit": "0e5b2e621a9ee4cf6a604bbe6c5c0d5b70561eb4",
+      "sourceType": "github",
+      "skillPath": "skills/shadcn/SKILL.md",
+      "computedHash": "388962d16c7a4f13aaeee0d8f128e50a87df8553d42ef7988c39c0e1c74a40e8"
+    },
+    "tailwind-best-practices": {
+      "source": "AsyrafHussin/agent-skills",
+      "commit": "1aa0ff717c10309226c9e678f00873976450fd76",
+      "sourceType": "github",
+      "skillPath": "skills/tailwind-best-practices/SKILL.md",
+      "computedHash": "c303ae9e7a9cb9610e517557a5998db3fe7a44a6e338cadce56a0701503b4a55"
+    },
+    "typescript-best-practices": {
+      "source": "alleneubank/claude-code",
+      "commit": "2921eb8a685a2589c4c3e6ecbc8eaa12ffadde73",
+      "sourceType": "github",
+      "skillPath": ".claude/skills/typescript-best-practices/SKILL.md",
+      "computedHash": "d065b2fb622db8649e0483f465eaea6aef22af2cf1eef0f57c00ba7a1c9770d9"
+    },
+    "vercel-react-best-practices": {
+      "source": "vercel-labs/agent-skills",
+      "commit": "5a37a6329fbad3666c3207392a6a7c0110e92efb",
+      "sourceType": "github",
+      "skillPath": "skills/react-best-practices/SKILL.md",
+      "computedHash": "7991ed4fbecdac23f47c1a40c243e00a212a9e7f3604db93959b3ae11dffe299"
+    },
+    "vite": {
+      "source": "antfu/skills",
+      "commit": "0ecc25a6dcc805074133f7315fb6965450c70990",
+      "sourceType": "github",
+      "skillPath": "skills/vite/SKILL.md",
+      "computedHash": "db9eea82d8bf6ce0f60a4a1d94a626c718df7d97160b5f1d5b150647e0c401b3"
+    },
+    "vitest": {
+      "source": "antfu/skills",
+      "commit": "0ecc25a6dcc805074133f7315fb6965450c70990",
+      "sourceType": "github",
+      "skillPath": "skills/vitest/SKILL.md",
+      "computedHash": "bd95e41d66d76da9008893c9bc48c30f0a68f352cd2b00017767f5e4c129501d"
+    },
+    "zod": {
+      "source": "anivar/zod-skill",
+      "commit": "619b0fbd142f83eeee0c0a54efbd4352672aa51f",
+      "sourceType": "github",
+      "skillPath": "SKILL.md",
+      "computedHash": "793927aa212b35df7438c59445a76f3bc3c6e3d82a4a627f33b411bc30ec1e74"
+    },
+    "zustand-5": {
+      "source": "Gentleman-Programming/Gentleman-Skills",
+      "commit": "c8036a37893679dc5e942484975405d39689c63b",
+      "sourceType": "github",
+      "skillPath": "curated/zustand-5/SKILL.md",
+      "computedHash": "688aa72ffa2e6cb3e26dabb0e03c40e958d94faccede5ab4f2f74047ac63e8e3"
+    }
+  }
+}
