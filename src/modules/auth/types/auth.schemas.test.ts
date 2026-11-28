@@ -9,27 +9,27 @@ const fieldErrors = (input: unknown) => {
 }
 
 describe('loginFormSchema', () => {
-  it('acepta un email y una contraseña válidos', () => {
-    const result = loginFormSchema.safeParse({ email: 'ana@example.com', password: 'secreto' })
+  it('acepta un usuario y una contraseña', () => {
+    const result = loginFormSchema.safeParse({ username: 'test', password: 'test' })
     expect(result.success).toBe(true)
   })
 
   it('rechaza campos vacíos con mensajes claros', () => {
-    expect(fieldErrors({ email: '', password: '' })).toEqual({
-      email: ['El email es obligatorio'],
+    expect(fieldErrors({ username: '', password: '' })).toEqual({
+      username: ['El usuario es obligatorio'],
       password: ['La contraseña es obligatoria'],
     })
   })
 
-  it('rechaza un email con formato inválido', () => {
-    expect(fieldErrors({ email: 'no-es-un-email', password: 'secreto' })).toEqual({
-      email: ['Ingresa un email válido'],
+  it('un usuario con solo espacios cuenta como vacío', () => {
+    expect(fieldErrors({ username: '   ', password: 'test' })).toEqual({
+      username: ['El usuario es obligatorio'],
     })
   })
 
   it('rechaza si faltan campos', () => {
     const errors = fieldErrors({})
-    expect(errors.email).toBeDefined()
+    expect(errors.username).toBeDefined()
     expect(errors.password).toBeDefined()
   })
 })

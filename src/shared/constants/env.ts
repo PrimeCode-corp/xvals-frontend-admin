@@ -8,6 +8,11 @@ const envSchema = z.object({
         ? 'falta. Defínela en tu archivo .env (copia .env.example)'
         : `debe ser una URL http(s) válida y se recibió "${String(issue.input)}"`,
   }),
+  /**
+   * Emula el login en el navegador (usuario `test`, contraseña `test`) mientras el backend no
+   * tenga `POST /auth/login`. Nunca la actives en producción.
+   */
+  VITE_AUTH_MOCK: z.stringbool({ error: 'debe ser "true" o "false"' }).optional().default(false),
 })
 
 export type Env = z.infer<typeof envSchema>

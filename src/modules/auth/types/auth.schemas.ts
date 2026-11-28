@@ -16,9 +16,7 @@ export const loginResponseSchema = z.object({
 // Request y formulario
 
 export const loginRequestSchema = z.object({
-  email: z.email({
-    error: (issue) => (issue.input === '' ? 'El email es obligatorio' : 'Ingresa un email válido'),
-  }),
+  username: z.string().trim().min(1, 'El usuario es obligatorio'),
   password: z.string().min(1, 'La contraseña es obligatoria'),
 })
 

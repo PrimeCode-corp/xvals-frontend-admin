@@ -23,12 +23,12 @@ Plantilla base para proyectos React con arquitectura modular.
 
 ## Arquitectura
 
-El código se organiza según la skill `frontend-architecture`. `src/app/` es la capa de aplicación: providers, router, layouts y el `QueryClient`. `src/modules/` contiene un módulo por funcionalidad (por ejemplo `auth` y `home`), cada uno con sus páginas, hooks, store, servicios, constantes y tipos, y un `index.ts` que es su única API pública. `src/shared/` reúne lo que usan dos o más módulos: el `apiClient`, los componentes de shadcn, `cn()` y demás utilidades. Entre módulos solo se importa por el barrel (`@/modules/{modulo}`), `shared` nunca importa de `modules`, los datos del servidor viven en TanStack Query y el estado de UI y sesión en Zustand. El módulo `auth` sirve de ejemplo completo.
+El código se organiza según la skill `frontend-architecture`. `src/app/` es la capa de aplicación: providers, router, layouts y el `QueryClient`. `src/modules/` contiene un módulo por funcionalidad (`auth`, `dashboard`, `participants`, `chat`, `deliveries`, `integrations`, `api-reference`, `invitation`, `assistant`, `system`), cada uno con sus páginas, hooks, store, servicios, constantes y tipos, y un `index.ts` que es su única API pública. `src/shared/` reúne lo que usan dos o más módulos: el `apiClient`, los componentes de shadcn, `cn()` y demás utilidades. Entre módulos solo se importa por el barrel (`@/modules/{modulo}`), `shared` nunca importa de `modules`, los datos del servidor viven en TanStack Query y el estado de UI y sesión en Zustand. El módulo `auth` sirve de ejemplo completo.
 
 ```
 src/
 ├── app/        # providers (incl. AppErrorBoundary), router, layouts, query-client, página 404
-├── modules/    # auth (ejemplo completo), home
+├── modules/    # auth, dashboard, participants, chat, deliveries, integrations, api-reference, invitation, assistant, system
 ├── shared/     # api-client, components/ui (shadcn), constants/env, utils/cn, hooks, types
 └── test/       # setup de Vitest, MSW (server + handlers), renderWithProviders
 ```

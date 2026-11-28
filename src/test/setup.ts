@@ -2,9 +2,28 @@ import '@testing-library/jest-dom/vitest'
 import { cleanup } from '@testing-library/react'
 import { afterAll, afterEach, beforeAll } from 'vitest'
 
+import { useAssistantWidgetStore } from '@/modules/assistant'
 import { useAuthSessionStore } from '@/modules/auth'
+import { useChatConversationStore } from '@/modules/chat'
+import { useDeliveriesFiltersStore } from '@/modules/deliveries'
+import { useParticipantsFiltersStore } from '@/modules/participants'
 
 import { server } from './msw/server'
+
+// jsdom no implementa matchMedia (lo usa el Sidebar para detectar móvil).
+if (!window.matchMedia) {
+  window.matchMedia = (query: string) =>
+    ({
+      matches: false,
+      media: query,
+      onchange: null,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+      addListener: () => {},
+      removeListener: () => {},
+      dispatchEvent: () => false,
+    }) satisfies MediaQueryList
+}
 
 // MSW 3: `onUnhandledFrame` reemplaza a `onUnhandledRequest` y cubre también WebSocket.
 beforeAll(() => server.listen({ onUnhandledFrame: 'error' }))
@@ -13,6 +32,10 @@ afterEach(() => {
   cleanup()
   server.resetHandlers()
   useAuthSessionStore.getState().reset()
+  useParticipantsFiltersStore.getState().reset()
+  useDeliveriesFiltersStore.getState().reset()
+  useChatConversationStore.getState().reset()
+  useAssistantWidgetStore.getState().reset()
   localStorage.clear()
 })
 

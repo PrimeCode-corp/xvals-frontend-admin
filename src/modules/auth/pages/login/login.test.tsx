@@ -23,17 +23,17 @@ describe('LoginPage', () => {
 
     await user.click(screen.getByRole('button', { name: 'Ingresar' }))
 
-    expect(await screen.findByText('El email es obligatorio')).toBeInTheDocument()
+    expect(await screen.findByText('El usuario es obligatorio')).toBeInTheDocument()
     expect(screen.getByText('La contraseña es obligatoria')).toBeInTheDocument()
-    expect(screen.getByLabelText('Email')).toHaveAttribute('aria-invalid', 'true')
+    expect(screen.getByLabelText('Usuario')).toHaveAttribute('aria-invalid', 'true')
     // RHF enfoca el primer campo inválido: el ref de register llega al <input> de Base UI.
-    expect(screen.getByLabelText('Email')).toHaveFocus()
+    expect(screen.getByLabelText('Usuario')).toHaveFocus()
   })
 
   it('con credenciales válidas inicia sesión y redirige', async () => {
     const { user } = renderLogin()
 
-    await user.type(screen.getByLabelText('Email'), 'ana@example.com')
+    await user.type(screen.getByLabelText('Usuario'), 'ana')
     await user.type(screen.getByLabelText('Contraseña'), 'secreto')
     await user.click(screen.getByRole('button', { name: 'Ingresar' }))
 

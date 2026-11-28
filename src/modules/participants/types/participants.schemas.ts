@@ -1,0 +1,110 @@
+import { z } from 'zod'
+
+// Estados
+
+export const participantStatusSchema = z.enum(['pendiente', 'confirmado', 'rechazado', 'cancelado'])
+
+/** Estado de un envío (WhatsApp o correo). */
+export const deliveryStatusSchema = z.enum(['en_cola', 'enviado', 'entregado', 'leido', 'fallido'])
+
+// Respuestas de la API
+
+export const lastDeliverySchema = z.object({
+  estado: deliveryStatusSchema.nullish(),
+  error_detalle: z.string().nullish(),
+  proveedor_id: z.string().nullish(),
+})
+
+/** Asistente registrado en un pase (titular o acompañante). */
+export const participantPassSchema = z.object({
+  numero: z.number(),
+  es_titular: z.boolean().nullish(),
+  nombre_completo: z.string().nullish(),
+  dni: z.string().nullish(),
+  fecha_nacimiento: z.string().nullish(),
+  edad: z.number().nullish(),
+})
+
+export const participantSchema = z.object({
+  id: z.number(),
+  token: z.string(),
+  nombre_completo: z.string(),
+  telefono: z.string().nullish(),
+  correo: z.string().nullish(),
+  dni: z.string().nullish(),
+  pases_asignados: z.number(),
+  pases_confirmados: z.number().nullish(),
+  estado: participantStatusSchema,
+  notas_internas: z.string().nullish(),
+  respondido_en: z.string().nullish(),
+  ultimo_envio: lastDeliverySchema.nullish(),
+  ultimo_envio_correo: lastDeliverySchema.nullish(),
+  restricciones_alimentarias: z.string().nullish(),
+  consentimiento: z.boolean().nullish(),
+  consentimiento_en: z.string().nullish(),
+  mensaje_para_quinceanera: z.string().nullish(),
+  pases: z.array(participantPassSchema).nullish(),
+})
+
+export const participantListSchema = z.array(participantSchema)
+
+/** Resultado de enviar la invitación a un participante (WhatsApp o correo). */
+export const sendInvitationResultSchema = z.object({
+  success: z.boolean(),
+  error: z.string().nullish(),
+  sandbox: z.boolean().nullish(),
+})
+
+// Formularios
+
+const nombreSchema = z.string().trim().min(1, 'El nombre es obligatorio').max(150)
+const correoSchema = z.union([z.literal(''), z.email({ error: 'Ingresa un correo válido' })])
+const pasesAsignadosSchema = z
+  .number({ error: 'Ingresa un número' })
+  .int('Debe ser un número entero')
+  .min(1, 'Mínimo 1 pase')
+  .max(20, 'Máximo 20 pases')
+
+export const createParticipantFormSchema = z.object({
+  nombre_completo: nombreSchema,
+  telefono: z.string().trim().min(1, 'El celular es obligatorio'),
+  correo: correoSchema,
+  pases_asignados: pasesAsignadosSchema,
+  notas_internas: z.string(),
+})
+
+/** Estados que se pueden asignar desde el panel. */
+export const editableParticipantStatusSchema = participantStatusSchema.exclude(['cancelado'])
+
+export const editParticipantFormSchema = z
+  .object({
+    nombre_completo: nombreSchema,
+    telefono: z.string().trim(),
+    correo: correoSchema,
+    pases_asignados: pasesAsignadosSchema,
+    estado: editableParticipantStatusSchema,
+    pases_confirmados: z
+      .number({ error: 'Ingresa un número' })
+      .int()
+      .min(0, 'No puede ser negativo'),
+    notas_internas: z.string(),
+  })
+  .refine((data) => data.pases_confirmados <= data.pases_asignados, {
+    error: 'No puede superar los pases asignados',
+    path: ['pases_confirmados'],
+  })
+
+// Requests
+
+export type CreateParticipantRequest = z.infer<typeof createParticipantFormSchema>
+export type UpdateParticipantRequest = Partial<z.infer<typeof editParticipantFormSchema>>
+
+export type ParticipantStatus = z.infer<typeof participantStatusSchema>
+export type EditableParticipantStatus = z.infer<typeof editableParticipantStatusSchema>
+export type DeliveryStatus = z.infer<typeof deliveryStatusSchema>
+export type LastDelivery = z.infer<typeof lastDeliverySchema>
+export type ParticipantPass = z.infer<typeof participantPassSchema>
+export type Participant = z.infer<typeof participantSchema>
+export type SendInvitationResult = z.infer<typeof sendInvitationResultSchema>
+export type CreateParticipantFormValues = z.infer<typeof createParticipantFormSchema>
+export type EditParticipantFormValues = z.infer<typeof editParticipantFormSchema>

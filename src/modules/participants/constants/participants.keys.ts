@@ -1,0 +1,10 @@
+/** Query key factory del módulo participants. */
+export const participantsKeys = {
+  all: ['participants'] as const,
+  lists: () => [...participantsKeys.all, 'list'] as const,
+  create: () => [...participantsKeys.all, 'create'] as const,
+  update: () => [...participantsKeys.all, 'update'] as const,
+  remove: () => [...participantsKeys.all, 'remove'] as const,
+  sendWhatsApp: () => [...participantsKeys.all, 'send-whatsapp'] as const,
+  sendEmail: () => [...participantsKeys.all, 'send-email'] as const,
+} as const

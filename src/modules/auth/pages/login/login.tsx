@@ -1,17 +1,21 @@
 import { zodResolver } from '@hookform/resolvers/zod'
+import { FlaskConical } from 'lucide-react'
 import { useForm } from 'react-hook-form'
 import { useLocation, useNavigate } from 'react-router'
 
+import { Callout } from '@/shared/components/callout'
 import { Button } from '@/shared/components/ui/button'
 import { Field, FieldError, FieldGroup, FieldLabel } from '@/shared/components/ui/field'
 import { Input } from '@/shared/components/ui/input'
+import { env } from '@/shared/constants/env'
 
 import { useLogin } from '../../hooks/useLogin'
+import { MOCK_CREDENTIALS } from '../../services/auth.mock'
 import { type LoginFormValues, loginFormSchema } from '../../types/auth.schemas'
 import { getRedirectPath } from '../../utils/redirect'
 import { loginStyles as styles } from './login.styles'
 
-const DEFAULT_VALUES: LoginFormValues = { email: '', password: '' }
+const DEFAULT_VALUES: LoginFormValues = { username: '', password: '' }
 
 export function LoginPage() {
   const navigate = useNavigate()
@@ -41,18 +45,25 @@ export function LoginPage() {
         <p className={styles.subtitle}>Ingresa tus credenciales para continuar.</p>
       </header>
 
+      {env.VITE_AUTH_MOCK && (
+        <Callout tone="warning" icon={FlaskConical} title="Login de prueba">
+          El backend aún no tiene login. Entra con usuario{' '}
+          <code className={styles.code}>{MOCK_CREDENTIALS.username}</code> y contraseña{' '}
+          <code className={styles.code}>{MOCK_CREDENTIALS.password}</code>.
+        </Callout>
+      )}
+
       <form noValidate onSubmit={handleSubmit(onSubmit)}>
         <FieldGroup>
-          <Field data-invalid={!!errors.email}>
-            <FieldLabel htmlFor="email">Email</FieldLabel>
+          <Field data-invalid={!!errors.username}>
+            <FieldLabel htmlFor="username">Usuario</FieldLabel>
             <Input
-              id="email"
-              type="email"
-              autoComplete="email"
-              aria-invalid={!!errors.email}
-              {...register('email')}
+              id="username"
+              autoComplete="username"
+              aria-invalid={!!errors.username}
+              {...register('username')}
             />
-            <FieldError errors={[errors.email]} />
+            <FieldError errors={[errors.username]} />
           </Field>
 
           <Field data-invalid={!!errors.password}>

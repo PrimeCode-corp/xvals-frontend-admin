@@ -3,6 +3,7 @@ import axios, { AxiosError } from 'axios'
 import { env } from '@/shared/constants/env'
 
 export { getErrorMessage } from './get-error-message'
+export { getErrorResponseData, getFieldErrors, parseFieldErrors } from './get-field-errors'
 
 type AuthTokenGetter = () => string | null | undefined
 type UnauthorizedHandler = (error: AxiosError) => void

@@ -9,7 +9,7 @@ import { renderHookWithProviders } from '@/test/render'
 import { useAuthSessionStore } from '../stores/auth.store'
 import { useLogin } from './useLogin'
 
-const credentials = { email: 'ana@example.com', password: 'secreto' }
+const credentials = { username: 'ana', password: 'secreto' }
 
 describe('useLogin', () => {
   it('con credenciales válidas guarda la sesión', async () => {
@@ -19,7 +19,7 @@ describe('useLogin', () => {
 
     await waitFor(() => expect(result.current.isSuccess).toBe(true))
     expect(useAuthSessionStore.getState().token).toBe(TEST_TOKEN)
-    expect(useAuthSessionStore.getState().user?.email).toBe(credentials.email)
+    expect(useAuthSessionStore.getState().user?.name).toBe(credentials.username)
   })
 
   it('con 401 falla, no guarda sesión y expone el mensaje del backend', async () => {

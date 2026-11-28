@@ -1,0 +1,68 @@
+import { cn } from '@/shared/utils/cn'
+
+// Estilos de la página y de sus componentes (components/), con las medidas del panel original.
+export const participantsStyles = {
+  page: cn('flex flex-col gap-5'),
+  stats: cn('grid grid-cols-2 gap-4 max-[480px]:gap-2.5 min-[1100px]:grid-cols-4'),
+  card: cn('gap-0 py-0'),
+  // Barra de herramientas de la tabla
+  toolbar: cn('flex flex-wrap items-center gap-3 border-b px-5 py-3.5'),
+  search: cn('w-[300px] max-w-full'),
+  toolbarEnd: cn('flex items-center gap-2'),
+  spin: cn('animate-spin'),
+  // Celdas
+  person: cn('flex min-w-[220px] items-center gap-3'),
+  personText: cn('min-w-0'),
+  title: cn('font-semibold text-foreground'),
+  sub: cn('mt-px max-w-[260px] truncate text-xs text-muted-foreground'),
+  stack: cn('flex flex-col items-start gap-1.5'),
+  mono: cn('font-mono text-[12.5px] text-foreground'),
+  muted: cn('text-faint'),
+  passes: cn('min-w-24'),
+  passesNumbers: cn('font-semibold text-foreground tabular-nums'),
+  passesTotal: cn('font-medium text-faint'),
+  meter: cn('mt-1.5 w-20 rounded-[4px] [&_[data-slot=progress-indicator]]:bg-success-solid'),
+  channelLine: cn('inline-flex items-center gap-1.5 [&>svg]:size-3.5 [&>svg]:text-faint'),
+  actionsCell: cn('text-right'),
+  rowActions: cn('inline-flex items-center justify-end gap-0.5'),
+  iconButton: cn('text-muted-foreground disabled:opacity-35'),
+  whatsappButton: cn('hover:bg-whatsapp-bg hover:text-whatsapp'),
+  primaryButton: cn('hover:bg-accent hover:text-primary'),
+  emptyCell: cn('p-0'),
+  // Formularios
+  formGrid: cn('grid gap-x-[18px] gap-y-4 sm:grid-cols-2'),
+  span2: cn('sm:col-span-2'),
+  dialogWide: cn('sm:max-w-[560px]'),
+  dialogLarge: cn('sm:max-w-[760px]'),
+  dialogFooter: cn('mt-5'),
+  dialogHeader: cn('flex-row items-start gap-3 pr-8'),
+  dialogIcon: cn(
+    'grid size-[38px] shrink-0 place-items-center rounded-[14px] bg-accent text-primary [&_svg]:size-[19px]',
+  ),
+  // Vista previa
+  previewTabs: cn('mb-[18px]'),
+  waPreview: cn('overflow-hidden rounded-xl border'),
+  waHeader: cn('flex items-center gap-2.5 bg-[#075e54] px-3.5 py-2.5 text-white'),
+  waAvatar: cn('grid size-8 place-items-center rounded-full bg-white/20 text-xs font-semibold'),
+  waHeaderName: cn('block text-[13.5px] font-semibold'),
+  waHeaderSub: cn('block text-[11.5px] opacity-80'),
+  waBody: cn('bg-[#efeae2] px-4 py-[18px]'),
+  waBubble: cn(
+    'max-w-[340px] rounded-[0_10px_10px_10px] bg-white p-[5px] text-[13.5px] text-[#111b21] shadow-[0_1px_1px_rgb(0_0_0/0.08)]',
+  ),
+  waImage: cn('block w-full rounded-[7px]'),
+  waText: cn('flex flex-col gap-1.5 px-1.5 pt-2 pb-0.5 leading-[1.45]'),
+  waCode: cn('font-mono text-[11.5px] break-all text-[#027eb5]'),
+  waTime: cn('px-1.5 pb-0.5 text-right text-[11px] text-[#667781]'),
+  previewNote: cn('mt-3'),
+  detailGrid: cn('grid grid-cols-2 gap-2.5'),
+  detailItem: cn('min-w-0 rounded-lg border bg-surface-2 px-3 py-2.5'),
+  detailLabel: cn(
+    'flex items-center gap-1 text-[11.5px] font-semibold tracking-[0.04em] text-faint uppercase [&_svg]:size-[11px]',
+  ),
+  detailValue: cn('mt-0.5 block text-[13.5px] font-semibold wrap-anywhere text-foreground'),
+  sectionLabel: cn('mt-5 mb-2.5 font-display text-[19px] font-semibold text-foreground'),
+  miniTable: cn('overflow-x-auto rounded-[10px] border'),
+  message: cn('mt-3'),
+  previewLinks: cn('mt-4 flex flex-wrap gap-2'),
+} as const

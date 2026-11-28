@@ -1,0 +1,142 @@
+import { z } from 'zod'
+
+import { calculateAge } from '../utils/age'
+
+export const DNI_REGEX = /^[0-9]{8}$/
+
+// Respuestas de la API (GET /invitados/token/:token/)
+
+export const invitationStatusSchema = z.enum(['pendiente', 'confirmado', 'rechazado', 'cancelado'])
+
+export const invitationEventSchema = z.object({
+  nombre_quinceanera: z.string().nullish(),
+  fecha: z.string().nullish(),
+  hora: z.string().nullish(),
+  lugar_nombre: z.string().nullish(),
+  lugar_maps_url: z.string().nullish(),
+  codigo_vestimenta: z.string().nullish(),
+})
+
+export const companionSchema = z.object({
+  nombre_completo: z.string().nullish(),
+  dni: z.string().nullish(),
+  fecha_nacimiento: z.string().nullish(),
+})
+
+export const invitationSchema = z.object({
+  nombre_completo: z.string(),
+  pases_asignados: z.number(),
+  pases_confirmados: z.number().nullish(),
+  estado: invitationStatusSchema,
+  respondido_en: z.string().nullish(),
+  mensaje_para_quinceanera: z.string().nullish(),
+  dni: z.string().nullish(),
+  fecha_nacimiento: z.string().nullish(),
+  restricciones_alimentarias: z.string().nullish(),
+  consentimiento: z.boolean().nullish(),
+  acompanantes: z.array(companionSchema).nullish(),
+  evento: invitationEventSchema.nullish(),
+})
+
+// Respuesta de POST /invitados/token/:token/
+
+export const invitationResponseResultSchema = z.object({
+  success: z.boolean(),
+  estado: invitationStatusSchema.nullish(),
+  pases_confirmados: z.number().nullish(),
+  respondido_en: z.string().nullish(),
+  error: z.string().nullish(),
+})
+
+// Formulario de confirmación
+
+const companionFormSchema = z.object({
+  nombre_completo: z.string().trim().max(150),
+  dni: z.string().trim(),
+  fecha_nacimiento: z.string(),
+})
+
+/**
+ * Las reglas de "Confirmar asistencia". Para "No podré asistir" solo se envía el mensaje,
+ * sin validar el resto.
+ */
+export const invitationFormSchema = z
+  .object({
+    pases: z.number().int().min(1),
+    dni: z.string().trim(),
+    fecha_nacimiento: z.string(),
+    restricciones_alimentarias: z.string().trim().max(255),
+    mensaje: z.string().trim(),
+    consentimiento: z.boolean(),
+    acompanantes: z.array(companionFormSchema),
+  })
+  .superRefine((data, ctx) => {
+    if (!DNI_REGEX.test(data.dni)) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['dni'],
+        message: 'Ingresa un DNI válido de 8 dígitos.',
+        input: data.dni,
+      })
+    }
+    if (!data.fecha_nacimiento) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['fecha_nacimiento'],
+        message: 'Ingresa tu fecha de nacimiento.',
+        input: data.fecha_nacimiento,
+      })
+    } else if (calculateAge(data.fecha_nacimiento) === null) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['fecha_nacimiento'],
+        message: 'Fecha de nacimiento no válida.',
+        input: data.fecha_nacimiento,
+      })
+    }
+    if (!data.consentimiento) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['consentimiento'],
+        message: 'Debes aceptar el tratamiento de datos para confirmar.',
+        input: data.consentimiento,
+      })
+    }
+    // Solo cuentan los acompañantes de los pases elegidos (el titular usa el primero).
+    data.acompanantes.slice(0, data.pases - 1).forEach((companion, i) => {
+      if (companion.dni && !DNI_REGEX.test(companion.dni)) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['acompanantes', i, 'dni'],
+          message: 'DNI de 8 dígitos.',
+          input: companion.dni,
+        })
+      }
+    })
+  })
+
+// Requests
+
+export interface IConfirmInvitationRequest {
+  estado: 'confirmado'
+  mensaje: string
+  pases_confirmados: number
+  dni: string
+  fecha_nacimiento: string
+  restricciones_alimentarias: string
+  consentimiento: boolean
+  acompanantes: { nombre_completo: string; dni: string; fecha_nacimiento: string | null }[]
+}
+
+export interface IDeclineInvitationRequest {
+  estado: 'rechazado'
+  mensaje: string
+}
+
+export type InvitationResponseRequest = IConfirmInvitationRequest | IDeclineInvitationRequest
+
+export type InvitationStatus = z.infer<typeof invitationStatusSchema>
+export type InvitationEvent = z.infer<typeof invitationEventSchema>
+export type Invitation = z.infer<typeof invitationSchema>
+export type InvitationResponseResult = z.infer<typeof invitationResponseResultSchema>
+export type InvitationFormValues = z.infer<typeof invitationFormSchema>

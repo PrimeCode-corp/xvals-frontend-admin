@@ -91,7 +91,9 @@ La arquitectura sigue la skill `frontend-architecture` (`.claude/skills/frontend
 
 ### UI
 
-- Los componentes de shadcn viven en `src/shared/components/ui/`. Se agregan con `npx shadcn@latest add <componente>` y no se reescriben a mano.
+- Los componentes de shadcn viven en `src/shared/components/ui/`. Se agregan con `npx shadcn@latest add <componente>`, nunca se crean desde cero a mano.
+- Cuando la UI necesite personalizarse (identidad visual, medidas, variantes nuevas como `whatsapp` en `Button`), se pueden editar a mano los estilos y las variantes de esos componentes. Mantén su estructura y su API (props, `data-slot`, primitivas de Base UI) y cambia solo clases y variantes.
+- Antes de volver a correr `npx shadcn@latest add` sobre un componente ya personalizado, responde "no" a sobrescribirlo (o revisa el diff después). Si no, se pierden los cambios.
 - Después de `npx shadcn@latest add`, corre `npm run format`.
 - La base es Base UI, no Radix: para triggers personalizados usa la prop `render`, no `asChild`.
 - Para combinar clases usa `cn` de `@/shared/utils/cn`. Los componentes que genera shadcn pueden importar `cn` directamente del paquete `cn`; es la misma función, déjalos como vienen.

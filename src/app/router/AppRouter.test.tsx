@@ -1,5 +1,6 @@
 import { QueryClientProvider } from '@tanstack/react-query'
 import { render, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
 
 import { useAuthSessionStore } from '@/modules/auth'
@@ -36,18 +37,41 @@ describe('AppRouter', () => {
     expect(screen.queryByRole('main')).not.toBeInTheDocument()
   })
 
-  it('con sesión, / muestra Home dentro de MainLayout', () => {
+  it('con sesión, / muestra el resumen dentro de MainLayout', () => {
     login()
     renderAt('/')
 
-    expect(screen.getByRole('main')).toContainElement(screen.getByRole('heading', { name: 'Home' }))
+    expect(screen.getByRole('main')).toContainElement(
+      screen.getByRole('heading', { name: 'Resumen del evento' }),
+    )
   })
 
   it('con sesión, /login redirige a /', async () => {
     login()
     renderAt('/login')
 
-    expect(await screen.findByRole('heading', { name: 'Home' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Resumen del evento' })).toBeInTheDocument()
     expect(window.location.pathname).toBe('/')
+  })
+
+  it('el menú lateral navega entre secciones', async () => {
+    login()
+    renderAt('/')
+    const user = userEvent.setup()
+
+    await user.click(screen.getByRole('link', { name: 'Participantes' }))
+
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Participantes' }),
+    ).toBeInTheDocument()
+    expect(window.location.pathname).toBe('/participantes')
+  })
+
+  it('la invitación pública /i/:token se ve sin sesión y sin MainLayout', async () => {
+    renderAt('/i/tok-ana')
+
+    expect(await screen.findByRole('heading', { name: '¡Hola, Ana Torres!' })).toBeInTheDocument()
+    expect(window.location.pathname).toBe('/i/tok-ana')
+    expect(screen.queryByRole('main')).not.toBeInTheDocument()
   })
 })

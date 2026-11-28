@@ -6,7 +6,17 @@ describe('parseEnv', () => {
   it('acepta una URL http(s) válida', () => {
     expect(parseEnv({ VITE_API_URL: 'https://api.example.com' })).toEqual({
       VITE_API_URL: 'https://api.example.com',
+      VITE_AUTH_MOCK: false,
     })
+  })
+
+  it('VITE_AUTH_MOCK acepta "true"/"false" y rechaza otros valores', () => {
+    const url = 'https://api.example.com'
+    expect(parseEnv({ VITE_API_URL: url, VITE_AUTH_MOCK: 'true' }).VITE_AUTH_MOCK).toBe(true)
+    expect(parseEnv({ VITE_API_URL: url, VITE_AUTH_MOCK: 'false' }).VITE_AUTH_MOCK).toBe(false)
+    expect(() => parseEnv({ VITE_API_URL: url, VITE_AUTH_MOCK: 'quizá' })).toThrow(
+      /VITE_AUTH_MOCK: debe ser "true" o "false"/,
+    )
   })
 
   it('falla con una URL inválida e indica qué variable falla', () => {

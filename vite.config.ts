@@ -19,6 +19,8 @@ export default defineConfig({
     setupFiles: ['./src/test/setup.ts'],
     env: {
       VITE_API_URL: 'http://localhost:3000/api',
+      // Los tests usan la API (mockeada con MSW), aunque el .env local active el login emulado.
+      VITE_AUTH_MOCK: 'false',
     },
   },
 })

@@ -15,9 +15,13 @@ Gestiona la sesión del usuario: inicio y cierre de sesión, token, usuario aute
 
 Tras el login, `LoginPage` vuelve a la ruta de origen con `getRedirectPath` (`utils/redirect.ts`), que valida `location.state` con Zod.
 
+## Login emulado (`VITE_AUTH_MOCK`)
+
+Mientras el backend no tenga `POST /auth/login`, con `VITE_AUTH_MOCK=true` el login se resuelve en el navegador (`services/auth.mock.ts`): usuario `test` y contraseña `test` devuelven una sesión de prueba (`mock-token`); cualquier otra combinación falla con "Usuario o contraseña incorrectos". La página de login muestra un aviso con las credenciales. El resto del flujo (store, `ProtectedRoute`, `GuestRoute`, redirección) es el mismo que con el backend real. Sin la variable (o con `false`) se usa la API. Nunca la actives en producción.
+
 ## Datos
 
-- **Servidor (TanStack Query):** `useLogin` (`useMutation`) llama a `authService.login` → `POST /auth/login`, y la respuesta se valida con `loginResponseSchema.parse()`. Las keys salen de `authKeys` (`constants/auth.keys.ts`). Los errores se notifican con un toast desde el `MutationCache` global.
+- **Servidor (TanStack Query):** `useLogin` (`useMutation`) llama a `authService.login` → `POST /auth/login` con `{ username, password }` (o el login emulado), y la respuesta se valida con `loginResponseSchema.parse()`. Las keys salen de `authKeys` (`constants/auth.keys.ts`). Los errores se notifican con un toast desde el `MutationCache` global.
 - **Sesión (Zustand):** `useAuthSessionStore` (`stores/auth.store.ts`) guarda `token` y `user`, con `devtools` y `persist` (`auth-storage`). Expone `login`, `logout`, `reset` y selectores (`selectToken`, `selectUser`, `selectIsAuthenticated`, …).
 
 El store guarda solo la identidad de la sesión que devuelve el login. Cualquier otro dato del servidor (perfil, permisos, etc.) va en queries de TanStack Query, no en el store.

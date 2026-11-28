@@ -1,0 +1,238 @@
+import { Inbox, Mail, MessageCircle, RefreshCw, Search, UserPlus } from 'lucide-react'
+
+import { EmptyState } from '@/shared/components/empty-state'
+import { InitialsAvatar } from '@/shared/components/initials-avatar'
+import { SegmentedControl } from '@/shared/components/segmented-control'
+import { TablePagination } from '@/shared/components/table-pagination'
+import { TableSkeletonRows } from '@/shared/components/table-skeleton-rows'
+import { Button } from '@/shared/components/ui/button'
+import { Card } from '@/shared/components/ui/card'
+import { InputGroup, InputGroupAddon, InputGroupInput } from '@/shared/components/ui/input-group'
+import { Progress } from '@/shared/components/ui/progress'
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/shared/components/ui/table'
+import { formatDateTime } from '@/shared/utils/format-date'
+import { paginate } from '@/shared/utils/paginate'
+
+import { DeliveryStatusBadge } from '../../../components/DeliveryStatusBadge'
+import { ParticipantStatusBadge } from '../../../components/ParticipantStatusBadge'
+import { PARTICIPANTS_PAGE_SIZE } from '../../../constants/participants.status'
+import {
+  selectFilter,
+  selectPage,
+  selectSearch,
+  selectSetFilter,
+  selectSetPage,
+  selectSetSearch,
+  useParticipantsFiltersStore,
+} from '../../../stores/participants.store'
+import type { Participant } from '../../../types/participants.schemas'
+import {
+  confirmedPasses,
+  filterParticipants,
+  type ParticipantFilter,
+} from '../../../utils/participants-stats'
+import { participantsStyles as styles } from '../participants.styles'
+import { type IParticipantActions, ParticipantRowActions } from './ParticipantRowActions'
+
+const COLUMNS = 6
+
+interface IParticipantsTableProps extends IParticipantActions {
+  participants: Participant[]
+  counts: Record<ParticipantFilter, number>
+  isLoading: boolean
+  isFetching: boolean
+  onRefresh: () => void
+  onCreate: () => void
+}
+
+/** Tabla de invitados con búsqueda, filtro por estado y paginación. */
+export function ParticipantsTable({
+  participants,
+  counts,
+  isLoading,
+  isFetching,
+  onRefresh,
+  onCreate,
+  ...actions
+}: IParticipantsTableProps) {
+  const search = useParticipantsFiltersStore(selectSearch)
+  const filter = useParticipantsFiltersStore(selectFilter)
+  const page = useParticipantsFiltersStore(selectPage)
+  const setSearch = useParticipantsFiltersStore(selectSetSearch)
+  const setFilter = useParticipantsFiltersStore(selectSetFilter)
+  const setPage = useParticipantsFiltersStore(selectSetPage)
+
+  const filtered = filterParticipants(participants, filter, search)
+  const pagination = paginate(filtered, page, PARTICIPANTS_PAGE_SIZE)
+
+  return (
+    <Card className={styles.card}>
+      <div className={styles.toolbar}>
+        <InputGroup className={styles.search}>
+          <InputGroupAddon>
+            <Search />
+          </InputGroupAddon>
+          <InputGroupInput
+            type="search"
+            placeholder="Buscar por nombre, teléfono, correo o DNI"
+            aria-label="Buscar participantes"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+          />
+        </InputGroup>
+        <SegmentedControl
+          ariaLabel="Filtrar por estado"
+          value={filter}
+          onChange={setFilter}
+          options={[
+            { value: 'todos', label: 'Todos', count: counts.todos },
+            { value: 'confirmado', label: 'Confirmados', count: counts.confirmado },
+            { value: 'pendiente', label: 'Pendientes', count: counts.pendiente },
+            { value: 'rechazado', label: 'No asistirán', count: counts.rechazado },
+          ]}
+        />
+        <div className={styles.toolbarEnd}>
+          <Button variant="outline" size="sm" onClick={onRefresh} disabled={isFetching}>
+            <RefreshCw className={isFetching ? styles.spin : undefined} /> Actualizar
+          </Button>
+        </div>
+      </div>
+
+      <Table>
+        <TableHeader>
+          <TableRow>
+            <TableHead>Invitado</TableHead>
+            <TableHead>Contacto</TableHead>
+            <TableHead>Pases</TableHead>
+            <TableHead>Confirmación</TableHead>
+            <TableHead>Envíos</TableHead>
+            <TableHead className={styles.actionsCell}>Acciones</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {isLoading ? (
+            <TableSkeletonRows rows={6} cols={COLUMNS} />
+          ) : pagination.items.length === 0 ? (
+            <TableRow>
+              <TableCell colSpan={COLUMNS} className={styles.emptyCell}>
+                {participants.length === 0 ? (
+                  <EmptyState
+                    icon={Inbox}
+                    title="Aún no hay participantes"
+                    description="Registra al primer invitado para generar su enlace único de confirmación."
+                    action={
+                      <Button onClick={onCreate}>
+                        <UserPlus /> Nuevo participante
+                      </Button>
+                    }
+                  />
+                ) : (
+                  <EmptyState
+                    icon={Search}
+                    title="Sin resultados"
+                    description="Ningún participante coincide con la búsqueda o el filtro."
+                  />
+                )}
+              </TableCell>
+            </TableRow>
+          ) : (
+            pagination.items.map((p) => (
+              <ParticipantRow key={p.id} participant={p} actions={actions} />
+            ))
+          )}
+        </TableBody>
+      </Table>
+
+      <TablePagination
+        page={pagination.page}
+        pageCount={pagination.pageCount}
+        total={pagination.total}
+        pageSize={PARTICIPANTS_PAGE_SIZE}
+        onPageChange={setPage}
+        itemLabel="participantes"
+      />
+    </Card>
+  )
+}
+
+interface IParticipantRowProps {
+  participant: Participant
+  actions: IParticipantActions
+}
+
+function ParticipantRow({ participant: p, actions }: IParticipantRowProps) {
+  const confirmed = confirmedPasses(p)
+
+  return (
+    <TableRow>
+      <TableCell>
+        <div className={styles.person}>
+          <InitialsAvatar name={p.nombre_completo} />
+          <div className={styles.personText}>
+            <div className={styles.title}>{p.nombre_completo}</div>
+            <div className={styles.sub}>
+              {p.notas_internas || (p.dni ? `DNI ${p.dni}` : 'Sin notas')}
+            </div>
+          </div>
+        </div>
+      </TableCell>
+      <TableCell>
+        <div className={styles.stack}>
+          {p.telefono ? (
+            <span className={styles.mono}>{p.telefono}</span>
+          ) : (
+            <span className={styles.muted}>Sin teléfono</span>
+          )}
+          <span className={styles.sub}>{p.correo || 'Sin correo'}</span>
+        </div>
+      </TableCell>
+      <TableCell className={styles.passes}>
+        <div className={styles.passesNumbers}>
+          {confirmed} <span className={styles.passesTotal}>/ {p.pases_asignados}</span>
+        </div>
+        <Progress
+          className={styles.meter}
+          value={confirmed}
+          max={p.pases_asignados || 1}
+          aria-label={`${confirmed} de ${p.pases_asignados} pases confirmados`}
+        />
+      </TableCell>
+      <TableCell>
+        <div className={styles.stack}>
+          <ParticipantStatusBadge status={p.estado} />
+          {p.respondido_en && <span className={styles.sub}>{formatDateTime(p.respondido_en)}</span>}
+        </div>
+      </TableCell>
+      <TableCell>
+        <div className={styles.stack}>
+          <span className={styles.channelLine} title="WhatsApp">
+            <MessageCircle />
+            <DeliveryStatusBadge
+              status={p.ultimo_envio?.estado}
+              size="sm"
+              title={p.ultimo_envio?.error_detalle || p.ultimo_envio?.proveedor_id || undefined}
+            />
+          </span>
+          <span className={styles.channelLine} title="Correo">
+            <Mail />
+            <DeliveryStatusBadge
+              status={p.ultimo_envio_correo?.estado}
+              size="sm"
+              title={p.ultimo_envio_correo?.error_detalle || undefined}
+            />
+          </span>
+        </div>
+      </TableCell>
+      <TableCell className={styles.actionsCell}>
+        <ParticipantRowActions participant={p} {...actions} />
+      </TableCell>
+    </TableRow>
+  )
+}
