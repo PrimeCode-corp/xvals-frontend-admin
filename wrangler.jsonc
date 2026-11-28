@@ -1,0 +1,13 @@
+{
+  // Worker de QA en Cloudflare (Workers Builds lo despliega en cada merge a `qa`).
+  // El nombre debe coincidir exactamente con el Worker creado en Cloudflare.
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "xvals-frontend-admin-qa",
+  "compatibility_date": "2026-11-01",
+  "assets": {
+    // Salida de `npm run build`.
+    "directory": "./dist",
+    // SPA con React Router: cualquier ruta sin archivo (/participantes, /i/:token…) sirve index.html.
+    "not_found_handling": "single-page-application",
+  },
+}
