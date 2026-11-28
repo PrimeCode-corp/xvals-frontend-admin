@@ -219,6 +219,43 @@
   :focus-visible {
     @apply outline-2 outline-offset-2 outline-oro;
   }
+
+  /* Todo lo clicable muestra la mano; lo deshabilitado, "no permitido" (como el panel original). */
+  button,
+  a[href],
+  label[for],
+  label:has(input, button, [role='checkbox'], [role='radio']),
+  select,
+  summary,
+  input:is([type='checkbox'], [type='radio'], [type='file'], [type='submit'], [type='button']),
+  [role='button'],
+  [role='link'],
+  [role='menuitem'],
+  [role='menuitemcheckbox'],
+  [role='menuitemradio'],
+  [role='option'],
+  [role='tab'],
+  [role='checkbox'],
+  [role='radio'],
+  [role='switch'] {
+    @apply cursor-pointer;
+  }
+
+  :is(
+    button,
+    select,
+    input,
+    [role='button'],
+    [role='menuitem'],
+    [role='option'],
+    [role='tab'],
+    [role='checkbox'],
+    [role='radio'],
+    [role='switch']
+  ):is(:disabled, [aria-disabled='true'], [data-disabled]),
+  label:has(:disabled) {
+    @apply cursor-not-allowed;
+  }
 }
 
 /*
