@@ -44,19 +44,48 @@ describe('ParticipantsPage', () => {
     await user.click(screen.getAllByRole('button', { name: 'Nuevo participante' })[0])
     await user.click(screen.getByRole('button', { name: 'Registrar' }))
 
-    expect(await screen.findByText('El nombre es obligatorio')).toBeInTheDocument()
+    expect(await screen.findByText('Los nombres son obligatorios')).toBeInTheDocument()
+    expect(screen.getByText('El apellido paterno es obligatorio')).toBeInTheDocument()
+    expect(screen.getByText('El DNI es obligatorio')).toBeInTheDocument()
+    expect(screen.getByText('El correo es obligatorio')).toBeInTheDocument()
     expect(screen.getByText('El celular es obligatorio')).toBeInTheDocument()
-    expect(screen.getByLabelText('Nombre completo *')).toHaveAttribute('aria-invalid', 'true')
+    expect(screen.getByLabelText('Nombres *')).toHaveAttribute('aria-invalid', 'true')
+    // El apellido materno es opcional
+    expect(screen.getByLabelText('Apellido materno')).not.toHaveAttribute('aria-invalid', 'true')
   })
+
+  async function completar(
+    user: Awaited<ReturnType<typeof renderPage>>['user'],
+    celular = '987000111',
+  ) {
+    await user.click(screen.getAllByRole('button', { name: 'Nuevo participante' })[0])
+    await user.type(screen.getByLabelText('Nombres *'), 'Diego')
+    await user.type(screen.getByLabelText('Apellido paterno *'), 'Paz')
+    await user.type(screen.getByLabelText('Celular / WhatsApp *'), celular)
+    await user.type(screen.getByLabelText('Correo electrónico *'), 'diego@correo.com')
+  }
 
   it('registra un invitado y cierra el diálogo', async () => {
     const { user } = await renderPage()
 
-    await user.click(screen.getAllByRole('button', { name: 'Nuevo participante' })[0])
-    await user.type(screen.getByLabelText('Nombre completo *'), 'Diego Paz')
-    await user.type(screen.getByLabelText('Celular / WhatsApp *'), '987000111')
+    await completar(user)
+    await user.type(screen.getByLabelText('DNI *'), '12345678')
     await user.click(screen.getByRole('button', { name: 'Registrar' }))
 
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+  })
+
+  it('el DNI acepta solo dígitos y exige 8', async () => {
+    const { user } = await renderPage()
+
+    await completar(user)
+    await user.type(screen.getByLabelText('DNI *'), '12ab34')
+    expect(screen.getByLabelText('DNI *')).toHaveValue('1234')
+    await user.click(screen.getByRole('button', { name: 'Registrar' }))
+    expect(await screen.findByText('El DNI debe tener 8 dígitos')).toBeInTheDocument()
+
+    await user.type(screen.getByLabelText('DNI *'), '5678')
+    await user.click(screen.getByRole('button', { name: 'Registrar' }))
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
   })
 
@@ -64,9 +93,8 @@ describe('ParticipantsPage', () => {
     server.use(createParticipantInvalidPhoneHandler)
     const { user } = await renderPage()
 
-    await user.click(screen.getAllByRole('button', { name: 'Nuevo participante' })[0])
-    await user.type(screen.getByLabelText('Nombre completo *'), 'Diego Paz')
-    await user.type(screen.getByLabelText('Celular / WhatsApp *'), '123')
+    await completar(user, '123')
+    await user.type(screen.getByLabelText('DNI *'), '12345678')
     await user.click(screen.getByRole('button', { name: 'Registrar' }))
 
     expect(await screen.findByText('Número de celular no válido.')).toBeInTheDocument()

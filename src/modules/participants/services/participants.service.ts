@@ -10,7 +10,10 @@ import {
   type UpdateParticipantRequest,
 } from '../types/participants.schemas'
 
-/** El backend arma el enlace de invitación con el origen del panel. */
+/**
+ * Se sigue enviando por compatibilidad, pero el backend ya no lo usa: arma el enlace
+ * con su dominio de invitación (`INVITACION_BASE_URL`, https://xvals.net).
+ */
 const baseUrl = () => window.location.origin
 
 /** El backend responde `{ success: false, error }` cuando el proveedor rechaza el envío. */

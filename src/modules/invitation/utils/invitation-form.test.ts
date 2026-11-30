@@ -23,14 +23,15 @@ describe('mapBackendErrors', () => {
     const data = {
       success: false,
       errores: {
-        dni: ['DNI duplicado.'],
+        fecha_nacimiento: ['Fecha no válida.'],
+        dni: ['El titular ya no envía DNI: se ignora.'],
         acompanantes: [{}, { dni: ['DNI de 8 dígitos.'] }],
         campo_desconocido: ['ignorado'],
       },
     }
 
     expect(mapBackendErrors(data)).toEqual([
-      ['dni', 'DNI duplicado.'],
+      ['fecha_nacimiento', 'Fecha no válida.'],
       ['acompanantes.1.dni', 'DNI de 8 dígitos.'],
     ])
   })

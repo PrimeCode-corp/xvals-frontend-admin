@@ -29,6 +29,9 @@ export const participantSchema = z.object({
   id: z.number(),
   token: z.string(),
   nombre_completo: z.string(),
+  nombres: z.string().nullish(),
+  ap_paterno: z.string().nullish(),
+  ap_materno: z.string().nullish(),
   telefono: z.string().nullish(),
   correo: z.string().nullish(),
   dni: z.string().nullish(),
@@ -57,8 +60,22 @@ export const sendInvitationResultSchema = z.object({
 
 // Formularios
 
-const nombreSchema = z.string().trim().min(1, 'El nombre es obligatorio').max(150)
-const correoSchema = z.union([z.literal(''), z.email({ error: 'Ingresa un correo válido' })])
+// Obligatorios: nombres, apellido paterno, DNI, correo y celular (el materno es opcional)
+const nombresSchema = z.string().trim().min(1, 'Los nombres son obligatorios').max(60)
+const apPaternoSchema = z.string().trim().min(1, 'El apellido paterno es obligatorio').max(40)
+const apMaternoSchema = z.string().trim().max(40)
+const correoSchema = z
+  .string()
+  .trim()
+  .min(1, 'El correo es obligatorio')
+  .pipe(z.email({ error: 'Ingresa un correo válido' }))
+const telefonoSchema = z.string().trim().min(1, 'El celular es obligatorio')
+/** DNI del titular: lo carga el anfitrión (la invitación ya no lo pide). */
+const dniSchema = z
+  .string()
+  .trim()
+  .min(1, 'El DNI es obligatorio')
+  .regex(/^[0-9]{8}$/, 'El DNI debe tener 8 dígitos')
 const pasesAsignadosSchema = z
   .number({ error: 'Ingresa un número' })
   .int('Debe ser un número entero')
@@ -66,9 +83,12 @@ const pasesAsignadosSchema = z
   .max(20, 'Máximo 20 pases')
 
 export const createParticipantFormSchema = z.object({
-  nombre_completo: nombreSchema,
-  telefono: z.string().trim().min(1, 'El celular es obligatorio'),
+  nombres: nombresSchema,
+  ap_paterno: apPaternoSchema,
+  ap_materno: apMaternoSchema,
+  telefono: telefonoSchema,
   correo: correoSchema,
+  dni: dniSchema,
   pases_asignados: pasesAsignadosSchema,
   notas_internas: z.string(),
 })
@@ -78,9 +98,12 @@ export const editableParticipantStatusSchema = participantStatusSchema.exclude([
 
 export const editParticipantFormSchema = z
   .object({
-    nombre_completo: nombreSchema,
-    telefono: z.string().trim(),
+    nombres: nombresSchema,
+    ap_paterno: apPaternoSchema,
+    ap_materno: apMaternoSchema,
+    telefono: telefonoSchema,
     correo: correoSchema,
+    dni: dniSchema,
     pases_asignados: pasesAsignadosSchema,
     estado: editableParticipantStatusSchema,
     pases_confirmados: z

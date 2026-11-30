@@ -24,9 +24,12 @@ import { ParticipantCommonFields, ParticipantNotesField } from './ParticipantFor
 
 function toFormValues(p: Participant): EditParticipantFormValues {
   return {
-    nombre_completo: p.nombre_completo,
+    nombres: p.nombres ?? '',
+    ap_paterno: p.ap_paterno ?? '',
+    ap_materno: p.ap_materno ?? '',
     telefono: p.telefono ?? '',
     correo: p.correo ?? '',
+    dni: p.dni ?? '',
     pases_asignados: p.pases_asignados,
     estado: p.estado === 'cancelado' ? 'pendiente' : p.estado,
     pases_confirmados: p.pases_confirmados ?? 0,
@@ -96,12 +99,7 @@ function EditParticipantForm({ participant, onDone }: IEditParticipantFormProps)
       />
       <form noValidate onSubmit={handleSubmit(onSubmit)}>
         <FieldGroup className={styles.formGrid}>
-          <ParticipantCommonFields
-            idPrefix="edit"
-            register={register}
-            errors={errors}
-            phoneRequired={false}
-          />
+          <ParticipantCommonFields idPrefix="edit" register={register} errors={errors} />
 
           <Field data-invalid={!!errors.estado}>
             <FieldLabel htmlFor="edit_estado">Estado de confirmación</FieldLabel>

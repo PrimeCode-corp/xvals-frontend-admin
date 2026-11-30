@@ -94,7 +94,7 @@ export const createParticipantHandler = http.post(apiUrl('/invitados/'), async (
   const created: Participant = {
     id: 99,
     token: 'tok-new',
-    nombre_completo: body.nombre_completo ?? '',
+    nombre_completo: [body.nombres, body.ap_paterno, body.ap_materno].filter(Boolean).join(' '),
     telefono: body.telefono,
     correo: body.correo,
     pases_asignados: body.pases_asignados ?? 1,

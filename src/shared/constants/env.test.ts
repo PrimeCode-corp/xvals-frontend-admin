@@ -7,7 +7,20 @@ describe('parseEnv', () => {
     expect(parseEnv({ VITE_API_URL: 'https://api.example.com' })).toEqual({
       VITE_API_URL: 'https://api.example.com',
       VITE_AUTH_MOCK: false,
+      VITE_INVITACION_URL: 'https://xvals.net',
     })
+  })
+
+  it('usa el dominio de la invitación indicado', () => {
+    const result = parseEnv({
+      VITE_API_URL: '/api',
+      VITE_INVITACION_URL: 'https://otro.example.com',
+    })
+    expect(result.VITE_INVITACION_URL).toBe('https://otro.example.com')
+  })
+
+  it('acepta una ruta del mismo origen (proxy de Vite)', () => {
+    expect(parseEnv({ VITE_API_URL: '/api' }).VITE_API_URL).toBe('/api')
   })
 
   it('VITE_AUTH_MOCK acepta "true"/"false" y rechaza otros valores', () => {

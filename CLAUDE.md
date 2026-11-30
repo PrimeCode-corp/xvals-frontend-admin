@@ -48,7 +48,15 @@ La arquitectura sigue la skill `frontend-architecture` (`.claude/skills/frontend
 
 - Todas las llamadas HTTP usan `apiClient` de `@/shared/api-client`, dentro de `services/` del módulo.
 - Nunca uses `fetch` ni crees otra instancia de axios.
-- El token y el manejo de 401 se inyectan con `setAuthTokenGetter` y `setUnauthorizedHandler` desde `src/app/providers/AppProviders.tsx`.
+- El token y el manejo de 401 se inyectan con `setAuthTokenGetter` y `setUnauthorizedHandler` desde `src/app/providers/AppProviders.tsx`. Cualquier 401 cierra la sesión.
+
+### Backend y entorno
+
+- Backend de producción: `https://xvals-backend-production.up.railway.app/api`. Login: `POST /auth/login` con `{username, password}` → `{token, user: {id, name, email}}` (también `refresh_token` y `expira_en`; el token dura 1 h y el front aún no lo renueva).
+- Producción no permite CORS desde `localhost`. Para desarrollar contra ella usa el proxy de Vite (`vite.config.ts`): `VITE_API_URL=/api` y `API_PROXY_TARGET=<origen del backend>` en `.env`. Solo aplica a `npm run dev`; un build (p. ej. el Worker de QA en Cloudflare, `wrangler.jsonc`) necesita la URL absoluta y que el backend permita ese dominio en `CORS_ALLOWED_ORIGINS`.
+- `VITE_API_URL` acepta una URL http(s) o una ruta que empiece con `/`. Si necesitas su origen, usa `new URL(env.VITE_API_URL, window.location.origin)`.
+- `VITE_AUTH_MOCK=true` emula el login en el navegador (`test`/`test`, token `mock-token`) sin llamar al backend. El backend rechaza ese token con 401 y la sesión se cierra, así que úsalo solo para la UI sin backend. Con un backend real, déjalo en `false`.
+- Vite solo lee `.env` y `vite.config.ts` al arrancar: reinicia `npm run dev` después de cambiarlos. Si ya hay un dev server de este proyecto corriendo, Vite se niega a abrir otro (usa `--bypass-lock` y otro `--port`).
 
 ### Estado
 

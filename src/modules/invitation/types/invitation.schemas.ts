@@ -63,7 +63,6 @@ const companionFormSchema = z.object({
 export const invitationFormSchema = z
   .object({
     pases: z.number().int().min(1),
-    dni: z.string().trim(),
     fecha_nacimiento: z.string(),
     restricciones_alimentarias: z.string().trim().max(255),
     mensaje: z.string().trim(),
@@ -71,14 +70,7 @@ export const invitationFormSchema = z
     acompanantes: z.array(companionFormSchema),
   })
   .superRefine((data, ctx) => {
-    if (!DNI_REGEX.test(data.dni)) {
-      ctx.addIssue({
-        code: 'custom',
-        path: ['dni'],
-        message: 'Ingresa un DNI válido de 8 dígitos.',
-        input: data.dni,
-      })
-    }
+    // El DNI del titular lo carga el anfitrión al registrarlo: aquí ya no se pide.
     if (!data.fecha_nacimiento) {
       ctx.addIssue({
         code: 'custom',
@@ -121,7 +113,6 @@ export interface IConfirmInvitationRequest {
   estado: 'confirmado'
   mensaje: string
   pases_confirmados: number
-  dni: string
   fecha_nacimiento: string
   restricciones_alimentarias: string
   consentimiento: boolean

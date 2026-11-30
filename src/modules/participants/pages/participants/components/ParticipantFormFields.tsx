@@ -1,3 +1,4 @@
+import type { FormEvent } from 'react'
 import type { FieldErrors, UseFormRegister } from 'react-hook-form'
 
 import { Field, FieldDescription, FieldError, FieldLabel } from '@/shared/components/ui/field'
@@ -12,41 +13,65 @@ import { participantsStyles as styles } from '../participants.styles'
 /** Campos comunes a registrar y editar. */
 type CommonValues = Pick<
   CreateParticipantFormValues & EditParticipantFormValues,
-  'nombre_completo' | 'telefono' | 'correo' | 'pases_asignados'
+  'nombres' | 'ap_paterno' | 'ap_materno' | 'telefono' | 'correo' | 'dni' | 'pases_asignados'
 >
+
+/** Deja solo dígitos mientras se escribe (DNI). Se ejecuta antes del `onChange` de RHF. */
+function keepDigits(event: FormEvent<HTMLInputElement>) {
+  const input = event.currentTarget
+  input.value = input.value.replace(/\D/g, '').slice(0, 8)
+}
 
 interface ICommonFieldsProps {
   idPrefix: string
   register: UseFormRegister<CommonValues>
   errors: FieldErrors<CommonValues>
-  phoneRequired: boolean
 }
 
-/** Nombre, celular, correo y pases asignados. */
-export function ParticipantCommonFields({
-  idPrefix,
-  register,
-  errors,
-  phoneRequired,
-}: ICommonFieldsProps) {
+/**
+ * Nombres, apellidos, celular, correo, DNI y pases asignados.
+ * Obligatorios: nombres, apellido paterno, DNI, correo y celular.
+ */
+export function ParticipantCommonFields({ idPrefix, register, errors }: ICommonFieldsProps) {
   return (
     <>
-      <Field data-invalid={!!errors.nombre_completo} className={styles.span2}>
-        <FieldLabel htmlFor={`${idPrefix}_nombre`}>Nombre completo *</FieldLabel>
+      <Field data-invalid={!!errors.nombres} className={styles.span2}>
+        <FieldLabel htmlFor={`${idPrefix}_nombres`}>Nombres *</FieldLabel>
         <Input
-          id={`${idPrefix}_nombre`}
-          placeholder="Ej. Kary Luisa Borbor"
+          id={`${idPrefix}_nombres`}
+          placeholder="Ej. Kary Luisa"
           autoFocus
-          aria-invalid={!!errors.nombre_completo}
-          {...register('nombre_completo')}
+          aria-invalid={!!errors.nombres}
+          {...register('nombres')}
         />
-        <FieldError errors={[errors.nombre_completo]} />
+        <FieldError errors={[errors.nombres]} />
+      </Field>
+
+      <Field data-invalid={!!errors.ap_paterno}>
+        <FieldLabel htmlFor={`${idPrefix}_paterno`}>Apellido paterno *</FieldLabel>
+        <Input
+          id={`${idPrefix}_paterno`}
+          placeholder="Ej. Borbor"
+          aria-invalid={!!errors.ap_paterno}
+          {...register('ap_paterno')}
+        />
+        <FieldError errors={[errors.ap_paterno]} />
+      </Field>
+
+      <Field data-invalid={!!errors.ap_materno}>
+        <FieldLabel htmlFor={`${idPrefix}_materno`}>Apellido materno</FieldLabel>
+        <Input
+          id={`${idPrefix}_materno`}
+          placeholder="Opcional"
+          aria-invalid={!!errors.ap_materno}
+          {...register('ap_materno')}
+        />
+        <FieldDescription>Si falta, el invitado lo completa al confirmar</FieldDescription>
+        <FieldError errors={[errors.ap_materno]} />
       </Field>
 
       <Field data-invalid={!!errors.telefono}>
-        <FieldLabel htmlFor={`${idPrefix}_tel`}>
-          Celular / WhatsApp{phoneRequired ? ' *' : ''}
-        </FieldLabel>
+        <FieldLabel htmlFor={`${idPrefix}_tel`}>Celular / WhatsApp *</FieldLabel>
         <Input
           id={`${idPrefix}_tel`}
           placeholder="987654321"
@@ -59,7 +84,7 @@ export function ParticipantCommonFields({
       </Field>
 
       <Field data-invalid={!!errors.correo}>
-        <FieldLabel htmlFor={`${idPrefix}_correo`}>Correo electrónico</FieldLabel>
+        <FieldLabel htmlFor={`${idPrefix}_correo`}>Correo electrónico *</FieldLabel>
         <Input
           id={`${idPrefix}_correo`}
           type="email"
@@ -67,8 +92,24 @@ export function ParticipantCommonFields({
           aria-invalid={!!errors.correo}
           {...register('correo')}
         />
-        <FieldDescription>Necesario para enviar por correo</FieldDescription>
+        <FieldDescription>Para la invitación y el código de verificación</FieldDescription>
         <FieldError errors={[errors.correo]} />
+      </Field>
+
+      <Field data-invalid={!!errors.dni}>
+        <FieldLabel htmlFor={`${idPrefix}_dni`}>DNI *</FieldLabel>
+        <Input
+          id={`${idPrefix}_dni`}
+          inputMode="numeric"
+          autoComplete="off"
+          maxLength={8}
+          placeholder="12345678"
+          aria-invalid={!!errors.dni}
+          onInput={keepDigits}
+          {...register('dni')}
+        />
+        <FieldDescription>8 dígitos. El invitado ya no lo escribe al confirmar</FieldDescription>
+        <FieldError errors={[errors.dni]} />
       </Field>
 
       <Field data-invalid={!!errors.pases_asignados}>

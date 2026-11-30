@@ -36,7 +36,10 @@ interface IInvitationResponseFormProps {
   invitation: Invitation
 }
 
-/** Confirmación de asistencia: pases, datos del titular, acompañantes, mensaje y consentimiento. */
+/**
+ * Confirmación de asistencia: pases, datos del titular, acompañantes, mensaje y consentimiento.
+ * El DNI del titular no se pide: lo registra el anfitrión en el panel.
+ */
 export function InvitationResponseForm({ token, invitation }: IInvitationResponseFormProps) {
   const respond = useRespondInvitation(token)
 
@@ -135,24 +138,6 @@ export function InvitationResponseForm({ token, invitation }: IInvitationRespons
       <FieldSet className={styles.fieldset}>
         <FieldLegend className={styles.legend}>Tus datos</FieldLegend>
         <div className={styles.formGrid}>
-          <Field data-invalid={!!errors.dni}>
-            <FieldLabel htmlFor="dni" className={styles.label}>
-              DNI *
-            </FieldLabel>
-            <Input
-              id="dni"
-              inputMode="numeric"
-              autoComplete="off"
-              maxLength={8}
-              placeholder="12345678"
-              className={styles.input}
-              aria-invalid={!!errors.dni}
-              onInput={keepDigits}
-              {...register('dni')}
-            />
-            <FieldError errors={[errors.dni]} />
-          </Field>
-
           <Field data-invalid={!!errors.fecha_nacimiento}>
             <FieldLabel htmlFor="fecha_nacimiento" className={styles.label}>
               Fecha de nacimiento *
