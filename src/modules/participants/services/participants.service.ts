@@ -1,4 +1,5 @@
 import { apiClient } from '@/shared/api-client'
+import { filenameFromDisposition } from '@/shared/utils/download-file'
 
 import {
   type CreateParticipantRequest,
@@ -12,7 +13,7 @@ import {
 
 /**
  * Se sigue enviando por compatibilidad, pero el backend ya no lo usa: arma el enlace
- * con su dominio de invitación (`INVITACION_BASE_URL`, https://xvals.net).
+ * con su dominio de invitación (`INVITACION_BASE_URL`, https://www.xvals.net).
  */
 const baseUrl = () => window.location.origin
 
@@ -40,6 +41,22 @@ export const participantsService = {
 
   async remove(id: number): Promise<void> {
     await apiClient.delete(`/invitados/${id}/`)
+  },
+
+  /** Excel (.xlsx) con DNI, nombre, apellidos, correo y teléfono de todos los participantes. */
+  async exportExcel(): Promise<{ blob: Blob; filename: string }> {
+    const response = await apiClient.get<Blob>('/invitados/exportar/', {
+      responseType: 'blob',
+      timeout: 60_000,
+    })
+    const today = new Date().toISOString().slice(0, 10)
+    return {
+      blob: response.data,
+      filename: filenameFromDisposition(
+        response.headers['content-disposition'] as string | undefined,
+        `participantes_${today}.xlsx`,
+      ),
+    }
   },
 
   async sendWhatsApp(id: number): Promise<SendInvitationResult> {

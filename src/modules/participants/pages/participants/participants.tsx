@@ -1,4 +1,4 @@
-import { Clock, Send, UserCheck, UserPlus, Users } from 'lucide-react'
+import { Clock, FileSpreadsheet, Loader2, Send, UserCheck, UserPlus, Users } from 'lucide-react'
 import { useState } from 'react'
 import { toast } from 'sonner'
 
@@ -9,6 +9,7 @@ import { Button } from '@/shared/components/ui/button'
 import { copyToClipboard } from '@/shared/utils/clipboard'
 
 import { PARTICIPANT_STATUS } from '../../constants/participants.status'
+import { useExportParticipants } from '../../hooks/useExportParticipants'
 import { useParticipants } from '../../hooks/useParticipants'
 import { useSendParticipantEmail } from '../../hooks/useSendParticipantEmail'
 import { useSendParticipantWhatsApp } from '../../hooks/useSendParticipantWhatsApp'
@@ -27,6 +28,7 @@ export function ParticipantsPage() {
   const update = useUpdateParticipant()
   const sendWhatsApp = useSendParticipantWhatsApp()
   const sendEmail = useSendParticipantEmail()
+  const exportExcel = useExportParticipants()
 
   const [createOpen, setCreateOpen] = useState(false)
   const [editing, setEditing] = useState<Participant | null>(null)
@@ -69,9 +71,19 @@ export function ParticipantsPage() {
         title="Participantes"
         description="Registra invitados, revisa sus confirmaciones y envíales la invitación por WhatsApp o correo."
         actions={
-          <Button onClick={() => setCreateOpen(true)}>
-            <UserPlus /> Nuevo participante
-          </Button>
+          <>
+            <Button
+              variant="outline"
+              onClick={() => exportExcel.mutate()}
+              disabled={exportExcel.isPending || participants.length === 0}
+            >
+              {exportExcel.isPending ? <Loader2 className="animate-spin" /> : <FileSpreadsheet />}
+              {exportExcel.isPending ? 'Generando…' : 'Exportar Excel'}
+            </Button>
+            <Button onClick={() => setCreateOpen(true)}>
+              <UserPlus /> Nuevo participante
+            </Button>
+          </>
         }
       />
 
