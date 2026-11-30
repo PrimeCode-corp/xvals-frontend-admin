@@ -28,7 +28,7 @@ const envSchema = z.object({
   VITE_INVITACION_URL: z
     .url({ protocol: /^https?$/, error: 'debe ser una URL http(s) válida' })
     .optional()
-    .default('https://xvals.net'),
+    .default('https://www.xvals.net'),
 })
 
 export type Env = z.infer<typeof envSchema>

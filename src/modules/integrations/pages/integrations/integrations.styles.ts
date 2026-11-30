@@ -47,5 +47,17 @@ export const integrationsStyles = {
   strong: cn('font-semibold text-foreground'),
   link: cn('inline-flex items-center gap-0.5 text-primary underline-offset-2 hover:underline'),
   linkIcon: cn('size-[11px]'),
+  avatarRow: cn('flex items-center gap-3'),
+  avatar: cn(
+    'grid size-11 shrink-0 place-items-center overflow-hidden rounded-full border bg-muted text-muted-foreground [&_svg]:size-5',
+  ),
+  avatarImg: cn('size-full object-cover'),
+  dnsRecord: cn('mt-2 rounded-lg border bg-card p-3'),
+  dnsTitle: cn('text-[12.5px] font-semibold text-foreground'),
+  dnsValue: cn('flex min-w-0 items-center gap-1 [&_code]:break-all'),
+  dnsNote: cn('mt-2 text-xs text-muted-foreground'),
+  dnsWarning: cn(
+    'mt-2 flex items-center gap-1.5 text-xs font-medium text-warning [&_svg]:size-3.5',
+  ),
   code: cn('rounded-[4px] bg-muted px-[5px] py-px font-mono text-[11.5px] text-foreground'),
 } as const

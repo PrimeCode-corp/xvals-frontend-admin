@@ -7,7 +7,7 @@ describe('parseEnv', () => {
     expect(parseEnv({ VITE_API_URL: 'https://api.example.com' })).toEqual({
       VITE_API_URL: 'https://api.example.com',
       VITE_AUTH_MOCK: false,
-      VITE_INVITACION_URL: 'https://xvals.net',
+      VITE_INVITACION_URL: 'https://www.xvals.net',
     })
   })
 
