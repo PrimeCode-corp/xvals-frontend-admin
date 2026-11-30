@@ -2,10 +2,13 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import {
   CircleAlert,
   CircleCheck,
+  Copy,
   Eye,
   EyeOff,
   FileCog,
   FlaskConical,
+  Globe,
+  ImageIcon,
   Info,
   KeyRound,
   Mail,
@@ -18,6 +21,7 @@ import {
 } from 'lucide-react'
 import { useState } from 'react'
 import { Controller, useForm, useWatch } from 'react-hook-form'
+import { toast } from 'sonner'
 
 import { getErrorMessage, getFieldErrors } from '@/shared/api-client'
 import { Callout } from '@/shared/components/callout'
@@ -60,6 +64,7 @@ import {
 } from '@/shared/components/ui/input-group'
 import { RadioGroup, RadioGroupItem } from '@/shared/components/ui/radio-group'
 import { Spinner } from '@/shared/components/ui/spinner'
+import { copyToClipboard } from '@/shared/utils/clipboard'
 
 import { DEFAULT_MAILTRAP_SENDER_NAME } from '../../../constants/integrations.routes'
 import {
@@ -69,6 +74,7 @@ import {
   useTestMailtrap,
 } from '../../../hooks/useMailtrapConfig'
 import {
+  type MailtrapBimi,
   type MailtrapConfigFormValues,
   mailtrapConfigFormSchema,
   type MailtrapConfigResponse,
@@ -78,7 +84,14 @@ import {
 } from '../../../types/integrations.schemas'
 import { integrationsStyles as styles } from '../integrations.styles'
 
-const FORM_FIELDS = ['api_token', 'sender_email', 'sender_name', 'use_sandbox', 'inbox_id'] as const
+const FORM_FIELDS = [
+  'api_token',
+  'sender_email',
+  'sender_name',
+  'use_sandbox',
+  'inbox_id',
+  'foto_perfil_url',
+] as const
 
 function toFormValues(response: MailtrapConfigResponse | undefined): MailtrapConfigFormValues {
   const config = response?.config
@@ -89,6 +102,7 @@ function toFormValues(response: MailtrapConfigResponse | undefined): MailtrapCon
     sender_name: config ? (config.sender_name ?? '') : DEFAULT_MAILTRAP_SENDER_NAME,
     use_sandbox: config?.use_sandbox ?? true,
     inbox_id: config?.inbox_id != null ? String(config.inbox_id) : '',
+    foto_perfil_url: config?.foto_perfil_url ?? '',
   }
 }
 
@@ -165,6 +179,7 @@ function MailtrapConfigForm({ response }: { response: MailtrapConfigResponse | u
   })
 
   const useSandbox = useWatch({ control, name: 'use_sandbox' })
+  const fotoPerfil = useWatch({ control, name: 'foto_perfil_url' })
   const savedConfig = response?.config
   const fromEnv = response?.estado?.source === 'env' && response.estado.configured
 
@@ -337,7 +352,36 @@ function MailtrapConfigForm({ response }: { response: MailtrapConfigResponse | u
               <FieldError errors={[errors.inbox_id]} />
             </Field>
           )}
+
+          <Field data-invalid={!!errors.foto_perfil_url} className={styles.span2}>
+            <FieldLabel htmlFor="mt_foto">Foto de perfil del remitente</FieldLabel>
+            <div className={styles.avatarRow}>
+              <span className={styles.avatar} aria-hidden="true">
+                {fotoPerfil && /^https:\/\//i.test(fotoPerfil) ? (
+                  <img src={fotoPerfil} alt="" className={styles.avatarImg} />
+                ) : (
+                  <ImageIcon />
+                )}
+              </span>
+              <Input
+                id="mt_foto"
+                type="url"
+                inputMode="url"
+                placeholder="https://tudominio.com/logo.svg"
+                aria-invalid={!!errors.foto_perfil_url}
+                {...register('foto_perfil_url')}
+              />
+            </div>
+            <FieldDescription>
+              Gmail, Yahoo y Apple Mail muestran la foto con BIMI: logo en SVG (Tiny PS) publicado
+              por https y un registro DNS en el dominio del remitente. Mailtrap no tiene foto de
+              perfil propia.
+            </FieldDescription>
+            <FieldError errors={[errors.foto_perfil_url]} />
+          </Field>
         </div>
+
+        {savedConfig?.foto_perfil_bimi && <BimiRecords bimi={savedConfig.foto_perfil_bimi} />}
       </FieldGroup>
 
       <div className={styles.actions}>
@@ -375,6 +419,65 @@ function MailtrapConfigForm({ response }: { response: MailtrapConfigResponse | u
         </AlertDialogContent>
       </AlertDialog>
     </form>
+  )
+}
+
+function DnsRecord({ title, record }: { title: string; record: MailtrapBimi['registro'] }) {
+  const copy = async () => {
+    const copied = await copyToClipboard(record.valor)
+    toast.info(copied ? 'Valor copiado' : record.valor)
+  }
+  return (
+    <div className={styles.dnsRecord}>
+      <span className={styles.dnsTitle}>{title}</span>
+      <dl className={styles.kvList}>
+        <dt className={styles.kvTerm}>Tipo</dt>
+        <dd>{record.tipo}</dd>
+        <dt className={styles.kvTerm}>Nombre</dt>
+        <dd className={styles.mono}>{record.nombre}</dd>
+        <dt className={styles.kvTerm}>Valor</dt>
+        <dd className={styles.dnsValue}>
+          <code className={styles.code}>{record.valor}</code>
+          <Button
+            type="button"
+            size="icon-xs"
+            variant="ghost"
+            onClick={copy}
+            aria-label="Copiar valor"
+          >
+            <Copy />
+          </Button>
+        </dd>
+      </dl>
+    </div>
+  )
+}
+
+/** Registros DNS que hacen aparecer la foto de perfil (BIMI). Se crean en el proveedor del dominio. */
+function BimiRecords({ bimi }: { bimi: MailtrapBimi }) {
+  return (
+    <Callout
+      tone="info"
+      icon={Globe}
+      title="Para que se vea la foto, agrega en el DNS de tu dominio"
+    >
+      <DnsRecord title="Registro BIMI" record={bimi.registro} />
+      {bimi.dmarc && (
+        <DnsRecord
+          title="DMARC (si aún no lo tienes, con p=quarantine o p=reject)"
+          record={bimi.dmarc}
+        />
+      )}
+      <p className={styles.dnsNote}>
+        Gmail además exige un certificado VMC o CMC del logo; Yahoo y Apple Mail no. Puede tardar
+        unos días en aparecer.
+      </p>
+      {bimi.avisos.map((aviso) => (
+        <p key={aviso} className={styles.dnsWarning}>
+          <TriangleAlert /> {aviso}
+        </p>
+      ))}
+    </Callout>
   )
 }
 
