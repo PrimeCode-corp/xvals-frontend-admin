@@ -1,0 +1,314 @@
+import { zodResolver } from '@hookform/resolvers/zod'
+import { CircleAlert, CircleCheck, FileUp, Trash2, Upload } from 'lucide-react'
+import { useState } from 'react'
+import { useFieldArray, useForm } from 'react-hook-form'
+
+import { Alert, AlertDescription, AlertTitle } from '@/shared/components/ui/alert'
+import { Button } from '@/shared/components/ui/button'
+import { Dialog, DialogClose, DialogContent, DialogFooter } from '@/shared/components/ui/dialog'
+import { Input } from '@/shared/components/ui/input'
+import { Spinner } from '@/shared/components/ui/spinner'
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/shared/components/ui/table'
+
+import { useImportParticipants } from '../../../hooks/useImportParticipants'
+import {
+  type ImportFixFormValues,
+  importFixFormSchema,
+  type ImportResult,
+} from '../../../types/participants.schemas'
+import { participantsStyles as styles } from '../participants.styles'
+import { DialogHeading } from './DialogHeading'
+
+type RowField = Exclude<keyof ImportFixFormValues['filas'][number], 'fila'>
+
+const COLUMNS: { field: RowField; label: string; inputMode?: 'numeric' | 'email' | 'tel' }[] = [
+  { field: 'dni', label: 'DNI', inputMode: 'numeric' },
+  { field: 'nombres', label: 'Nombres' },
+  { field: 'ap_paterno', label: 'Apellido paterno' },
+  { field: 'ap_materno', label: 'Apellido materno' },
+  { field: 'correo', label: 'Correo', inputMode: 'email' },
+  { field: 'telefono', label: 'Teléfono', inputMode: 'tel' },
+]
+
+interface ISummary {
+  total: number
+  importados: number
+  omitidos: ImportResult['omitidos']
+}
+
+interface IImportParticipantsDialogProps {
+  open: boolean
+  onOpenChange: (open: boolean) => void
+}
+
+/**
+ * Importa participantes desde un Excel con el formato de la exportación. Las filas válidas se
+ * registran directo; las que fallan aparecen en una vista previa editable para corregirlas y reintentar.
+ */
+export function ImportParticipantsDialog({ open, onOpenChange }: IImportParticipantsDialogProps) {
+  const importMutation = useImportParticipants()
+  const [file, setFile] = useState<File | null>(null)
+  const [summary, setSummary] = useState<ISummary | null>(null)
+  // Errores generales de una fila (no ligados a un campo), por índice en la vista previa
+  const [rowErrors, setRowErrors] = useState<Record<number, string>>({})
+
+  const {
+    register,
+    control,
+    handleSubmit,
+    reset,
+    setError,
+    formState: { errors },
+  } = useForm<ImportFixFormValues>({
+    resolver: zodResolver(importFixFormSchema),
+    defaultValues: { filas: [] },
+  })
+  const { fields, remove } = useFieldArray({ control, name: 'filas' })
+
+  /** Muestra en la vista previa solo las filas que no se importaron, con el error de cada campo. */
+  const showPending = (result: ImportResult) => {
+    reset({ filas: result.errores.map(({ fila, datos }) => ({ fila, ...datos })) })
+    const general: Record<number, string> = {}
+    result.errores.forEach(({ errores: fieldErrors }, index) => {
+      for (const [field, message] of Object.entries(fieldErrors)) {
+        const column = COLUMNS.find((c) => c.field === field)
+        if (column) setError(`filas.${index}.${column.field}`, { message })
+        else general[index] = message
+      }
+    })
+    setRowErrors(general)
+  }
+
+  const importFile = () => {
+    if (!file) return
+    importMutation.mutate(
+      { file },
+      {
+        onSuccess: (result) => {
+          setSummary({
+            total: result.total,
+            importados: result.importados,
+            omitidos: result.omitidos,
+          })
+          showPending(result)
+        },
+      },
+    )
+  }
+
+  const retry = (values: ImportFixFormValues) => {
+    importMutation.mutate(
+      { rows: values.filas },
+      {
+        onSuccess: (result) => {
+          setSummary((prev) => ({
+            total: prev?.total ?? result.total,
+            importados: (prev?.importados ?? 0) + result.importados,
+            omitidos: [...(prev?.omitidos ?? []), ...result.omitidos],
+          }))
+          showPending(result)
+        },
+      },
+    )
+  }
+
+  const discardRow = (index: number) => {
+    remove(index)
+    setRowErrors({})
+  }
+
+  const restart = () => {
+    setFile(null)
+    setSummary(null)
+    setRowErrors({})
+    reset({ filas: [] })
+    importMutation.reset()
+  }
+
+  const handleOpenChange = (next: boolean) => {
+    if (!next) restart()
+    onOpenChange(next)
+  }
+
+  const pending = fields.length
+
+  return (
+    <Dialog open={open} onOpenChange={handleOpenChange}>
+      <DialogContent className={summary && pending > 0 ? styles.dialogImport : styles.dialogWide}>
+        <DialogHeading
+          icon={FileUp}
+          title="Importar participantes"
+          description="Usa el mismo formato del Excel exportado: DNI, NOMBRE, APELLIDO PATERNO, APELLIDO MATERNO (opcional), CORREO y TELEFONO."
+        />
+
+        {!summary ? (
+          <>
+            <div className={styles.importPicker}>
+              <Input
+                type="file"
+                accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+                aria-label="Archivo Excel"
+                onChange={(e) => setFile(e.target.files?.[0] ?? null)}
+              />
+              <p className={styles.importHint}>
+                Las filas correctas se registran directo. Las que tengan errores o datos faltantes
+                podrás corregirlas aquí mismo. Los DNI ya registrados se omiten.
+              </p>
+            </div>
+            <DialogFooter className={styles.dialogFooter}>
+              <DialogClose render={<Button type="button" variant="outline" />}>
+                Cancelar
+              </DialogClose>
+              <Button onClick={importFile} disabled={!file || importMutation.isPending}>
+                {importMutation.isPending ? <Spinner /> : <Upload />} Importar
+              </Button>
+            </DialogFooter>
+          </>
+        ) : (
+          <form noValidate onSubmit={handleSubmit(retry)}>
+            <div className={styles.importStats} aria-label="Resumen de la importación">
+              <ImportStat label="Importados" value={summary.importados} tone="success" />
+              <ImportStat label="Ya registrados" value={summary.omitidos.length} />
+              <ImportStat
+                label="Por corregir"
+                value={pending}
+                tone={pending ? 'danger' : undefined}
+              />
+            </div>
+
+            {pending === 0 ? (
+              <Alert className={styles.importAlert}>
+                <CircleCheck />
+                <AlertTitle>Importación terminada</AlertTitle>
+                <AlertDescription>
+                  {summary.importados > 0
+                    ? `Se registraron ${summary.importados} participante(s).`
+                    : 'No se registró ningún participante nuevo.'}
+                </AlertDescription>
+              </Alert>
+            ) : (
+              <>
+                <Alert variant="destructive" className={styles.importAlert}>
+                  <CircleAlert />
+                  <AlertTitle>
+                    {pending === 1
+                      ? '1 fila no se pudo importar'
+                      : `${pending} filas no se pudieron importar`}
+                  </AlertTitle>
+                  <AlertDescription>
+                    Corrige los campos marcados y vuelve a importar. Si no quieres registrar una
+                    fila, descártala.
+                  </AlertDescription>
+                </Alert>
+                <div className={styles.importTable}>
+                  <Table aria-label="Filas por corregir">
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead>Fila</TableHead>
+                        {COLUMNS.map((c) => (
+                          <TableHead key={c.field}>{c.label}</TableHead>
+                        ))}
+                        <TableHead>
+                          <span className={styles.srOnly}>Acciones</span>
+                        </TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {fields.map((row, index) => (
+                        <TableRow key={row.id}>
+                          <TableCell className={styles.importRowNumber}>
+                            {row.fila}
+                            {rowErrors[index] && (
+                              <span className={styles.importError}>{rowErrors[index]}</span>
+                            )}
+                          </TableCell>
+                          {COLUMNS.map((c) => {
+                            const error = errors.filas?.[index]?.[c.field]?.message
+                            return (
+                              <TableCell key={c.field} className={styles.importCell}>
+                                <Input
+                                  aria-label={`${c.label} (fila ${row.fila})`}
+                                  aria-invalid={error ? true : undefined}
+                                  inputMode={c.inputMode}
+                                  className={styles.importInput}
+                                  {...register(`filas.${index}.${c.field}`)}
+                                />
+                                {error && <span className={styles.importError}>{error}</span>}
+                              </TableCell>
+                            )
+                          })}
+                          <TableCell>
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="icon"
+                              aria-label={`Descartar fila ${row.fila}`}
+                              onClick={() => discardRow(index)}
+                            >
+                              <Trash2 />
+                            </Button>
+                          </TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                </div>
+              </>
+            )}
+
+            {summary.omitidos.length > 0 && (
+              <details className={styles.importOmitted}>
+                <summary>Ver los {summary.omitidos.length} ya registrados (omitidos)</summary>
+                <ul>
+                  {summary.omitidos.map((o) => (
+                    <li key={`${o.fila}-${o.datos.dni}`}>
+                      Fila {o.fila} · DNI {o.datos.dni} · {o.datos.nombres} {o.datos.ap_paterno}
+                    </li>
+                  ))}
+                </ul>
+              </details>
+            )}
+
+            <DialogFooter className={styles.dialogFooter}>
+              <Button type="button" variant="outline" onClick={restart}>
+                Importar otro archivo
+              </Button>
+              {pending > 0 ? (
+                <Button type="submit" disabled={importMutation.isPending}>
+                  {importMutation.isPending ? <Spinner /> : <Upload />}
+                  {pending === 1
+                    ? 'Importar fila corregida'
+                    : `Importar ${pending} filas corregidas`}
+                </Button>
+              ) : (
+                <DialogClose render={<Button type="button" />}>Cerrar</DialogClose>
+              )}
+            </DialogFooter>
+          </form>
+        )}
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+interface IImportStatProps {
+  label: string
+  value: number
+  tone?: 'success' | 'danger'
+}
+
+function ImportStat({ label, value, tone }: IImportStatProps) {
+  return (
+    <div className={styles.importStat} data-tone={tone}>
+      <span className={styles.importStatValue}>{value}</span>
+      <span className={styles.importStatLabel}>{label}</span>
+    </div>
+  )
+}

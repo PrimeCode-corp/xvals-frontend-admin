@@ -31,7 +31,10 @@ export function DeleteParticipantDialog({ participant, onClose }: IDeletePartici
       <AlertDialogContent>
         <AlertDialogHeader>
           <AlertDialogTitle>¿Eliminar a "{participant?.nombre_completo}"?</AlertDialogTitle>
-          <AlertDialogDescription>Esta acción no se puede deshacer.</AlertDialogDescription>
+          <AlertDialogDescription>
+            Dejará de aparecer en la lista y de recibir envíos, y su enlace de invitación dejará de
+            funcionar. Su historial se conserva.
+          </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
           <AlertDialogCancel>Cancelar</AlertDialogCancel>
