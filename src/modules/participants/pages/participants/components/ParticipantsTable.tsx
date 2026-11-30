@@ -1,4 +1,4 @@
-import { Inbox, Mail, MessageCircle, RefreshCw, Search, UserPlus } from 'lucide-react'
+import { Inbox, Mail, MessageCircle, RefreshCw, Search, Trash2, UserPlus, X } from 'lucide-react'
 
 import { EmptyState } from '@/shared/components/empty-state'
 import { InitialsAvatar } from '@/shared/components/initials-avatar'
@@ -7,6 +7,7 @@ import { TablePagination } from '@/shared/components/table-pagination'
 import { TableSkeletonRows } from '@/shared/components/table-skeleton-rows'
 import { Button } from '@/shared/components/ui/button'
 import { Card } from '@/shared/components/ui/card'
+import { Checkbox } from '@/shared/components/ui/checkbox'
 import { InputGroup, InputGroupAddon, InputGroupInput } from '@/shared/components/ui/input-group'
 import { Progress } from '@/shared/components/ui/progress'
 import {
@@ -41,7 +42,7 @@ import {
 import { participantsStyles as styles } from '../participants.styles'
 import { type IParticipantActions, ParticipantRowActions } from './ParticipantRowActions'
 
-const COLUMNS = 6
+const COLUMNS = 7
 
 interface IParticipantsTableProps extends IParticipantActions {
   participants: Participant[]
@@ -50,6 +51,11 @@ interface IParticipantsTableProps extends IParticipantActions {
   isFetching: boolean
   onRefresh: () => void
   onCreate: () => void
+  /** Ids seleccionados para eliminar en bloque. */
+  selectedIds: ReadonlySet<number>
+  onSelectionChange: (ids: number[], selected: boolean) => void
+  onClearSelection: () => void
+  onDeleteSelected: () => void
 }
 
 /** Tabla de invitados con búsqueda, filtro por estado y paginación. */
@@ -60,6 +66,10 @@ export function ParticipantsTable({
   isFetching,
   onRefresh,
   onCreate,
+  selectedIds,
+  onSelectionChange,
+  onClearSelection,
+  onDeleteSelected,
   ...actions
 }: IParticipantsTableProps) {
   const search = useParticipantsFiltersStore(selectSearch)
@@ -71,6 +81,9 @@ export function ParticipantsTable({
 
   const filtered = filterParticipants(participants, filter, search)
   const pagination = paginate(filtered, page, PARTICIPANTS_PAGE_SIZE)
+  const pageIds = pagination.items.map((p) => p.id)
+  const selectedOnPage = pageIds.filter((id) => selectedIds.has(id)).length
+  const allOnPage = pageIds.length > 0 && selectedOnPage === pageIds.length
 
   return (
     <Card className={styles.card}>
@@ -99,6 +112,19 @@ export function ParticipantsTable({
           ]}
         />
         <div className={styles.toolbarEnd}>
+          {selectedIds.size > 0 && (
+            <>
+              <span className={styles.selectionCount}>
+                {selectedIds.size === 1 ? '1 seleccionado' : `${selectedIds.size} seleccionados`}
+              </span>
+              <Button variant="ghost" size="sm" onClick={onClearSelection}>
+                <X /> Quitar selección
+              </Button>
+              <Button variant="destructive" size="sm" onClick={onDeleteSelected}>
+                <Trash2 /> Eliminar seleccionados
+              </Button>
+            </>
+          )}
           <Button variant="outline" size="sm" onClick={onRefresh} disabled={isFetching}>
             <RefreshCw className={isFetching ? styles.spin : undefined} /> Actualizar
           </Button>
@@ -108,6 +134,15 @@ export function ParticipantsTable({
       <Table>
         <TableHeader>
           <TableRow>
+            <TableHead className={styles.selectCell}>
+              <Checkbox
+                aria-label="Seleccionar los participantes de esta página"
+                checked={allOnPage}
+                indeterminate={selectedOnPage > 0 && !allOnPage}
+                disabled={pageIds.length === 0}
+                onCheckedChange={(checked) => onSelectionChange(pageIds, checked)}
+              />
+            </TableHead>
             <TableHead>Invitado</TableHead>
             <TableHead>Contacto</TableHead>
             <TableHead>Pases</TableHead>
@@ -144,7 +179,13 @@ export function ParticipantsTable({
             </TableRow>
           ) : (
             pagination.items.map((p) => (
-              <ParticipantRow key={p.id} participant={p} actions={actions} />
+              <ParticipantRow
+                key={p.id}
+                participant={p}
+                actions={actions}
+                selected={selectedIds.has(p.id)}
+                onSelectedChange={(checked) => onSelectionChange([p.id], checked)}
+              />
             ))
           )}
         </TableBody>
@@ -165,13 +206,27 @@ export function ParticipantsTable({
 interface IParticipantRowProps {
   participant: Participant
   actions: IParticipantActions
+  selected: boolean
+  onSelectedChange: (selected: boolean) => void
 }
 
-function ParticipantRow({ participant: p, actions }: IParticipantRowProps) {
+function ParticipantRow({
+  participant: p,
+  actions,
+  selected,
+  onSelectedChange,
+}: IParticipantRowProps) {
   const confirmed = confirmedPasses(p)
 
   return (
-    <TableRow>
+    <TableRow data-state={selected ? 'selected' : undefined}>
+      <TableCell className={styles.selectCell}>
+        <Checkbox
+          aria-label={`Seleccionar a ${p.nombre_completo}`}
+          checked={selected}
+          onCheckedChange={onSelectedChange}
+        />
+      </TableCell>
       <TableCell>
         <div className={styles.person}>
           <InitialsAvatar name={p.nombre_completo} />

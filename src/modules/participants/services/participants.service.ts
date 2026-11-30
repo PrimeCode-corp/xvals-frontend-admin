@@ -3,6 +3,11 @@ import { filenameFromDisposition } from '@/shared/utils/download-file'
 
 import {
   type CreateParticipantRequest,
+  type DeleteManyResult,
+  deleteManyResultSchema,
+  type ImportFixRow,
+  type ImportResult,
+  importResultSchema,
   type Participant,
   participantListSchema,
   participantSchema,
@@ -39,8 +44,15 @@ export const participantsService = {
     return participantSchema.parse(data)
   },
 
+  /** Borrado lógico: el participante deja de listarse, pero el backend conserva su historial. */
   async remove(id: number): Promise<void> {
     await apiClient.delete(`/invitados/${id}/`)
+  },
+
+  /** Elimina (borrado lógico) varios participantes a la vez. */
+  async removeMany(ids: number[]): Promise<DeleteManyResult> {
+    const { data } = await apiClient.post<unknown>('/invitados/eliminar/', { ids })
+    return deleteManyResultSchema.parse(data)
   },
 
   /** Excel (.xlsx) con DNI, nombre, apellidos, correo y teléfono de todos los participantes. */
@@ -57,6 +69,27 @@ export const participantsService = {
         `participantes_${today}.xlsx`,
       ),
     }
+  },
+
+  /** Importa participantes desde un Excel con el formato de la exportación. */
+  async importExcel(file: File): Promise<ImportResult> {
+    const form = new FormData()
+    form.append('archivo', file)
+    const { data } = await apiClient.post<unknown>('/invitados/importar/', form, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+      timeout: 120_000,
+    })
+    return importResultSchema.parse(data)
+  },
+
+  /** Reintenta las filas corregidas en el panel (las que no se pudieron importar). */
+  async importRows(rows: ImportFixRow[]): Promise<ImportResult> {
+    const { data } = await apiClient.post<unknown>(
+      '/invitados/importar/',
+      { filas: rows },
+      { timeout: 120_000 },
+    )
+    return importResultSchema.parse(data)
   },
 
   async sendWhatsApp(id: number): Promise<SendInvitationResult> {
