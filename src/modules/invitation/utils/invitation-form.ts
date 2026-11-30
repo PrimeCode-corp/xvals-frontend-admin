@@ -14,7 +14,6 @@ export function toInvitationFormValues(invitation: Invitation): InvitationFormVa
       invitation.pases_confirmados && invitation.pases_confirmados > 0
         ? invitation.pases_confirmados
         : invitation.pases_asignados,
-    dni: invitation.dni ?? '',
     fecha_nacimiento: invitation.fecha_nacimiento ?? '',
     restricciones_alimentarias: invitation.restricciones_alimentarias ?? '',
     mensaje: invitation.mensaje_para_quinceanera ?? '',
@@ -33,7 +32,6 @@ export function toConfirmRequest(values: InvitationFormValues): IConfirmInvitati
     estado: 'confirmado',
     mensaje: values.mensaje,
     pases_confirmados: values.pases,
-    dni: values.dni,
     fecha_nacimiento: values.fecha_nacimiento,
     restricciones_alimentarias: values.restricciones_alimentarias,
     consentimiento: values.consentimiento,
@@ -46,7 +44,6 @@ export function toConfirmRequest(values: InvitationFormValues): IConfirmInvitati
 }
 
 const TOP_LEVEL_FIELDS = [
-  'dni',
   'fecha_nacimiento',
   'restricciones_alimentarias',
   'mensaje',

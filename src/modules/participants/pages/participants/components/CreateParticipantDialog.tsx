@@ -18,9 +18,12 @@ import { DialogHeading } from './DialogHeading'
 import { ParticipantCommonFields, ParticipantNotesField } from './ParticipantFormFields'
 
 const DEFAULT_VALUES: CreateParticipantFormValues = {
-  nombre_completo: '',
+  nombres: '',
+  ap_paterno: '',
+  ap_materno: '',
   telefono: '',
   correo: '',
+  dni: '',
   pases_asignados: 1,
   notas_internas: '',
 }
@@ -72,12 +75,7 @@ export function CreateParticipantDialog({ open, onOpenChange }: ICreateParticipa
         />
         <form noValidate onSubmit={handleSubmit(onSubmit)}>
           <FieldGroup className={styles.formGrid}>
-            <ParticipantCommonFields
-              idPrefix="new"
-              register={register}
-              errors={errors}
-              phoneRequired
-            />
+            <ParticipantCommonFields idPrefix="new" register={register} errors={errors} />
             <ParticipantNotesField idPrefix="new" register={register} />
           </FieldGroup>
           <DialogFooter className={styles.dialogFooter}>

@@ -1,18 +1,34 @@
 import { z } from 'zod'
 
+const MISSING_MESSAGE = 'falta. Defínela en tu archivo .env (copia .env.example)'
+const httpUrlSchema = z.url({ protocol: /^https?$/ })
+
 const envSchema = z.object({
-  VITE_API_URL: z.url({
-    protocol: /^https?$/,
-    error: (issue) =>
-      issue.input === undefined || issue.input === ''
-        ? 'falta. Defínela en tu archivo .env (copia .env.example)'
-        : `debe ser una URL http(s) válida y se recibió "${String(issue.input)}"`,
-  }),
+  /**
+   * URL http(s) absoluta, o una ruta del mismo origen (`/api`) para usar el proxy de Vite en
+   * desarrollo (ver `API_PROXY_TARGET` en `.env.example`).
+   */
+  VITE_API_URL: z
+    .string({ error: MISSING_MESSAGE })
+    .refine((value) => value.startsWith('/') || httpUrlSchema.safeParse(value).success, {
+      error: (issue) =>
+        issue.input === ''
+          ? MISSING_MESSAGE
+          : `debe ser una URL http(s) válida o una ruta que empiece con "/", y se recibió "${String(issue.input)}"`,
+    }),
   /**
    * Emula el login en el navegador (usuario `test`, contraseña `test`) mientras el backend no
    * tenga `POST /auth/login`. Nunca la actives en producción.
    */
   VITE_AUTH_MOCK: z.stringbool({ error: 'debe ser "true" o "false"' }).optional().default(false),
+  /**
+   * Dominio público de la invitación (sin barra final). Los enlaces de los invitados son
+   * `{VITE_INVITACION_URL}/i/<token>`: el mismo que usa el backend en WhatsApp y correo.
+   */
+  VITE_INVITACION_URL: z
+    .url({ protocol: /^https?$/, error: 'debe ser una URL http(s) válida' })
+    .optional()
+    .default('https://xvals.net'),
 })
 
 export type Env = z.infer<typeof envSchema>

@@ -17,4 +17,4 @@ export const ASSISTANT_INITIAL_SUGGESTIONS = [
 ] as const
 
 /** Respuesta del asistente cuando no se puede contactar al backend. */
-export const ASSISTANT_OFFLINE_MESSAGE = `Lo siento, no pude conectar con el servidor backend de XVals. Asegúrate de que Django esté corriendo en \`${new URL(env.VITE_API_URL).origin}\`.`
+export const ASSISTANT_OFFLINE_MESSAGE = `Lo siento, no pude conectar con el servidor backend de XVals. Asegúrate de que Django esté corriendo en \`${new URL(env.VITE_API_URL, window.location.origin).origin}\`.`
