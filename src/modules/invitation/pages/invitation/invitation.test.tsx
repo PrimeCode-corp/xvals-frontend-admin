@@ -28,8 +28,7 @@ describe('InvitationPage', () => {
 
     await user.click(screen.getByRole('button', { name: 'Confirmar asistencia' }))
 
-    expect(await screen.findByText('Ingresa un DNI válido de 8 dígitos.')).toBeInTheDocument()
-    expect(screen.getByText('Ingresa tu fecha de nacimiento.')).toBeInTheDocument()
+    expect(await screen.findByText('Ingresa tu fecha de nacimiento.')).toBeInTheDocument()
     expect(
       screen.getByText('Debes aceptar el tratamiento de datos para confirmar.'),
     ).toBeInTheDocument()
@@ -39,8 +38,8 @@ describe('InvitationPage', () => {
     const { user } = renderInvitation('tok-ana')
     await screen.findByRole('heading', { name: '¡Hola, Ana Torres!' })
 
-    await user.type(screen.getByLabelText('DNI *'), '12ab345678')
-    expect(screen.getByLabelText('DNI *')).toHaveValue('12345678')
+    // El titular ya no escribe su DNI (lo registra el anfitrión)
+    expect(screen.queryByLabelText('DNI *')).not.toBeInTheDocument()
     await user.type(screen.getByLabelText('Fecha de nacimiento *'), '2000-05-10')
     await user.click(screen.getByRole('checkbox'))
     await user.click(screen.getByRole('button', { name: 'Confirmar asistencia' }))
@@ -64,6 +63,6 @@ describe('InvitationPage', () => {
         'Hemos registrado que no podrás asistir. ¡Muchas gracias por avisarnos!',
       ),
     ).toBeInTheDocument()
-    expect(screen.queryByText('Ingresa un DNI válido de 8 dígitos.')).not.toBeInTheDocument()
+    expect(screen.queryByText('Ingresa tu fecha de nacimiento.')).not.toBeInTheDocument()
   })
 })
