@@ -4,6 +4,9 @@ import { deliveryStatusSchema } from '@/modules/participants'
 
 export const deliveryChannelSchema = z.enum(['whatsapp', 'correo'])
 
+/** A quién va el envío masivo: todos los invitados activos o solo los `pendiente`. */
+export const massSendAudienceSchema = z.enum(['todos', 'pendientes'])
+
 // Respuestas de la API
 
 /** Un mensaje emitido (GET /envios/). */
@@ -26,6 +29,13 @@ export const massSendResultSchema = z.object({
   total_procesados: z.number(),
   enviados_exitosos: z.number(),
   fallidos: z.number(),
+  /** Filtros que aplicó el backend (ausente en versiones anteriores). */
+  filtros: z
+    .object({
+      destinatarios: massSendAudienceSchema,
+      omitir_enviados: z.boolean(),
+    })
+    .nullish(),
   detalles: z
     .array(
       z.object({
@@ -46,11 +56,15 @@ export const massSendResultSchema = z.object({
 
 export const massSendFormSchema = z.object({
   channel: deliveryChannelSchema,
+  audience: massSendAudienceSchema,
+  /** Omite a quienes ya tienen un envío exitoso por el canal. Desmarcado, reenvía. */
+  skipAlreadySent: z.boolean(),
   /** Solo WhatsApp: texto directo si la plantilla aún no está aprobada por Meta. */
   useTextFallback: z.boolean(),
 })
 
 export type DeliveryChannel = z.infer<typeof deliveryChannelSchema>
+export type MassSendAudience = z.infer<typeof massSendAudienceSchema>
 export type Delivery = z.infer<typeof deliverySchema>
 export type MassSendResult = z.infer<typeof massSendResultSchema>
 export type MassSendFormValues = z.infer<typeof massSendFormSchema>
