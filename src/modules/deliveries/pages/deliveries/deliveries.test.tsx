@@ -22,7 +22,7 @@ describe('DeliveriesPage', () => {
 
     await user.click(screen.getByRole('button', { name: 'Enviar por WhatsApp a pendientes' }))
     expect(screen.getByRole('alertdialog')).toHaveTextContent(
-      '¿Enviar la invitación por WhatsApp solo a los pendientes (sin respuesta) entre los participantes que aún no la recibieron?',
+      '¿Enviar la invitación por WhatsApp solo a los pendientes (sin respuesta) entre los participantes, incluso a quienes ya la recibieron?',
     )
 
     await user.click(screen.getByRole('button', { name: 'Enviar' }))
@@ -42,7 +42,7 @@ describe('DeliveriesPage', () => {
     await user.click(screen.getByRole('button', { name: 'Enviar por Correo a todos' }))
 
     expect(screen.getByRole('alertdialog')).toHaveTextContent(
-      '¿Enviar la invitación por Correo a todos los participantes con correo, incluso a quienes ya la recibieron?',
+      '¿Enviar la invitación por Correo a todos los participantes con correo que aún no la recibieron?',
     )
   })
 })

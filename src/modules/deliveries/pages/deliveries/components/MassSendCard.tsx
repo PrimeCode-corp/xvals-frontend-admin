@@ -40,11 +40,11 @@ import {
 import { getMassSendConfirmText } from '../../../utils/mass-send-confirm'
 import { deliveriesStyles as styles } from '../deliveries.styles'
 
-// Por defecto, envío filtrado: solo a los pendientes que aún no la recibieron por el canal.
+// Por defecto, envío filtrado a los pendientes, incluso a quienes ya la recibieron por el canal.
 const DEFAULT_VALUES: MassSendFormValues = {
   channel: 'whatsapp',
   audience: 'pendientes',
-  skipAlreadySent: true,
+  skipAlreadySent: false,
   useTextFallback: false,
 }
 
@@ -79,8 +79,8 @@ export function MassSendCard() {
           <Rocket /> Envío masivo
         </CardTitle>
         <CardDescription>
-          Elige el canal y a quién enviar. Por defecto va solo a los pendientes y se omite a quienes
-          ya tienen un envío exitoso en ese canal.
+          Elige el canal y a quién enviar. Por defecto va solo a los pendientes, incluso a quienes
+          ya la recibieron en ese canal.
         </CardDescription>
       </CardHeader>
       <CardContent>
@@ -158,7 +158,8 @@ export function MassSendCard() {
                     Omitir a quienes ya la recibieron por este canal
                   </span>
                   <span className={styles.optionHint}>
-                    Desmárcalo para reenviarla, por ejemplo como recordatorio a los pendientes.
+                    Márcalo para enviarla solo a quienes aún no tienen un envío exitoso por este
+                    canal.
                   </span>
                 </span>
               </label>
