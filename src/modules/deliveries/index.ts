@@ -21,6 +21,12 @@ export { DELIVERIES_ROUTES } from './constants/deliveries.constants'
 export {
   deliverySchema,
   deliveryListSchema,
+  massSendAudienceSchema,
   massSendResultSchema,
 } from './types/deliveries.schemas'
-export type { Delivery, DeliveryChannel, MassSendResult } from './types/deliveries.schemas'
+export type {
+  Delivery,
+  DeliveryChannel,
+  MassSendAudience,
+  MassSendResult,
+} from './types/deliveries.schemas'

@@ -27,17 +27,26 @@ import { Checkbox } from '@/shared/components/ui/checkbox'
 import { RadioGroup, RadioGroupItem } from '@/shared/components/ui/radio-group'
 import { Spinner } from '@/shared/components/ui/spinner'
 
-import { DELIVERY_CHANNELS } from '../../../constants/deliveries.constants'
+import { DELIVERY_CHANNELS, MASS_SEND_AUDIENCES } from '../../../constants/deliveries.constants'
 import { useMassSend } from '../../../hooks/useMassSend'
 import {
   type DeliveryChannel,
   deliveryChannelSchema,
+  type MassSendAudience,
+  massSendAudienceSchema,
   type MassSendFormValues,
   massSendFormSchema,
 } from '../../../types/deliveries.schemas'
+import { getMassSendConfirmText } from '../../../utils/mass-send-confirm'
 import { deliveriesStyles as styles } from '../deliveries.styles'
 
-const DEFAULT_VALUES: MassSendFormValues = { channel: 'whatsapp', useTextFallback: false }
+// Por defecto, envío filtrado: solo a los pendientes que aún no la recibieron por el canal.
+const DEFAULT_VALUES: MassSendFormValues = {
+  channel: 'whatsapp',
+  audience: 'pendientes',
+  skipAlreadySent: true,
+  useTextFallback: false,
+}
 
 /** Lanza el envío masivo por el canal elegido y muestra el resumen. */
 export function MassSendCard() {
@@ -49,6 +58,7 @@ export function MassSendCard() {
     defaultValues: DEFAULT_VALUES,
   })
   const channel = useWatch({ control, name: 'channel' })
+  const audience = useWatch({ control, name: 'audience' })
 
   // Primero se confirma; el envío sale al aceptar el diálogo.
   const onSubmit = (values: MassSendFormValues) => setPendingValues(values)
@@ -69,7 +79,8 @@ export function MassSendCard() {
           <Rocket /> Envío masivo
         </CardTitle>
         <CardDescription>
-          Se envía solo a quienes aún no tienen un envío exitoso en el canal elegido.
+          Elige el canal y a quién enviar. Por defecto va solo a los pendientes y se omite a quienes
+          ya tienen un envío exitoso en ese canal.
         </CardDescription>
       </CardHeader>
       <CardContent>
@@ -104,6 +115,53 @@ export function MassSendCard() {
                   )
                 })}
               </RadioGroup>
+            )}
+          />
+
+          <Controller
+            control={control}
+            name="audience"
+            render={({ field }) => (
+              <RadioGroup
+                aria-label="Destinatarios"
+                className={styles.channelGroup}
+                value={field.value}
+                onValueChange={(value) => {
+                  const parsed = massSendAudienceSchema.safeParse(value)
+                  if (parsed.success) field.onChange(parsed.data)
+                }}
+              >
+                {(Object.keys(MASS_SEND_AUDIENCES) as MassSendAudience[]).map((key) => {
+                  const config = MASS_SEND_AUDIENCES[key]
+                  return (
+                    <label key={key} className={styles.channelOption}>
+                      <RadioGroupItem value={key} className={styles.channelRadio} />
+                      <span className={styles.optionText}>
+                        <span className={styles.optionTitle}>{config.label}</span>
+                        <span className={styles.optionHint}>{config.description}</span>
+                      </span>
+                    </label>
+                  )
+                })}
+              </RadioGroup>
+            )}
+          />
+
+          <Controller
+            control={control}
+            name="skipAlreadySent"
+            render={({ field }) => (
+              <label className={styles.fallback}>
+                <Checkbox checked={field.value} onCheckedChange={field.onChange} />
+                <span className={styles.optionText}>
+                  <span className={styles.optionTitle}>
+                    Omitir a quienes ya la recibieron por este canal
+                  </span>
+                  <span className={styles.optionHint}>
+                    Desmárcalo para reenviarla, por ejemplo como recordatorio a los pendientes.
+                  </span>
+                </span>
+              </label>
             )}
           />
 
@@ -147,7 +205,7 @@ export function MassSendCard() {
               {massSend.isPending ? <Spinner /> : <Rocket />}
               {massSend.isPending
                 ? 'Enviando…'
-                : `Enviar por ${DELIVERY_CHANNELS[channel].label} a pendientes`}
+                : `Enviar por ${DELIVERY_CHANNELS[channel].label} a ${MASS_SEND_AUDIENCES[audience].button}`}
             </Button>
           </div>
         </form>
@@ -176,7 +234,7 @@ export function MassSendCard() {
             </div>
             {result.total_procesados === 0 && (
               <Callout tone="info" icon={CircleCheck}>
-                No había participantes pendientes para este canal.
+                No había participantes que cumplan los filtros para este canal.
               </Callout>
             )}
             {failures.length > 0 && (
@@ -206,7 +264,7 @@ export function MassSendCard() {
           <AlertDialogHeader>
             <AlertDialogTitle>Confirmar envío masivo</AlertDialogTitle>
             <AlertDialogDescription>
-              {pendingValues && DELIVERY_CHANNELS[pendingValues.channel].confirm}
+              {pendingValues && getMassSendConfirmText(pendingValues)}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

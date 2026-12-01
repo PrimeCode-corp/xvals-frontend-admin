@@ -1,6 +1,6 @@
 import { Mail, MessageCircle } from 'lucide-react'
 
-import type { DeliveryChannel } from '../types/deliveries.schemas'
+import type { DeliveryChannel, MassSendAudience } from '../types/deliveries.schemas'
 
 export const DELIVERIES_ROUTES = {
   PAGE: '/envios',
@@ -14,15 +14,29 @@ export const DELIVERY_CHANNELS = {
     icon: MessageCircle,
     endpoint: '/invitados/enviar-masivo-waba/',
     description: 'Plantilla aprobada de Meta con imagen y enlace único',
-    confirm:
-      '¿Enviar la invitación por WhatsApp a todos los participantes que aún no la recibieron?',
+    /** Sujeto del diálogo de confirmación (se completa con los filtros elegidos). */
+    recipients: 'los participantes',
   },
   correo: {
     label: 'Correo',
     icon: Mail,
     endpoint: '/invitados/enviar-masivo-correo/',
     description: 'Correo HTML con botón de confirmación vía Mailtrap',
-    confirm:
-      '¿Enviar la invitación por correo a todos los participantes con correo que aún no la recibieron?',
+    recipients: 'los participantes con correo',
   },
 } as const satisfies Record<DeliveryChannel, unknown>
+
+export const MASS_SEND_AUDIENCES = {
+  todos: {
+    label: 'Todos',
+    description: 'Invitados activos, hayan respondido o no',
+    button: 'todos',
+    confirm: 'a todos',
+  },
+  pendientes: {
+    label: 'Solo pendientes',
+    description: 'Quienes aún no aceptan ni rechazan la invitación',
+    button: 'pendientes',
+    confirm: 'solo a los pendientes (sin respuesta) entre',
+  },
+} as const satisfies Record<MassSendAudience, unknown>
