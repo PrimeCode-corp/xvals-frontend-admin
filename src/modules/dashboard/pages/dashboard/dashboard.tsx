@@ -2,6 +2,7 @@ import { LayoutDashboard, Percent, Ticket, UserCheck, UserPlus, Users } from 'lu
 import { Link } from 'react-router'
 
 import { PARTICIPANTS_ROUTES, summarizeParticipants, useParticipants } from '@/modules/participants'
+import { usePermissions } from '@/modules/security'
 import { useSystemStatus } from '@/modules/system'
 import { PageHeader } from '@/shared/components/page-header'
 import { StatCard } from '@/shared/components/stat-card'
@@ -18,6 +19,8 @@ import { dashboardStyles as styles } from './dashboard.styles'
 export function DashboardPage() {
   const { data: participants = [], isPending } = useParticipants()
   const { data: status, apiOnline } = useSystemStatus()
+  const { can } = usePermissions()
+  const canManageGuests = can('participants.write')
 
   const summary = summarizeParticipants(participants)
   const answered = summary.counts.confirmado + summary.counts.rechazado
@@ -31,7 +34,8 @@ export function DashboardPage() {
         description="Estado de confirmaciones, envíos y servicios para los XV de Amanda."
         actions={
           <Button nativeButton={false} render={<Link to={PARTICIPANTS_ROUTES.LIST} />}>
-            <UserPlus /> Gestionar invitados
+            {canManageGuests ? <UserPlus /> : <Users />}
+            {canManageGuests ? 'Gestionar invitados' : 'Ver invitados'}
           </Button>
         }
       />
@@ -73,7 +77,11 @@ export function DashboardPage() {
           <ChannelsCard participants={participants} />
         </div>
         <div className={styles.stack}>
-          <SystemStatusCard status={status} apiOnline={apiOnline} />
+          <SystemStatusCard
+            status={status}
+            apiOnline={apiOnline}
+            detailed={can('system.details')}
+          />
           <LatestResponsesCard participants={participants} />
           <QuickActionsCard />
         </div>

@@ -63,6 +63,7 @@ import { participantsStyles as styles } from '../participants.styles'
 import { ParticipantDeliveries } from './ParticipantDeliveries'
 import { type IParticipantActions, ParticipantRowActions } from './ParticipantRowActions'
 
+/** Columnas con selección (la selección solo existe con `participants.write`). */
 const COLUMNS = 7
 
 interface IParticipantsTableProps extends IParticipantActions {
@@ -112,6 +113,8 @@ export function ParticipantsTable({
   const pageIds = pagination.items.map((p) => p.id)
   const selectedOnPage = pageIds.filter((id) => selectedIds.has(id)).length
   const allOnPage = pageIds.length > 0 && selectedOnPage === pageIds.length
+  const { canWrite } = actions
+  const columns = canWrite ? COLUMNS : COLUMNS - 1
 
   return (
     <Card className={styles.card}>
@@ -152,13 +155,13 @@ export function ParticipantsTable({
             <span className={styles.incompleteCount}>{incompleteCount}</span>
           </Button>
         )}
-        {onlyIncomplete && incompleteCount > 0 && (
+        {canWrite && onlyIncomplete && incompleteCount > 0 && (
           <Button size="sm" onClick={onRequestMissingData}>
             <Send /> Pedir datos faltantes
           </Button>
         )}
         <div className={styles.toolbarEnd}>
-          {selectedIds.size > 0 && (
+          {canWrite && selectedIds.size > 0 && (
             <>
               <span className={styles.selectionCount}>
                 {selectedIds.size === 1 ? '1 seleccionado' : `${selectedIds.size} seleccionados`}
@@ -180,15 +183,17 @@ export function ParticipantsTable({
       <Table className={styles.table}>
         <TableHeader>
           <TableRow>
-            <TableHead className={styles.selectCell}>
-              <Checkbox
-                aria-label="Seleccionar los participantes de esta página"
-                checked={allOnPage}
-                indeterminate={selectedOnPage > 0 && !allOnPage}
-                disabled={pageIds.length === 0}
-                onCheckedChange={(checked) => onSelectionChange(pageIds, checked)}
-              />
-            </TableHead>
+            {canWrite && (
+              <TableHead className={styles.selectCell}>
+                <Checkbox
+                  aria-label="Seleccionar los participantes de esta página"
+                  checked={allOnPage}
+                  indeterminate={selectedOnPage > 0 && !allOnPage}
+                  disabled={pageIds.length === 0}
+                  onCheckedChange={(checked) => onSelectionChange(pageIds, checked)}
+                />
+              </TableHead>
+            )}
             <TableHead>Invitado</TableHead>
             <TableHead>Contacto</TableHead>
             <TableHead title="Pases extra">Pases +</TableHead>
@@ -199,19 +204,25 @@ export function ParticipantsTable({
         </TableHeader>
         <TableBody>
           {isLoading ? (
-            <TableSkeletonRows rows={6} cols={COLUMNS} />
+            <TableSkeletonRows rows={6} cols={columns} />
           ) : pagination.items.length === 0 ? (
             <TableRow>
-              <TableCell colSpan={COLUMNS} className={styles.emptyCell}>
+              <TableCell colSpan={columns} className={styles.emptyCell}>
                 {participants.length === 0 ? (
                   <EmptyState
                     icon={Inbox}
                     title="Aún no hay participantes"
-                    description="Registra al primer invitado para generar su enlace único de confirmación."
+                    description={
+                      canWrite
+                        ? 'Registra al primer invitado para generar su enlace único de confirmación.'
+                        : 'Cuando se registren invitados, aparecerán aquí.'
+                    }
                     action={
-                      <Button onClick={onCreate}>
-                        <UserPlus /> Nuevo participante
-                      </Button>
+                      canWrite && (
+                        <Button onClick={onCreate}>
+                          <UserPlus /> Nuevo participante
+                        </Button>
+                      )
                     }
                   />
                 ) : (
@@ -282,36 +293,41 @@ function ParticipantRow({
 
   return (
     <TableRow data-state={selected ? 'selected' : undefined}>
-      <TableCell className={styles.selectCell}>
-        <Checkbox
-          aria-label={`Seleccionar a ${p.nombre_visible}`}
-          checked={selected}
-          onCheckedChange={onSelectedChange}
-        />
-      </TableCell>
+      {actions.canWrite && (
+        <TableCell className={styles.selectCell}>
+          <Checkbox
+            aria-label={`Seleccionar a ${p.nombre_visible}`}
+            checked={selected}
+            onCheckedChange={onSelectedChange}
+          />
+        </TableCell>
+      )}
       <TableCell>
         <div className={styles.person}>
           <div className={styles.avatarWrap}>
             <InitialsAvatar name={p.nombre_completo} />
-            <Button
-              variant="ghost"
-              size="icon-xs"
-              className={styles.copyLinkButton}
-              title="Copiar enlace de invitación (Ctrl + clic: abrir en otra pestaña)"
-              aria-label={`Copiar enlace de invitación de ${p.nombre_visible}`}
-              onClick={(event) => {
-                // Ctrl/Cmd + clic abre la página del invitado en otra pestaña y la enfoca.
-                // Fuera del evento, el navegador no aplica el Ctrl (que la abriría en segundo plano).
-                if (event.ctrlKey || event.metaKey) {
-                  const url = buildInvitationUrl(p.token)
-                  setTimeout(() => window.open(url, '_blank', 'noopener,noreferrer'))
-                } else {
-                  actions.onCopyLink(p)
-                }
-              }}
-            >
-              <Link />
-            </Button>
+            {/* El enlace del invitado permite responder por él: solo con permiso de envío */}
+            {actions.canSend && (
+              <Button
+                variant="ghost"
+                size="icon-xs"
+                className={styles.copyLinkButton}
+                title="Copiar enlace de invitación (Ctrl + clic: abrir en otra pestaña)"
+                aria-label={`Copiar enlace de invitación de ${p.nombre_visible}`}
+                onClick={(event) => {
+                  // Ctrl/Cmd + clic abre la página del invitado en otra pestaña y la enfoca.
+                  // Fuera del evento, el navegador no aplica el Ctrl (que la abriría en segundo plano).
+                  if (event.ctrlKey || event.metaKey) {
+                    const url = buildInvitationUrl(p.token)
+                    setTimeout(() => window.open(url, '_blank', 'noopener,noreferrer'))
+                  } else {
+                    actions.onCopyLink(p)
+                  }
+                }}
+              >
+                <Link />
+              </Button>
+            )}
           </div>
           <div className={styles.personText}>
             <div className={styles.title}>

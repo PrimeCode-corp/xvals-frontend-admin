@@ -2,6 +2,7 @@ import { Menu, RefreshCw } from 'lucide-react'
 import { useLocation } from 'react-router'
 
 import { AssistantLauncher } from '@/modules/assistant'
+import { usePermissions } from '@/modules/security'
 import { useSystemStatus } from '@/modules/system'
 import {
   Breadcrumb,
@@ -23,6 +24,7 @@ export function AppTopbar() {
   const { toggleSidebar } = useSidebar()
   const { apiOnline, isFetching, refetch } = useSystemStatus()
   const current = findCurrentNav(pathname)
+  const { can } = usePermissions()
 
   return (
     <header className={styles.root}>
@@ -48,7 +50,7 @@ export function AppTopbar() {
         </Breadcrumb>
       )}
 
-      <AssistantLauncher />
+      {can('assistant.use') && <AssistantLauncher />}
 
       <div className={styles.right}>
         <span

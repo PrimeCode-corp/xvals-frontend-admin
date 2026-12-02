@@ -12,7 +12,7 @@ import type { IParticipantActions } from './ParticipantRowActions'
 
 type IParticipantDeliveriesProps = Pick<
   IParticipantActions,
-  'onSendWhatsApp' | 'onSendEmail' | 'sendingWhatsAppId' | 'sendingEmailId'
+  'onSendWhatsApp' | 'onSendEmail' | 'sendingWhatsAppId' | 'sendingEmailId' | 'canSend'
 > & { participant: Participant }
 
 /** Columna "Envíos": el ícono de cada canal envía la invitación y el badge muestra su estado. */
@@ -22,11 +22,37 @@ export function ParticipantDeliveries({
   onSendEmail,
   sendingWhatsAppId,
   sendingEmailId,
+  canSend,
 }: IParticipantDeliveriesProps) {
   const sendingWhatsApp = sendingWhatsAppId === p.id
   const sendingEmail = sendingEmailId === p.id
   // Con datos faltantes no se envían invitaciones (sí "Pedir datos faltantes")
   const blocked = p.invitacion_bloqueada
+
+  if (!canSend) {
+    return (
+      <div className={styles.channels}>
+        <span className={styles.channelLine}>
+          <MessageCircle className={styles.channelIcon} aria-label="WhatsApp" />
+          <DeliveryStatusBadge
+            status={p.ultimo_envio?.estado}
+            size="sm"
+            iconOnly
+            detail={p.ultimo_envio?.error_detalle || p.ultimo_envio?.proveedor_id}
+          />
+        </span>
+        <span className={styles.channelLine}>
+          <Mail className={styles.channelIcon} aria-label="Correo" />
+          <DeliveryStatusBadge
+            status={p.ultimo_envio_correo?.estado}
+            size="sm"
+            iconOnly
+            detail={p.ultimo_envio_correo?.error_detalle}
+          />
+        </span>
+      </div>
+    )
+  }
 
   return (
     <div className={styles.channels}>

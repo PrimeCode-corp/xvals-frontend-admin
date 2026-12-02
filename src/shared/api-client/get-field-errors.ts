@@ -24,6 +24,11 @@ export function getFieldErrors(error: unknown): Record<string, string> {
   return parseFieldErrors(error.response.data)
 }
 
+/** Status HTTP de un error de la API, o `null` si no hubo respuesta. */
+export function getErrorStatus(error: unknown): number | null {
+  return error instanceof AxiosError ? (error.response?.status ?? null) : null
+}
+
 /** Cuerpo de la respuesta de error de la API, para leer campos propios del endpoint. */
 export function getErrorResponseData(error: unknown): unknown {
   return error instanceof AxiosError ? error.response?.data : undefined

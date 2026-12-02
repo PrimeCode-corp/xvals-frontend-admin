@@ -1,7 +1,7 @@
 import { MutationCache, QueryClient } from '@tanstack/react-query'
 import { screen, waitFor, within } from '@testing-library/react'
 import { toast, Toaster } from 'sonner'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
 import type { AppSettings } from '@/modules/settings'
 import { getErrorMessage } from '@/shared/api-client'
@@ -16,6 +16,7 @@ import {
 } from '@/test/msw/handlers'
 import { server } from '@/test/msw/server'
 import { renderWithProviders } from '@/test/render'
+import { loginAs } from '@/test/session'
 
 import { ParticipantsPage } from './participants'
 
@@ -31,6 +32,35 @@ function fieldOrder(container: HTMLElement): string[] {
     (l) => l.textContent?.trim() ?? '',
   )
 }
+
+// Las acciones de escritura dependen del rol: por defecto, superadministrador.
+beforeEach(() => loginAs('superadmin'))
+
+describe('ParticipantsPage · cliente (solo lectura)', () => {
+  it('ve invitados, estados y envíos sin ninguna acción de escritura', async () => {
+    loginAs('cliente')
+    await renderPage()
+
+    const table = screen.getByRole('table')
+    expect(within(table).getByText('Bruno Díaz')).toBeInTheDocument()
+    expect(within(table).getAllByLabelText('WhatsApp').length).toBeGreaterThan(0)
+
+    for (const name of ['Nuevo participante', 'Importar Excel', /Exportar Excel/]) {
+      expect(screen.queryByRole('button', { name })).not.toBeInTheDocument()
+    }
+    expect(screen.queryByRole('checkbox')).not.toBeInTheDocument()
+    for (const name of [
+      /^Editar datos de/,
+      /^Eliminar a/,
+      /^Más acciones para/,
+      /^Vista previa de/,
+      /^Enviar invitación por/,
+      /^Copiar enlace de invitación/,
+    ]) {
+      expect(screen.queryAllByRole('button', { name })).toHaveLength(0)
+    }
+  })
+})
 
 describe('ParticipantsPage', () => {
   it('lista los invitados con su estado', async () => {

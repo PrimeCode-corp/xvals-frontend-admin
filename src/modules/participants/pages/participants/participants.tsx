@@ -4,6 +4,7 @@ import { useSearchParams } from 'react-router'
 import { toast } from 'sonner'
 
 import { buildInvitationUrl } from '@/modules/invitation'
+import { usePermissions } from '@/modules/security'
 import { PageHeader } from '@/shared/components/page-header'
 import { Button } from '@/shared/components/ui/button'
 import {
@@ -49,6 +50,11 @@ export function ParticipantsPage() {
   const sendEmail = useSendParticipantEmail()
   const exportExcel = useExportParticipants()
   const setOnlyIncomplete = useParticipantsFiltersStore(selectSetOnlyIncomplete)
+  // Cliente: solo lectura (sin escribir, enviar ni exportar)
+  const { can } = usePermissions()
+  const canWrite = can('participants.write')
+  const canSend = can('deliveries.send')
+  const canExport = can('participants.export')
   const [searchParams, setSearchParams] = useSearchParams()
 
   // Enlace desde Ajustes (`?incompletos=1`): activa el filtro y limpia la URL
@@ -130,40 +136,54 @@ export function ParticipantsPage() {
       <PageHeader
         icon={Users}
         title="Participantes"
-        description="Registra invitados, revisa sus confirmaciones y envíales la invitación por WhatsApp o correo."
+        description={
+          canWrite
+            ? 'Registra invitados, revisa sus confirmaciones y envíales la invitación por WhatsApp o correo.'
+            : 'Revisa la lista de invitados, sus confirmaciones y el estado de sus invitaciones.'
+        }
         actions={
           <>
-            <DropdownMenu>
-              <DropdownMenuTrigger
-                render={
-                  <Button
-                    variant="outline"
-                    disabled={exportExcel.isPending || participants.length === 0}
-                  />
-                }
-              >
-                {exportExcel.isPending ? <Loader2 className="animate-spin" /> : <FileSpreadsheet />}
-                {exportExcel.isPending ? 'Generando…' : 'Exportar Excel'}
-                <ChevronDown />
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end">
-                <DropdownMenuItem onClick={() => exportExcel.mutate(false)}>
-                  Todos los participantes
-                </DropdownMenuItem>
-                <DropdownMenuItem
-                  disabled={!participants.some(hasMissingData)}
-                  onClick={() => exportExcel.mutate(true)}
+            {canExport && (
+              <DropdownMenu>
+                <DropdownMenuTrigger
+                  render={
+                    <Button
+                      variant="outline"
+                      disabled={exportExcel.isPending || participants.length === 0}
+                    />
+                  }
                 >
-                  Solo con datos faltantes
-                </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
-            <Button variant="outline" onClick={() => setImportOpen(true)}>
-              <FileUp /> Importar Excel
-            </Button>
-            <Button onClick={() => setCreateOpen(true)}>
-              <UserPlus /> Nuevo participante
-            </Button>
+                  {exportExcel.isPending ? (
+                    <Loader2 className="animate-spin" />
+                  ) : (
+                    <FileSpreadsheet />
+                  )}
+                  {exportExcel.isPending ? 'Generando…' : 'Exportar Excel'}
+                  <ChevronDown />
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end">
+                  <DropdownMenuItem onClick={() => exportExcel.mutate(false)}>
+                    Todos los participantes
+                  </DropdownMenuItem>
+                  <DropdownMenuItem
+                    disabled={!participants.some(hasMissingData)}
+                    onClick={() => exportExcel.mutate(true)}
+                  >
+                    Solo con datos faltantes
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            )}
+            {canWrite && (
+              <>
+                <Button variant="outline" onClick={() => setImportOpen(true)}>
+                  <FileUp /> Importar Excel
+                </Button>
+                <Button onClick={() => setCreateOpen(true)}>
+                  <UserPlus /> Nuevo participante
+                </Button>
+              </>
+            )}
           </>
         }
       />
@@ -193,6 +213,8 @@ export function ParticipantsPage() {
         onSendEmail={(p) => sendEmail.mutate(p)}
         sendingWhatsAppId={sendingWhatsAppId}
         sendingEmailId={sendingEmailId}
+        canWrite={canWrite}
+        canSend={canSend}
       />
 
       <CreateParticipantDialog open={createOpen} onOpenChange={setCreateOpen} />

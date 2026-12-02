@@ -2,18 +2,13 @@ import { QueryClientProvider } from '@tanstack/react-query'
 import { lazy, type ReactNode, Suspense } from 'react'
 
 import { queryClient } from '@/app/query-client'
-import { useAuthSessionStore } from '@/modules/auth'
-import { setAuthTokenGetter, setUnauthorizedHandler } from '@/shared/api-client'
 import { Toaster } from '@/shared/components/ui/sonner'
 
 import { AppErrorBoundary } from './AppErrorBoundary'
+import { connectSession } from './session'
 
 // Conexión api-client ↔ sesión. Se registra al cargar el módulo, antes del primer request.
-setAuthTokenGetter(() => useAuthSessionStore.getState().token)
-setUnauthorizedHandler(() => {
-  useAuthSessionStore.getState().logout()
-  queryClient.clear()
-})
+connectSession()
 
 // Devtools solo en desarrollo: en producción la rama se elimina y el paquete no entra al bundle.
 const ReactQueryDevtools = import.meta.env.DEV
