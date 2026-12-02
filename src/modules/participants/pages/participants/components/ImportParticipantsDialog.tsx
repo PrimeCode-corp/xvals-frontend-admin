@@ -6,6 +6,7 @@ import { useFieldArray, useForm } from 'react-hook-form'
 import {
   formatFieldNames,
   type ParticipantFieldsConfig,
+  useGuestFormMode,
   useParticipantFields,
 } from '@/modules/settings'
 import { SegmentedControl } from '@/shared/components/segmented-control'
@@ -26,10 +27,13 @@ import {
 import { useImportParticipants } from '../../../hooks/useImportParticipants'
 import {
   type ImportFixFormValues,
+  getCompleteFixFormSchema,
   getImportFixFormSchema,
   type ImportMode,
   type ImportResult,
 } from '../../../types/participants.schemas'
+import { toHostFields } from '../../../utils/host-fields'
+import { omitInactiveFields } from '../../../utils/inactive-fields'
 import { participantsStyles as styles } from '../participants.styles'
 import { DialogHeading } from './DialogHeading'
 
@@ -50,8 +54,8 @@ function importColumnsHelp(fields: ParticipantFieldsConfig): string {
     fields[field].active ? [fields[field].required ? name : `${name} (opcional)`] : []
   return [
     ...column('DNI', 'dni'),
-    'NOMBRE',
-    'APELLIDO PATERNO',
+    ...column('NOMBRE', 'nombres'),
+    ...column('APELLIDO PATERNO', 'ap_paterno'),
     ...column('APELLIDO MATERNO', 'ap_materno'),
     ...column('CORREO', 'correo'),
     ...column('TELEFONO', 'telefono'),
@@ -82,6 +86,7 @@ interface IImportParticipantsDialogProps {
 export function ImportParticipantsDialog({ open, onOpenChange }: IImportParticipantsDialogProps) {
   const importMutation = useImportParticipants()
   const fieldsConfig = useParticipantFields()
+  const guestFormMode = useGuestFormMode()
   // Solo las columnas de campos activos (el backend ignora las inactivas si vienen en el Excel)
   const columns = COLUMNS.filter(
     (c) => !(c.field in fieldsConfig) || fieldsConfig[c.field as keyof typeof fieldsConfig].active,
@@ -101,7 +106,12 @@ export function ImportParticipantsDialog({ open, onOpenChange }: IImportParticip
     setError,
     formState: { errors },
   } = useForm<ImportFixFormValues>({
-    resolver: zodResolver(getImportFixFormSchema(fieldsConfig)),
+    // Registrar: mismas reglas que el alta. Completar: solo el nombre y el formato de lo que se llene
+    resolver: zodResolver(
+      completing
+        ? getCompleteFixFormSchema(fieldsConfig)
+        : getImportFixFormSchema(fieldsConfig, guestFormMode),
+    ),
     defaultValues: { filas: [] },
   })
   const { fields, remove } = useFieldArray({ control, name: 'filas' })
@@ -112,7 +122,9 @@ export function ImportParticipantsDialog({ open, onOpenChange }: IImportParticip
       filas: result.errores.map(({ fila, datos }) => ({
         fila,
         ...datos,
+        nombres: datos.nombres ?? '',
         dni: datos.dni ?? '',
+        ap_paterno: datos.ap_paterno ?? '',
         ap_materno: datos.ap_materno ?? '',
         correo: datos.correo ?? '',
         telefono: datos.telefono ?? '',
@@ -150,7 +162,7 @@ export function ImportParticipantsDialog({ open, onOpenChange }: IImportParticip
 
   const retry = (values: ImportFixFormValues) => {
     importMutation.mutate(
-      { rows: values.filas, mode },
+      { rows: values.filas.map((row) => omitInactiveFields(row, fieldsConfig)), mode },
       {
         onSuccess: (result) => {
           setSummary((prev) => ({
@@ -193,8 +205,8 @@ export function ImportParticipantsDialog({ open, onOpenChange }: IImportParticip
           title="Importar participantes"
           description={
             completing
-              ? 'Exporta los incompletos, llena el Excel y súbelo aquí: solo se llenan los campos vacíos. Basta con NOMBRE, APELLIDO PATERNO y las columnas que quieras completar.'
-              : `Usa el mismo formato del Excel exportado: ${importColumnsHelp(fieldsConfig)}.`
+              ? 'Exporta los incompletos, llena el Excel y súbelo aquí: solo se llenan los campos vacíos. Basta con NOMBRE y las columnas que quieras completar.'
+              : `Usa el mismo formato del Excel exportado: ${importColumnsHelp(toHostFields(fieldsConfig, guestFormMode))}. Cada fila necesita correo o celular (al menos uno).`
           }
         />
 
@@ -363,7 +375,9 @@ export function ImportParticipantsDialog({ open, onOpenChange }: IImportParticip
                     <li key={o.fila}>
                       Fila {o.fila} ·{' '}
                       {fieldsConfig.dni.active && o.datos.dni ? `DNI ${o.datos.dni} · ` : ''}
-                      {o.datos.nombres} {o.datos.ap_paterno}
+                      {[o.datos.nombres, o.datos.ap_paterno].filter(Boolean).join(' ') ||
+                        o.datos.correo ||
+                        o.datos.telefono}
                       {completing && ` — ${o.motivo}`}
                     </li>
                   ))}

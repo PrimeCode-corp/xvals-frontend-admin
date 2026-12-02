@@ -97,7 +97,7 @@ export function ParticipantsPage() {
       {
         onSuccess: () =>
           toast.success(
-            `${p.nombre_completo}: estado cambiado a "${PARTICIPANT_STATUS[estado].label}"`,
+            `${p.nombre_visible}: estado cambiado a "${PARTICIPANT_STATUS[estado].label}"`,
           ),
       },
     )

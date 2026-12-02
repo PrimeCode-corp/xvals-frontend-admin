@@ -3,6 +3,7 @@ import { CircleAlert, CircleCheck, Mail, Rocket, TriangleAlert } from 'lucide-re
 import { useState } from 'react'
 import { Controller, useForm, useWatch } from 'react-hook-form'
 
+import { useParticipants } from '@/modules/participants'
 import { Callout } from '@/shared/components/callout'
 import { IconTile } from '@/shared/components/icon-tile'
 import {
@@ -68,6 +69,16 @@ export function MassSendCard() {
     massSend.mutate(pendingValues)
     setPendingValues(null)
   }
+
+  // Aviso previo con la lista ya cargada: bloqueados (datos faltantes) entre los destinatarios
+  const { data: participants = [] } = useParticipants()
+  const blockedCount = (audience: MassSendAudience) =>
+    participants.filter(
+      (p) =>
+        p.invitacion_bloqueada &&
+        p.estado !== 'cancelado' &&
+        (audience === 'todos' || p.estado === 'pendiente'),
+    ).length
 
   const result = massSend.data
   const skippedWithoutData = result?.omitidos_sin_dato ?? 0
@@ -240,6 +251,13 @@ export function MassSendCard() {
                 No había participantes que cumplan los filtros para este canal.
               </Callout>
             )}
+            {result.omitidos_datos_incompletos > 0 && (
+              <Callout tone="warning" icon={CircleAlert}>
+                {result.omitidos_datos_incompletos === 1
+                  ? '1 omitido (datos incompletos).'
+                  : `${result.omitidos_datos_incompletos} omitidos (datos incompletos).`}
+              </Callout>
+            )}
             {skippedWithoutData > 0 && (
               <Callout tone="info" icon={CircleAlert}>
                 {skippedWithoutData === 1
@@ -275,6 +293,13 @@ export function MassSendCard() {
             <AlertDialogTitle>Confirmar envío masivo</AlertDialogTitle>
             <AlertDialogDescription>
               {pendingValues && getMassSendConfirmText(pendingValues)}
+              {pendingValues && blockedCount(pendingValues.audience) > 0 && (
+                <span className={styles.confirmWarning}>
+                  {blockedCount(pendingValues.audience) === 1
+                    ? '1 participante tiene la invitación bloqueada por datos incompletos y se omitirá.'
+                    : `${blockedCount(pendingValues.audience)} participantes tienen la invitación bloqueada por datos incompletos y se omitirán.`}
+                </span>
+              )}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

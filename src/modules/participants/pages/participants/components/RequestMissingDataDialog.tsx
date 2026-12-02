@@ -176,6 +176,20 @@ function RequestSummary({ result }: { result: RequestMissingDataResult }) {
             : `${skipped} participantes se omitieron por no tener el dato de contacto del canal.`}
         </Callout>
       )}
+      {result.omitidos_sin_responder > 0 && (
+        <Callout tone="info" icon={CircleAlert}>
+          {result.omitidos_sin_responder === 1
+            ? '1 omitido (aún no responde).'
+            : `${result.omitidos_sin_responder} omitidos (aún no responden).`}
+        </Callout>
+      )}
+      {result.omitidos_no_asistiran > 0 && (
+        <Callout tone="info" icon={CircleAlert}>
+          {result.omitidos_no_asistiran === 1
+            ? '1 omitido (no asistirá).'
+            : `${result.omitidos_no_asistiran} omitidos (no asistirán).`}
+        </Callout>
+      )}
       {failures.length > 0 && (
         <Callout tone="danger" icon={CircleAlert} title={`${failures.length} envío(s) fallaron`}>
           <ul className={styles.requestFailures}>

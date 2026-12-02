@@ -14,7 +14,7 @@ import { useRespondInvitation } from '../../../hooks/useInvitation'
 import {
   type Invitation,
   type InvitationFormValues,
-  invitationFormSchema,
+  getInvitationFormSchema,
   type InvitationResponseRequest,
 } from '../../../types/invitation.schemas'
 import { calculateAge, todayIso } from '../../../utils/age'
@@ -52,7 +52,8 @@ export function InvitationResponseForm({ token, invitation }: IInvitationRespons
     clearErrors,
     formState: { errors },
   } = useForm<InvitationFormValues>({
-    resolver: zodResolver(invitationFormSchema),
+    // Alergias y mensaje: obligatorios según Ajustes (memoizado por combinación)
+    resolver: zodResolver(getInvitationFormSchema(invitation.preguntas)),
     defaultValues: toInvitationFormValues(invitation),
   })
 
@@ -167,20 +168,27 @@ export function InvitationResponseForm({ token, invitation }: IInvitationRespons
             />
           </Field>
 
-          <Field data-invalid={!!errors.restricciones_alimentarias} className={styles.wide}>
-            <FieldLabel htmlFor="restricciones" className={styles.label}>
-              Alergias, restricciones alimentarias o necesidades especiales
-            </FieldLabel>
-            <Input
-              id="restricciones"
-              maxLength={255}
-              placeholder="Ej. vegetariano, alergia al maní, silla de ruedas (opcional)"
-              className={styles.input}
-              aria-invalid={!!errors.restricciones_alimentarias}
-              {...register('restricciones_alimentarias')}
-            />
-            <FieldError errors={[errors.restricciones_alimentarias]} />
-          </Field>
+          {invitation.preguntas.alergias.active && (
+            <Field data-invalid={!!errors.restricciones_alimentarias} className={styles.wide}>
+              <FieldLabel htmlFor="restricciones" className={styles.label}>
+                Alergias, restricciones alimentarias o necesidades especiales
+                {invitation.preguntas.alergias.required ? ' *' : ''}
+              </FieldLabel>
+              <Input
+                id="restricciones"
+                maxLength={255}
+                placeholder={
+                  invitation.preguntas.alergias.required
+                    ? 'Ej. vegetariano, alergia al maní (o "Ninguna")'
+                    : 'Ej. vegetariano, alergia al maní, silla de ruedas (opcional)'
+                }
+                className={styles.input}
+                aria-invalid={!!errors.restricciones_alimentarias}
+                {...register('restricciones_alimentarias')}
+              />
+              <FieldError errors={[errors.restricciones_alimentarias]} />
+            </Field>
+          )}
         </div>
       </FieldSet>
 
@@ -248,18 +256,24 @@ export function InvitationResponseForm({ token, invitation }: IInvitationRespons
         </FieldSet>
       )}
 
-      <Field className={styles.messageField}>
-        <FieldLabel htmlFor="dedicatoria" className={styles.label}>
-          Mensaje o buenos deseos para la quinceañera (Opcional):
-        </FieldLabel>
-        <Textarea
-          id="dedicatoria"
-          rows={3}
-          placeholder="¡Muchas felicidades en tus 15 años!..."
-          className={styles.textarea}
-          {...register('mensaje')}
-        />
-      </Field>
+      {invitation.preguntas.mensaje.active && (
+        <Field data-invalid={!!errors.mensaje} className={styles.messageField}>
+          <FieldLabel htmlFor="dedicatoria" className={styles.label}>
+            {invitation.preguntas.mensaje.required
+              ? 'Mensaje o buenos deseos para la quinceañera *'
+              : 'Mensaje o buenos deseos para la quinceañera (Opcional):'}
+          </FieldLabel>
+          <Textarea
+            id="dedicatoria"
+            rows={3}
+            placeholder="¡Muchas felicidades en tus 15 años!..."
+            className={styles.textarea}
+            aria-invalid={!!errors.mensaje}
+            {...register('mensaje')}
+          />
+          <FieldError errors={[errors.mensaje]} />
+        </Field>
+      )}
 
       <Controller
         control={control}

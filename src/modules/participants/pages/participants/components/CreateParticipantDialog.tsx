@@ -2,7 +2,7 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import { UserPlus } from 'lucide-react'
 import { useForm } from 'react-hook-form'
 
-import { useParticipantFields } from '@/modules/settings'
+import { useGuestFormMode, useParticipantFields } from '@/modules/settings'
 import { getFieldErrors } from '@/shared/api-client'
 import { Button } from '@/shared/components/ui/button'
 import { Dialog, DialogClose, DialogContent, DialogFooter } from '@/shared/components/ui/dialog'
@@ -14,6 +14,7 @@ import {
   type CreateParticipantFormValues,
   getCreateParticipantFormSchema,
 } from '../../../types/participants.schemas'
+import { omitInactiveFields } from '../../../utils/inactive-fields'
 import { participantsStyles as styles } from '../participants.styles'
 import { DialogHeading } from './DialogHeading'
 import { ParticipantCommonFields, ParticipantNotesField } from './ParticipantFormFields'
@@ -40,6 +41,7 @@ interface ICreateParticipantDialogProps {
 export function CreateParticipantDialog({ open, onOpenChange }: ICreateParticipantDialogProps) {
   const create = useCreateParticipant()
   const fields = useParticipantFields()
+  const guestFormMode = useGuestFormMode()
 
   const {
     register,
@@ -49,12 +51,12 @@ export function CreateParticipantDialog({ open, onOpenChange }: ICreateParticipa
     formState: { errors },
   } = useForm<CreateParticipantFormValues>({
     // Schema según los campos activos/obligatorios de Ajustes (memoizado por configuración)
-    resolver: zodResolver(getCreateParticipantFormSchema(fields)),
+    resolver: zodResolver(getCreateParticipantFormSchema(fields, guestFormMode)),
     defaultValues: DEFAULT_VALUES,
   })
 
   const onSubmit = (values: CreateParticipantFormValues) => {
-    create.mutate(values, {
+    create.mutate(omitInactiveFields(values, fields), {
       onSuccess: () => {
         reset(DEFAULT_VALUES)
         onOpenChange(false)
@@ -83,6 +85,7 @@ export function CreateParticipantDialog({ open, onOpenChange }: ICreateParticipa
               register={register}
               errors={errors}
               fields={fields}
+              guestFormMode={guestFormMode}
             />
             <ParticipantNotesField idPrefix="new" register={register} />
           </FieldGroup>

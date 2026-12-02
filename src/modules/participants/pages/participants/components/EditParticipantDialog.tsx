@@ -3,7 +3,7 @@ import { CircleCheck, UserRoundPen } from 'lucide-react'
 import { useForm } from 'react-hook-form'
 import { toast } from 'sonner'
 
-import { useParticipantFields } from '@/modules/settings'
+import { useGuestFormMode, useParticipantFields } from '@/modules/settings'
 import { getFieldErrors } from '@/shared/api-client'
 import { Button } from '@/shared/components/ui/button'
 import { Dialog, DialogClose, DialogContent, DialogFooter } from '@/shared/components/ui/dialog'
@@ -25,6 +25,7 @@ import {
   getEditParticipantFormSchema,
   type Participant,
 } from '../../../types/participants.schemas'
+import { omitInactiveFields } from '../../../utils/inactive-fields'
 import { participantsStyles as styles } from '../participants.styles'
 import { DialogHeading } from './DialogHeading'
 import { ParticipantCommonFields, ParticipantNotesField } from './ParticipantFormFields'
@@ -70,6 +71,7 @@ interface IEditParticipantFormProps {
 function EditParticipantForm({ participant, onDone }: IEditParticipantFormProps) {
   const update = useUpdateParticipant()
   const fields = useParticipantFields()
+  const guestFormMode = useGuestFormMode()
 
   const {
     register,
@@ -78,16 +80,16 @@ function EditParticipantForm({ participant, onDone }: IEditParticipantFormProps)
     formState: { errors },
   } = useForm<EditParticipantFormValues>({
     // Schema según los campos activos/obligatorios de Ajustes (memoizado por configuración)
-    resolver: zodResolver(getEditParticipantFormSchema(fields)),
+    resolver: zodResolver(getEditParticipantFormSchema(fields, guestFormMode)),
     defaultValues: toFormValues(participant),
   })
 
   const onSubmit = (values: EditParticipantFormValues) => {
     update.mutate(
-      { id: participant.id, payload: values },
+      { id: participant.id, payload: omitInactiveFields(values, fields) },
       {
         onSuccess: (updated) => {
-          toast.success(`"${updated.nombre_completo}" actualizado`)
+          toast.success(`"${updated.nombre_visible}" actualizado`)
           onDone()
         },
         onError: (error) => {
@@ -104,7 +106,7 @@ function EditParticipantForm({ participant, onDone }: IEditParticipantFormProps)
       <DialogHeading
         icon={UserRoundPen}
         title="Editar participante"
-        description={participant.nombre_completo}
+        description={participant.nombre_visible}
       />
       <form noValidate onSubmit={handleSubmit(onSubmit)}>
         <FieldGroup className={styles.formGrid}>
@@ -113,6 +115,7 @@ function EditParticipantForm({ participant, onDone }: IEditParticipantFormProps)
             register={register}
             errors={errors}
             fields={fields}
+            guestFormMode={guestFormMode}
             missing={participant.datos_faltantes}
           />
 

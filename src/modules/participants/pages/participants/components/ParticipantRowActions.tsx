@@ -49,7 +49,7 @@ export function ParticipantRowActions({
         size="icon"
         className={cn(styles.iconButton, styles.primaryButton)}
         title="Vista previa"
-        aria-label={`Vista previa de ${p.nombre_completo}`}
+        aria-label={`Vista previa de ${p.nombre_visible}`}
         onClick={() => onPreview(p)}
       >
         <Eye />
@@ -59,7 +59,7 @@ export function ParticipantRowActions({
         size="icon"
         className={cn(styles.iconButton, styles.primaryButton)}
         title="Editar datos"
-        aria-label={`Editar datos de ${p.nombre_completo}`}
+        aria-label={`Editar datos de ${p.nombre_visible}`}
         onClick={() => onEdit(p)}
       >
         <Pencil />
@@ -69,7 +69,7 @@ export function ParticipantRowActions({
         size="icon"
         className={cn(styles.iconButton, styles.dangerButton)}
         title="Eliminar"
-        aria-label={`Eliminar a ${p.nombre_completo}`}
+        aria-label={`Eliminar a ${p.nombre_visible}`}
         onClick={() => onDelete(p)}
       >
         <Trash2 />
@@ -83,7 +83,7 @@ export function ParticipantRowActions({
               size="icon"
               className={styles.iconButton}
               title="Más acciones"
-              aria-label={`Más acciones para ${p.nombre_completo}`}
+              aria-label={`Más acciones para ${p.nombre_visible}`}
             />
           }
         >
@@ -92,6 +92,12 @@ export function ParticipantRowActions({
         <DropdownMenuContent align="end">
           {hasMissingData(p) && (
             <>
+              {/* Invitación bloqueada: las dos salidas para desbloquearla, primero */}
+              {p.invitacion_bloqueada && (
+                <DropdownMenuItem onClick={() => onEdit(p)}>
+                  <Pencil /> Completar datos
+                </DropdownMenuItem>
+              )}
               <DropdownMenuItem onClick={() => onRequestData(p)}>
                 <Send /> Pedir datos faltantes
               </DropdownMenuItem>

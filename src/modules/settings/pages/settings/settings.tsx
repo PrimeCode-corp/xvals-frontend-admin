@@ -1,10 +1,9 @@
 import { zodResolver } from '@hookform/resolvers/zod'
-import { CircleAlert, Info, Save, Settings, TriangleAlert } from 'lucide-react'
+import { Info, Link2, Save, Settings, TriangleAlert } from 'lucide-react'
 import { Controller, useForm, useWatch } from 'react-hook-form'
 import { Link } from 'react-router'
 import { toast } from 'sonner'
 
-import { getFieldErrors } from '@/shared/api-client'
 import { Callout } from '@/shared/components/callout'
 import { PageHeader } from '@/shared/components/page-header'
 import { Alert, AlertDescription } from '@/shared/components/ui/alert'
@@ -16,19 +15,24 @@ import {
   CardHeader,
   CardTitle,
 } from '@/shared/components/ui/card'
+import { RadioGroup, RadioGroupItem } from '@/shared/components/ui/radio-group'
 import { Spinner } from '@/shared/components/ui/spinner'
 import { Switch } from '@/shared/components/ui/switch'
+import { cn } from '@/shared/utils/cn'
 
 import { useAppSettings } from '../../hooks/useAppSettings'
 import { useUpdateAppSettings } from '../../hooks/useUpdateAppSettings'
 import {
   type AppSettings,
   type ConfigurableField,
+  type ResponseField,
   type FieldsSettingsFormValues,
   fieldsSettingsFormSchema,
 } from '../../types/settings.schemas'
 import {
   CONFIGURABLE_FIELDS,
+  isAlwaysRequiredField,
+  RESPONSE_FIELDS,
   isToggleableField,
   PARTICIPANT_FIELD_NAMES,
   toFieldsSettingsFormValues,
@@ -36,11 +40,46 @@ import {
 import { settingsStyles as styles } from './settings.styles'
 
 const FIELD_LABELS: Record<ConfigurableField, { title: string; description: string }> = {
-  dni: { title: 'DNI', description: 'Para validar a los invitados al 100% con su documento.' },
-  ap_materno: { title: 'Apellido materno', description: 'Si falta, el invitado lo completa.' },
-  correo: { title: 'Correo electrónico', description: 'Invitación y código de verificación.' },
-  telefono: { title: 'Celular / WhatsApp', description: 'Invitación por WhatsApp.' },
+  nombres: { title: 'Nombres', description: 'Con él saludamos al invitado.' },
+  ap_paterno: { title: 'Apellido paterno', description: 'Forma parte del nombre completo.' },
+  ap_materno: { title: 'Apellido materno', description: 'Forma parte del nombre completo.' },
+  dni: { title: 'DNI', description: 'Para identificar al invitado con su documento.' },
+  correo: { title: 'Correo electrónico', description: 'Para enviarle la invitación por correo.' },
+  telefono: {
+    title: 'Celular / WhatsApp',
+    description: 'Para enviarle la invitación por WhatsApp.',
+  },
 }
+
+const RESPONSE_LABELS: Record<ResponseField, { title: string; description: string }> = {
+  alergias: {
+    title: 'Alergias',
+    description: 'Alergias o restricciones alimentarias, para el catering.',
+  },
+  mensaje: {
+    title: 'Palabras para la quinceañera',
+    description: 'Un mensaje del invitado para la quinceañera.',
+  },
+}
+
+/** `modo_formulario`: false = registro interno, true = registro externo. */
+const REGISTRATION_MODES = [
+  {
+    value: 'interno',
+    title: 'Registro interno',
+    description:
+      'Tú registras los datos de cada invitado en el panel. El invitado solo confirma su asistencia.',
+  },
+  {
+    value: 'externo',
+    title: 'Registro externo',
+    description:
+      'Tú solo registras su correo o WhatsApp. El invitado completa sus datos en su formulario y confirma su asistencia.',
+  },
+] as const
+
+/** Correo y celular: siempre activos y con la regla conjunta "al menos uno". */
+const isContactField = (field: ConfigurableField) => field === 'correo' || field === 'telefono'
 
 interface ISettingsPageProps {
   /** Lista de participantes filtrada a los incompletos (la arma la capa app). */
@@ -78,8 +117,9 @@ export function SettingsPage({ incompleteParticipantsHref }: ISettingsPageProps)
           <Callout tone="warning" icon={TriangleAlert} title="Participantes con datos faltantes">
             <span className={styles.missingRow}>
               <span>
-                {missingSummary} Siguen siendo válidos; complétalos al editarlos o con la
-                importación "Completar datos faltantes".
+                {missingSummary} Mientras les falten, su invitación está bloqueada: no se les envía
+                y su enlace muestra que aún no está lista. Complétalos al editarlos, con la
+                importación "Completar datos faltantes" o pídeselos con "Pedir datos faltantes".
               </span>
               {incompleteParticipantsHref && (
                 <Button
@@ -100,8 +140,7 @@ export function SettingsPage({ incompleteParticipantsHref }: ISettingsPageProps)
         <CardHeader className={styles.cardHeader}>
           <CardTitle>Datos de los participantes</CardTitle>
           <CardDescription>
-            Qué datos se piden al registrar o importar invitados y cuáles son obligatorios. Nombres
-            y apellido paterno siempre lo son.
+            Elige qué datos se piden a los invitados y cuáles son obligatorios.
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -126,13 +165,13 @@ function FieldsSettingsForm({ settings }: { settings: AppSettings }) {
     control,
     handleSubmit,
     reset,
-    setError,
-    formState: { errors, isDirty },
+    formState: { isDirty },
   } = useForm<FieldsSettingsFormValues>({
     resolver: zodResolver(fieldsSettingsFormSchema),
     defaultValues: toFieldsSettingsFormValues(settings),
   })
   const values = useWatch({ control })
+  const externalMode = values.modo_formulario ?? false
 
   const onSubmit = (payload: FieldsSettingsFormValues) =>
     update.mutate(payload, {
@@ -140,57 +179,160 @@ function FieldsSettingsForm({ settings }: { settings: AppSettings }) {
         reset(toFieldsSettingsFormValues(saved))
         toast.success('Ajustes guardados')
       },
-      onError: (error) => {
-        // Regla de contacto del backend: `{ contacto: [msg] }`
-        const message = getFieldErrors(error).contacto
-        if (message) setError('correo_obligatorio', { message })
-      },
     })
 
-  const contactError = errors.correo_obligatorio?.message
+  const renderFieldRow = (field: ConfigurableField) => {
+    const label = FIELD_LABELS[field]
+    const toggleable = isToggleableField(field)
+    const active = toggleable ? (values[`${field}_activo`] ?? false) : true
+    return (
+      <div key={field} className={styles.fieldRow}>
+        <div className={styles.fieldText}>
+          <span className={styles.fieldTitle}>{label.title}</span>
+          <span className={styles.fieldDescription}>{label.description}</span>
+        </div>
+        {toggleable ? (
+          <Controller
+            control={control}
+            name={`${field}_activo`}
+            render={({ field: { value, onChange } }) => (
+              <span className={styles.switchCell}>
+                <Switch
+                  aria-label={`${label.title}: activo`}
+                  checked={value}
+                  onCheckedChange={onChange}
+                />
+              </span>
+            )}
+          />
+        ) : (
+          <span className={styles.alwaysActive}>Siempre</span>
+        )}
+        {isAlwaysRequiredField(field) ? (
+          <span className={styles.alwaysActive}>Siempre</span>
+        ) : (
+          <Controller
+            control={control}
+            name={`${field}_obligatorio`}
+            render={({ field: { value, onChange } }) => (
+              <span className={styles.switchCell}>
+                {/* Un dato desactivado no se pide: en gris (se conserva lo marcado) */}
+                <Switch
+                  aria-label={`${label.title}: obligatorio`}
+                  checked={active && value}
+                  disabled={!active}
+                  onCheckedChange={onChange}
+                />
+              </span>
+            )}
+          />
+        )}
+      </div>
+    )
+  }
 
   return (
     <form noValidate onSubmit={handleSubmit(onSubmit)}>
+      <Controller
+        control={control}
+        name="modo_formulario"
+        render={({ field: { value, onChange } }) => (
+          <fieldset className={styles.modeSection}>
+            <legend className={styles.sectionTitle}>¿Cómo registras a tus invitados?</legend>
+            <RadioGroup
+              aria-label="Modo de registro"
+              className={styles.modeOptions}
+              value={value ? 'externo' : 'interno'}
+              onValueChange={(mode) => onChange(mode === 'externo')}
+            >
+              {REGISTRATION_MODES.map((mode) => (
+                <label key={mode.value} className={styles.modeOption}>
+                  <RadioGroupItem value={mode.value} aria-describedby={`modo_${mode.value}`} />
+                  <span className={styles.fieldText}>
+                    <span className={styles.fieldTitle}>{mode.title}</span>
+                    <span id={`modo_${mode.value}`} className={styles.fieldDescription}>
+                      {mode.description}
+                    </span>
+                  </span>
+                </label>
+              ))}
+            </RadioGroup>
+          </fieldset>
+        )}
+      />
+
       <div className={styles.fields}>
-        <div className={styles.fieldsHead} aria-hidden="true">
-          <span>Campo</span>
+        <div className={cn(styles.fieldRow, styles.fieldsHead)} aria-hidden="true">
+          <span>Dato</span>
           <span className={styles.switchCell}>Activo</span>
           <span className={styles.switchCell}>Obligatorio</span>
         </div>
-        {CONFIGURABLE_FIELDS.map((field) => {
-          const label = FIELD_LABELS[field]
-          // Correo y celular siempre están activos: solo se elige si son obligatorios
-          const toggleable = isToggleableField(field)
-          const active = toggleable ? (values[`${field}_activo`] ?? false) : true
+        {CONFIGURABLE_FIELDS.filter((f) => !isContactField(f)).map(renderFieldRow)}
+        {/* Correo y celular: se exigen en conjunto (cada invitado necesita al menos uno) */}
+        <div className={styles.contactGroup} role="group" aria-labelledby="contacto_regla">
+          <p id="contacto_regla" className={styles.contactNote}>
+            <Link2 aria-hidden="true" />
+            Cada invitado debe tener al menos uno: correo o celular. Marca Obligatorio solo si
+            necesitas ese dato de todos.
+          </p>
+          {CONFIGURABLE_FIELDS.filter(isContactField).map(renderFieldRow)}
+        </div>
+      </div>
+
+      <Alert className={styles.note}>
+        <Info />
+        <AlertDescription>
+          <strong>Activo:</strong> el dato se pide y se muestra. Si lo desactivas, lo que ya estaba
+          guardado se oculta, pero no se borra. <strong>Obligatorio:</strong> todos los invitados
+          deben tenerlo.{' '}
+          {externalMode
+            ? 'Los llena el invitado en su formulario; tú solo registras su correo o WhatsApp.'
+            : 'Los llenas tú al registrar.'}{' '}
+          Si marcas un dato como obligatorio, los invitados que aún no lo tengan quedan con la
+          invitación bloqueada hasta completarlo.
+        </AlertDescription>
+      </Alert>
+
+      {/* Las responde el invitado al confirmar: no se registran ni cuentan como datos faltantes */}
+      <div className={styles.section}>
+        <h3 className={styles.sectionTitle}>Preguntas del formulario de confirmación</h3>
+        <p className={styles.fieldDescription}>
+          Las responde el invitado cuando confirma su asistencia.
+        </p>
+      </div>
+      <div className={styles.fields}>
+        <div className={cn(styles.fieldRow, styles.fieldsHead)} aria-hidden="true">
+          <span>Pregunta</span>
+          <span className={styles.switchCell}>Activo</span>
+          <span className={styles.switchCell}>Obligatorio</span>
+        </div>
+        {RESPONSE_FIELDS.map((field) => {
+          const label = RESPONSE_LABELS[field]
+          const active = values[`${field}_activo`] ?? false
           return (
             <div key={field} className={styles.fieldRow}>
               <div className={styles.fieldText}>
                 <span className={styles.fieldTitle}>{label.title}</span>
                 <span className={styles.fieldDescription}>{label.description}</span>
               </div>
-              {toggleable ? (
-                <Controller
-                  control={control}
-                  name={`${field}_activo`}
-                  render={({ field: { value, onChange } }) => (
-                    <span className={styles.switchCell}>
-                      <Switch
-                        aria-label={`${label.title}: activo`}
-                        checked={value}
-                        onCheckedChange={onChange}
-                      />
-                    </span>
-                  )}
-                />
-              ) : (
-                <span className={styles.alwaysActive}>Siempre</span>
-              )}
+              <Controller
+                control={control}
+                name={`${field}_activo`}
+                render={({ field: { value, onChange } }) => (
+                  <span className={styles.switchCell}>
+                    <Switch
+                      aria-label={`${label.title}: activo`}
+                      checked={value}
+                      onCheckedChange={onChange}
+                    />
+                  </span>
+                )}
+              />
               <Controller
                 control={control}
                 name={`${field}_obligatorio`}
                 render={({ field: { value, onChange } }) => (
                   <span className={styles.switchCell}>
-                    {/* Un campo inactivo nunca se exige: se conserva la preferencia, pero en gris */}
                     <Switch
                       aria-label={`${label.title}: obligatorio`}
                       checked={active && value}
@@ -204,20 +346,11 @@ function FieldsSettingsForm({ settings }: { settings: AppSettings }) {
           )
         })}
       </div>
-
-      {contactError && (
-        <Alert variant="destructive" className={styles.error}>
-          <CircleAlert />
-          <AlertDescription>{contactError}</AlertDescription>
-        </Alert>
-      )}
-
       <Alert className={styles.note}>
         <Info />
         <AlertDescription>
-          Al desactivar el DNI o el apellido materno, sus datos ya registrados se ocultan pero no se
-          borran. Si lo vuelves a activar, aparecen de nuevo. El correo y el celular siempre se
-          piden, y al menos uno debe ser obligatorio.
+          <strong>Activo:</strong> el formulario hace la pregunta. <strong>Obligatorio:</strong> el
+          invitado no puede confirmar su asistencia sin responderla.
         </AlertDescription>
       </Alert>
 

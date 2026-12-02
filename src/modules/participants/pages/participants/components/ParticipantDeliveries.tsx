@@ -6,6 +6,7 @@ import { cn } from '@/shared/utils/cn'
 
 import { DeliveryStatusBadge } from '../../../components/DeliveryStatusBadge'
 import type { Participant } from '../../../types/participants.schemas'
+import { BLOCKED_INVITATION_HINT } from '../../../utils/blocked-invitation'
 import { participantsStyles as styles } from '../participants.styles'
 import type { IParticipantActions } from './ParticipantRowActions'
 
@@ -24,6 +25,8 @@ export function ParticipantDeliveries({
 }: IParticipantDeliveriesProps) {
   const sendingWhatsApp = sendingWhatsAppId === p.id
   const sendingEmail = sendingEmailId === p.id
+  // Con datos faltantes no se envían invitaciones (sí "Pedir datos faltantes")
+  const blocked = p.invitacion_bloqueada
 
   return (
     <div className={styles.channels}>
@@ -32,9 +35,15 @@ export function ParticipantDeliveries({
           variant="ghost"
           size="icon-xs"
           className={cn(styles.iconButton, styles.whatsappButton)}
-          title={p.telefono ? 'Enviar invitación por WhatsApp' : 'Sin teléfono registrado'}
-          aria-label={`Enviar invitación por WhatsApp a ${p.nombre_completo}`}
-          disabled={!p.telefono || sendingWhatsApp}
+          title={
+            blocked
+              ? BLOCKED_INVITATION_HINT
+              : p.telefono
+                ? 'Enviar invitación por WhatsApp'
+                : 'Sin teléfono registrado'
+          }
+          aria-label={`Enviar invitación por WhatsApp a ${p.nombre_visible}`}
+          disabled={blocked || !p.telefono || sendingWhatsApp}
           onClick={() => onSendWhatsApp(p)}
         >
           {sendingWhatsApp ? <Spinner /> : <MessageCircle />}
@@ -51,9 +60,15 @@ export function ParticipantDeliveries({
           variant="ghost"
           size="icon-xs"
           className={cn(styles.iconButton, styles.primaryButton)}
-          title={p.correo ? `Enviar invitación a ${p.correo}` : 'Sin correo registrado'}
-          aria-label={`Enviar invitación por correo a ${p.nombre_completo}`}
-          disabled={!p.correo || sendingEmail}
+          title={
+            blocked
+              ? BLOCKED_INVITATION_HINT
+              : p.correo
+                ? `Enviar invitación a ${p.correo}`
+                : 'Sin correo registrado'
+          }
+          aria-label={`Enviar invitación por correo a ${p.nombre_visible}`}
+          disabled={blocked || !p.correo || sendingEmail}
           onClick={() => onSendEmail(p)}
         >
           {sendingEmail ? <Spinner /> : <Mail />}

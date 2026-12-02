@@ -21,6 +21,7 @@ export const deliveriesStyles = {
   submitRow: cn('flex'),
   // Resultado
   result: cn('mt-5 flex flex-col gap-2.5'),
+  confirmWarning: cn('mt-2 block font-medium text-warning'),
   resultSummary: cn('grid grid-cols-3 gap-2.5'),
   resultStat: cn('rounded-lg border bg-surface-2 px-3 py-2.5'),
   resultLabel: cn('block text-xs text-muted-foreground'),

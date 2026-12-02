@@ -1,6 +1,7 @@
 import {
   Inbox,
   Link,
+  Lock,
   RefreshCw,
   Search,
   Send,
@@ -51,6 +52,7 @@ import {
   useParticipantsFiltersStore,
 } from '../../../stores/participants.store'
 import type { Participant } from '../../../types/participants.schemas'
+import { BLOCKED_INVITATION_HINT } from '../../../utils/blocked-invitation'
 import {
   confirmedExtraPasses,
   filterParticipants,
@@ -282,7 +284,7 @@ function ParticipantRow({
     <TableRow data-state={selected ? 'selected' : undefined}>
       <TableCell className={styles.selectCell}>
         <Checkbox
-          aria-label={`Seleccionar a ${p.nombre_completo}`}
+          aria-label={`Seleccionar a ${p.nombre_visible}`}
           checked={selected}
           onCheckedChange={onSelectedChange}
         />
@@ -296,7 +298,7 @@ function ParticipantRow({
               size="icon-xs"
               className={styles.copyLinkButton}
               title="Copiar enlace de invitación (Ctrl + clic: abrir en otra pestaña)"
-              aria-label={`Copiar enlace de invitación de ${p.nombre_completo}`}
+              aria-label={`Copiar enlace de invitación de ${p.nombre_visible}`}
               onClick={(event) => {
                 // Ctrl/Cmd + clic abre la página del invitado en otra pestaña y la enfoca.
                 // Fuera del evento, el navegador no aplica el Ctrl (que la abriría en segundo plano).
@@ -313,11 +315,19 @@ function ParticipantRow({
           </div>
           <div className={styles.personText}>
             <div className={styles.title}>
-              {p.nombre_completo}
+              {p.nombre_visible}
               {hasMissingData(p) && (
                 <span className={styles.missingBadge}>
-                  <ToneBadge tone="warning" size="sm" icon={TriangleAlert}>
+                  <ToneBadge
+                    tone="warning"
+                    size="sm"
+                    icon={p.invitacion_bloqueada ? Lock : TriangleAlert}
+                    title={p.invitacion_bloqueada ? BLOCKED_INVITATION_HINT : undefined}
+                  >
                     Faltan datos: {formatFieldNames(p.datos_faltantes)}
+                    {p.invitacion_bloqueada && (
+                      <span className={styles.srOnly}>. {BLOCKED_INVITATION_HINT}</span>
+                    )}
                   </ToneBadge>
                 </span>
               )}

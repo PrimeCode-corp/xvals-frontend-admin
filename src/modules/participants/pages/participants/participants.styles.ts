@@ -48,6 +48,9 @@ export const participantsStyles = {
   // Formularios
   formGrid: cn('grid grid-cols-1 gap-x-[18px] gap-y-4 sm:grid-cols-2'),
   span2: cn('sm:col-span-2'),
+  // Registro externo: sección "Campos opcionales" (los completa el invitado si quedan vacíos)
+  optionalSection: cn('gap-2 border-t pt-4 sm:col-span-2'),
+  optionalTitle: cn('font-semibold text-foreground'),
   dialogWide: cn('sm:max-w-[560px]'),
   dialogLarge: cn('sm:max-w-[760px]'),
   dialogFooter: cn('mt-5'),
