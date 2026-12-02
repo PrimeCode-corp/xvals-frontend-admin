@@ -14,7 +14,7 @@ async function renderPage() {
 }
 
 describe('ParticipantsPage', () => {
-  it('lista los invitados con su estado y los totales', async () => {
+  it('lista los invitados con su estado', async () => {
     await renderPage()
 
     const table = screen.getByRole('table')
@@ -22,7 +22,6 @@ describe('ParticipantsPage', () => {
     expect(within(table).getByText('Carla Ruiz')).toBeInTheDocument()
     expect(within(table).getByText('Confirmado')).toBeInTheDocument()
     expect(within(table).getByText('No asistirá')).toBeInTheDocument()
-    expect(screen.getByText('6 pases asignados')).toBeInTheDocument()
   })
 
   it('filtra por estado y por búsqueda', async () => {

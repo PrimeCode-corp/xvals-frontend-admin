@@ -3,7 +3,6 @@ import { cn } from '@/shared/utils/cn'
 // Estilos de la página y de sus componentes (components/), con las medidas del panel original.
 export const participantsStyles = {
   page: cn('flex flex-col gap-5'),
-  stats: cn('grid grid-cols-2 gap-4 max-[480px]:gap-2.5 min-[1100px]:grid-cols-4'),
   card: cn('gap-0 py-0'),
   // Barra de herramientas de la tabla
   toolbar: cn('flex flex-wrap items-center gap-3 border-b px-5 py-3.5'),
