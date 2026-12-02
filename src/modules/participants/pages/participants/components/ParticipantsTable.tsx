@@ -1,4 +1,4 @@
-import { Inbox, Mail, MessageCircle, RefreshCw, Search, Trash2, UserPlus, X } from 'lucide-react'
+import { Inbox, RefreshCw, Search, Trash2, UserPlus, X } from 'lucide-react'
 
 import { EmptyState } from '@/shared/components/empty-state'
 import { InitialsAvatar } from '@/shared/components/initials-avatar'
@@ -21,7 +21,6 @@ import {
 import { formatDateTime } from '@/shared/utils/format-date'
 import { paginate } from '@/shared/utils/paginate'
 
-import { DeliveryStatusBadge } from '../../../components/DeliveryStatusBadge'
 import { ParticipantStatusBadge } from '../../../components/ParticipantStatusBadge'
 import { PARTICIPANTS_PAGE_SIZE } from '../../../constants/participants.status'
 import {
@@ -40,6 +39,7 @@ import {
   type ParticipantFilter,
 } from '../../../utils/participants-stats'
 import { participantsStyles as styles } from '../participants.styles'
+import { ParticipantDeliveries } from './ParticipantDeliveries'
 import { type IParticipantActions, ParticipantRowActions } from './ParticipantRowActions'
 
 const COLUMNS = 7
@@ -131,7 +131,7 @@ export function ParticipantsTable({
         </div>
       </div>
 
-      <Table>
+      <Table className={styles.table}>
         <TableHeader>
           <TableRow>
             <TableHead className={styles.selectCell}>
@@ -239,7 +239,7 @@ function ParticipantRow({
         </div>
       </TableCell>
       <TableCell>
-        <div className={styles.stack}>
+        <div className={styles.contact}>
           {p.telefono ? (
             <span className={styles.mono}>{p.telefono}</span>
           ) : (
@@ -266,24 +266,7 @@ function ParticipantRow({
         </div>
       </TableCell>
       <TableCell>
-        <div className={styles.stack}>
-          <span className={styles.channelLine} title="WhatsApp">
-            <MessageCircle />
-            <DeliveryStatusBadge
-              status={p.ultimo_envio?.estado}
-              size="sm"
-              title={p.ultimo_envio?.error_detalle || p.ultimo_envio?.proveedor_id || undefined}
-            />
-          </span>
-          <span className={styles.channelLine} title="Correo">
-            <Mail />
-            <DeliveryStatusBadge
-              status={p.ultimo_envio_correo?.estado}
-              size="sm"
-              title={p.ultimo_envio_correo?.error_detalle || undefined}
-            />
-          </span>
-        </div>
+        <ParticipantDeliveries participant={p} {...actions} />
       </TableCell>
       <TableCell className={styles.actionsCell}>
         <ParticipantRowActions participant={p} {...actions} />

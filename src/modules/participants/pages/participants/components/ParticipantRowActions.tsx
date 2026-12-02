@@ -5,8 +5,6 @@ import {
   ExternalLink,
   Eye,
   Link,
-  Mail,
-  MessageCircle,
   Pencil,
   Trash2,
   Undo2,
@@ -21,7 +19,6 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/shared/components/ui/dropdown-menu'
-import { Spinner } from '@/shared/components/ui/spinner'
 import { cn } from '@/shared/utils/cn'
 
 import type { EditableParticipantStatus, Participant } from '../../../types/participants.schemas'
@@ -44,7 +41,7 @@ interface IParticipantRowActionsProps extends IParticipantActions {
   participant: Participant
 }
 
-/** Acciones rápidas (vista previa, WhatsApp, correo) y menú con el resto. */
+/** Vista previa y menú con el resto de acciones (los envíos están en la columna "Envíos"). */
 export function ParticipantRowActions({
   participant: p,
   onPreview,
@@ -52,14 +49,7 @@ export function ParticipantRowActions({
   onDelete,
   onCopyLink,
   onChangeStatus,
-  onSendWhatsApp,
-  onSendEmail,
-  sendingWhatsAppId,
-  sendingEmailId,
 }: IParticipantRowActionsProps) {
-  const sendingWhatsApp = sendingWhatsAppId === p.id
-  const sendingEmail = sendingEmailId === p.id
-
   return (
     <div className={styles.rowActions}>
       <Button
@@ -71,28 +61,6 @@ export function ParticipantRowActions({
         onClick={() => onPreview(p)}
       >
         <Eye />
-      </Button>
-      <Button
-        variant="ghost"
-        size="icon"
-        className={cn(styles.iconButton, styles.whatsappButton)}
-        title={p.telefono ? 'Enviar invitación por WhatsApp' : 'Sin teléfono registrado'}
-        aria-label={`Enviar invitación por WhatsApp a ${p.nombre_completo}`}
-        disabled={!p.telefono || sendingWhatsApp}
-        onClick={() => onSendWhatsApp(p)}
-      >
-        {sendingWhatsApp ? <Spinner /> : <MessageCircle />}
-      </Button>
-      <Button
-        variant="ghost"
-        size="icon"
-        className={cn(styles.iconButton, styles.primaryButton)}
-        title={p.correo ? `Enviar invitación a ${p.correo}` : 'Sin correo registrado'}
-        aria-label={`Enviar invitación por correo a ${p.nombre_completo}`}
-        disabled={!p.correo || sendingEmail}
-        onClick={() => onSendEmail(p)}
-      >
-        {sendingEmail ? <Spinner /> : <Mail />}
       </Button>
 
       <DropdownMenu>
