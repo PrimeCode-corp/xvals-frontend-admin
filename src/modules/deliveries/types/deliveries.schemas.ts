@@ -29,6 +29,8 @@ export const massSendResultSchema = z.object({
   total_procesados: z.number(),
   enviados_exitosos: z.number(),
   fallidos: z.number(),
+  /** Omitidos sin el dato del canal (celular para WhatsApp, correo para correo). No cuentan como fallidos. */
+  omitidos_sin_dato: z.number().nullish(),
   /** Filtros que aplicó el backend (ausente en versiones anteriores). */
   filtros: z
     .object({

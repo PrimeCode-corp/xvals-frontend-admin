@@ -80,7 +80,13 @@ export function ImportParticipantsDialog({ open, onOpenChange }: IImportParticip
   /** Muestra en la vista previa solo las filas que no se importaron, con el error de cada campo. */
   const showPending = (result: ImportResult) => {
     reset({
-      filas: result.errores.map(({ fila, datos }) => ({ fila, ...datos, dni: datos.dni ?? '' })),
+      filas: result.errores.map(({ fila, datos }) => ({
+        fila,
+        ...datos,
+        dni: datos.dni ?? '',
+        correo: datos.correo ?? '',
+        telefono: datos.telefono ?? '',
+      })),
     })
     const general: Record<number, string> = {}
     result.errores.forEach(({ errores: fieldErrors }, index) => {
@@ -153,7 +159,7 @@ export function ImportParticipantsDialog({ open, onOpenChange }: IImportParticip
         <DialogHeading
           icon={FileUp}
           title="Importar participantes"
-          description={`Usa el mismo formato del Excel exportado: ${requireDni ? 'DNI, ' : ''}NOMBRE, APELLIDO PATERNO, APELLIDO MATERNO (opcional), CORREO y TELEFONO.`}
+          description={`Usa el mismo formato del Excel exportado: ${requireDni ? 'DNI, ' : ''}NOMBRE, APELLIDO PATERNO, APELLIDO MATERNO (opcional), CORREO y TELEFONO (opcionales, pero cada fila necesita al menos uno).`}
         />
 
         {!summary ? (
@@ -170,7 +176,7 @@ export function ImportParticipantsDialog({ open, onOpenChange }: IImportParticip
                 podrás corregirlas aquí mismo.{' '}
                 {requireDni
                   ? 'Los DNI ya registrados se omiten.'
-                  : 'Los participantes ya registrados (mismo nombre y correo) se omiten.'}
+                  : 'Los participantes ya registrados (mismo nombre y correo o celular) se omiten.'}
               </p>
             </div>
             <DialogFooter className={styles.dialogFooter}>

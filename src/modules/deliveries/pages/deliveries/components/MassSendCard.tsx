@@ -70,6 +70,8 @@ export function MassSendCard() {
   }
 
   const result = massSend.data
+  const skippedWithoutData = result?.omitidos_sin_dato ?? 0
+  const missingData = massSend.variables?.channel === 'correo' ? 'correo' : 'celular'
   const failures = result?.detalles?.filter((d) => !d.resultado?.success) ?? []
 
   return (
@@ -236,6 +238,13 @@ export function MassSendCard() {
             {result.total_procesados === 0 && (
               <Callout tone="info" icon={CircleCheck}>
                 No había participantes que cumplan los filtros para este canal.
+              </Callout>
+            )}
+            {skippedWithoutData > 0 && (
+              <Callout tone="info" icon={CircleAlert}>
+                {skippedWithoutData === 1
+                  ? `1 omitido sin ${missingData}.`
+                  : `${skippedWithoutData} omitidos sin ${missingData}.`}
               </Callout>
             )}
             {failures.length > 0 && (

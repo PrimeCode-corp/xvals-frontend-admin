@@ -29,6 +29,7 @@ describe('DeliveriesPage', () => {
 
     expect(await screen.findByText('1 envío(s) fallaron')).toBeInTheDocument()
     expect(screen.getByText(/Sin número/)).toBeInTheDocument()
+    expect(screen.getByText('3 omitidos sin celular.')).toBeInTheDocument()
   })
 
   it('el envío masivo refleja los filtros en el botón y en la confirmación', async () => {

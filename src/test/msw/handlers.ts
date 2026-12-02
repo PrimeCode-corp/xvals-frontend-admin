@@ -220,6 +220,7 @@ export const massSendWhatsAppHandler = http.post(apiUrl('/invitados/enviar-masiv
     total_procesados: 2,
     enviados_exitosos: 1,
     fallidos: 1,
+    omitidos_sin_dato: 3,
     detalles: [
       { invitado_id: 2, nombre: 'Bruno Díaz', resultado: { success: true } },
       { invitado_id: 3, nombre: 'Carla Ruiz', resultado: { success: false, error: 'Sin número' } },

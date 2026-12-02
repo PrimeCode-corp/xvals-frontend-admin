@@ -69,17 +69,43 @@ export const deleteManyResultSchema = z.object({ eliminados: z.number() })
 
 // Formularios
 
-// Obligatorios: nombres, apellido paterno, correo, celular y, si se solicita, el DNI
-// (el materno es opcional). Cada formulario tiene dos variantes: con y sin DNI.
+// Obligatorios: nombres, apellido paterno, correo o celular (al menos uno) y, si se solicita,
+// el DNI (el materno es opcional). Cada formulario tiene dos variantes: con y sin DNI.
 const nombresSchema = z.string().trim().min(1, 'Los nombres son obligatorios').max(60)
 const apPaternoSchema = z.string().trim().min(1, 'El apellido paterno es obligatorio').max(40)
 const apMaternoSchema = z.string().trim().max(40)
+const emailFormat = z.email()
+/** Opcional por separado: vacío o un correo válido. */
 const correoSchema = z
   .string()
   .trim()
-  .min(1, 'El correo es obligatorio')
-  .pipe(z.email({ error: 'Ingresa un correo válido' }))
-const telefonoSchema = z.string().trim().min(1, 'El celular es obligatorio')
+  .refine((value) => value === '' || emailFormat.safeParse(value).success, {
+    error: 'Ingresa un correo válido',
+  })
+/** Opcional por separado. El backend lo normaliza a E.164 (+51…). */
+const telefonoSchema = z.string().trim()
+
+export const CONTACT_REQUIRED_MESSAGE = 'Ingresa el correo o el celular (al menos uno).'
+
+/** Correo o celular: al menos uno con dato. */
+function hasContact(data: unknown): boolean {
+  const { correo, telefono } = data as { correo?: unknown; telefono?: unknown }
+  const filled = (value: unknown) => typeof value === 'string' && value.trim() !== ''
+  return filled(correo) || filled(telefono)
+}
+
+/**
+ * Exige correo o celular y marca el error en ambos campos. `when` hace que se valide aunque
+ * otros campos tengan errores, para mostrarlo junto con el resto.
+ */
+function requireContact<T extends z.ZodType>(schema: T) {
+  const options = (path: 'correo' | 'telefono') => ({
+    error: CONTACT_REQUIRED_MESSAGE,
+    path: [path],
+    when: () => true,
+  })
+  return schema.refine(hasContact, options('correo')).refine(hasContact, options('telefono'))
+}
 /** DNI del titular: lo carga el anfitrión (la invitación ya no lo pide). */
 const dniSchema = z
   .string()
@@ -98,16 +124,18 @@ const pasesAsignadosSchema = z
   .max(MAX_EXTRA_PASSES, `Máximo ${MAX_EXTRA_PASSES} pases extra`)
 
 const buildCreateParticipantFormSchema = (dni: DniSchema) =>
-  z.object({
-    nombres: nombresSchema,
-    ap_paterno: apPaternoSchema,
-    ap_materno: apMaternoSchema,
-    telefono: telefonoSchema,
-    correo: correoSchema,
-    dni,
-    pases_asignados: pasesAsignadosSchema,
-    notas_internas: z.string(),
-  })
+  requireContact(
+    z.object({
+      nombres: nombresSchema,
+      ap_paterno: apPaternoSchema,
+      ap_materno: apMaternoSchema,
+      telefono: telefonoSchema,
+      correo: correoSchema,
+      dni,
+      pases_asignados: pasesAsignadosSchema,
+      notas_internas: z.string(),
+    }),
+  )
 
 export const createParticipantFormSchema = buildCreateParticipantFormSchema(dniSchema)
 export const createParticipantFormSchemaWithoutDni =
@@ -117,27 +145,29 @@ export const createParticipantFormSchemaWithoutDni =
 export const editableParticipantStatusSchema = participantStatusSchema.exclude(['cancelado'])
 
 const buildEditParticipantFormSchema = (dni: DniSchema) =>
-  z
-    .object({
-      nombres: nombresSchema,
-      ap_paterno: apPaternoSchema,
-      ap_materno: apMaternoSchema,
-      telefono: telefonoSchema,
-      correo: correoSchema,
-      dni,
-      pases_asignados: pasesAsignadosSchema,
-      estado: editableParticipantStatusSchema,
-      pases_confirmados: z
-        .number({ error: 'Ingresa un número' })
-        .int()
-        .min(0, 'No puede ser negativo'),
-      notas_internas: z.string(),
-    })
-    // Total = titular + pases extra
-    .refine((data) => data.pases_confirmados <= data.pases_asignados + 1, {
-      error: 'No puede superar los pases totales (titular + extra)',
-      path: ['pases_confirmados'],
-    })
+  requireContact(
+    z
+      .object({
+        nombres: nombresSchema,
+        ap_paterno: apPaternoSchema,
+        ap_materno: apMaternoSchema,
+        telefono: telefonoSchema,
+        correo: correoSchema,
+        dni,
+        pases_asignados: pasesAsignadosSchema,
+        estado: editableParticipantStatusSchema,
+        pases_confirmados: z
+          .number({ error: 'Ingresa un número' })
+          .int()
+          .min(0, 'No puede ser negativo'),
+        notas_internas: z.string(),
+      })
+      // Total = titular + pases extra
+      .refine((data) => data.pases_confirmados <= data.pases_asignados + 1, {
+        error: 'No puede superar los pases totales (titular + extra)',
+        path: ['pases_confirmados'],
+      }),
+  )
 
 export const editParticipantFormSchema = buildEditParticipantFormSchema(dniSchema)
 export const editParticipantFormSchemaWithoutDni =
@@ -152,8 +182,9 @@ export const importRowDataSchema = z.object({
   nombres: z.string(),
   ap_paterno: z.string(),
   ap_materno: z.string(),
-  correo: z.string(),
-  telefono: z.string(),
+  /** Pueden venir vacíos (basta uno de los dos). */
+  correo: z.string().nullish(),
+  telefono: z.string().nullish(),
 })
 
 export const importResultSchema = z.object({
@@ -176,15 +207,17 @@ export const importResultSchema = z.object({
 const buildImportFixFormSchema = (dni: DniSchema) =>
   z.object({
     filas: z.array(
-      z.object({
-        fila: z.number(),
-        dni,
-        nombres: nombresSchema,
-        ap_paterno: apPaternoSchema,
-        ap_materno: apMaternoSchema,
-        correo: correoSchema,
-        telefono: telefonoSchema,
-      }),
+      requireContact(
+        z.object({
+          fila: z.number(),
+          dni,
+          nombres: nombresSchema,
+          ap_paterno: apPaternoSchema,
+          ap_materno: apMaternoSchema,
+          correo: correoSchema,
+          telefono: telefonoSchema,
+        }),
+      ),
     ),
   })
 

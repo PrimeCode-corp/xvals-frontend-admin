@@ -38,7 +38,7 @@ interface ICommonFieldsProps {
 
 /**
  * Nombres, apellidos, celular, correo, DNI y pases extra.
- * Obligatorios: nombres, apellido paterno, correo, celular y el DNI (si se solicita).
+ * Obligatorios: nombres, apellido paterno, correo o celular (al menos uno) y el DNI (si se solicita).
  */
 export function ParticipantCommonFields({
   idPrefix,
@@ -84,7 +84,7 @@ export function ParticipantCommonFields({
       </Field>
 
       <Field data-invalid={!!errors.telefono}>
-        <FieldLabel htmlFor={`${idPrefix}_tel`}>Celular / WhatsApp *</FieldLabel>
+        <FieldLabel htmlFor={`${idPrefix}_tel`}>Celular / WhatsApp</FieldLabel>
         <Input
           id={`${idPrefix}_tel`}
           placeholder="987654321"
@@ -92,12 +92,14 @@ export function ParticipantCommonFields({
           aria-invalid={!!errors.telefono}
           {...register('telefono')}
         />
-        <FieldDescription>Se normaliza a formato E.164 (+51…)</FieldDescription>
+        <FieldDescription>
+          Ingresa al menos uno: correo o celular. Se normaliza a +51…
+        </FieldDescription>
         <FieldError errors={[errors.telefono]} />
       </Field>
 
       <Field data-invalid={!!errors.correo}>
-        <FieldLabel htmlFor={`${idPrefix}_correo`}>Correo electrónico *</FieldLabel>
+        <FieldLabel htmlFor={`${idPrefix}_correo`}>Correo electrónico</FieldLabel>
         <Input
           id={`${idPrefix}_correo`}
           type="email"
@@ -105,7 +107,7 @@ export function ParticipantCommonFields({
           aria-invalid={!!errors.correo}
           {...register('correo')}
         />
-        <FieldDescription>Para la invitación y el código de verificación</FieldDescription>
+        <FieldDescription>Ingresa al menos uno: correo o celular</FieldDescription>
         <FieldError errors={[errors.correo]} />
       </Field>
 

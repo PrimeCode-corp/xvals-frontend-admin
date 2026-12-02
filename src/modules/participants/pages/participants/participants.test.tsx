@@ -49,8 +49,9 @@ describe('ParticipantsPage', () => {
     expect(await screen.findByText('Los nombres son obligatorios')).toBeInTheDocument()
     expect(screen.getByText('El apellido paterno es obligatorio')).toBeInTheDocument()
     expect(screen.getByText('El DNI es obligatorio')).toBeInTheDocument()
-    expect(screen.getByText('El correo es obligatorio')).toBeInTheDocument()
-    expect(screen.getByText('El celular es obligatorio')).toBeInTheDocument()
+    // Correo y celular: basta uno, el error se marca en ambos
+    expect(screen.getAllByText('Ingresa el correo o el celular (al menos uno).')).toHaveLength(2)
+    expect(screen.getByLabelText('Correo electrónico')).toHaveAttribute('aria-invalid', 'true')
     expect(screen.getByLabelText('Nombres *')).toHaveAttribute('aria-invalid', 'true')
     // El apellido materno es opcional
     expect(screen.getByLabelText('Apellido materno')).not.toHaveAttribute('aria-invalid', 'true')
@@ -63,9 +64,22 @@ describe('ParticipantsPage', () => {
     await user.click(screen.getAllByRole('button', { name: 'Nuevo participante' })[0])
     await user.type(screen.getByLabelText('Nombres *'), 'Diego')
     await user.type(screen.getByLabelText('Apellido paterno *'), 'Paz')
-    await user.type(screen.getByLabelText('Celular / WhatsApp *'), celular)
-    await user.type(screen.getByLabelText('Correo electrónico *'), 'diego@correo.com')
+    await user.type(screen.getByLabelText('Celular / WhatsApp'), celular)
+    await user.type(screen.getByLabelText('Correo electrónico'), 'diego@correo.com')
   }
+
+  it('acepta solo el celular, sin correo', async () => {
+    const { user } = await renderPage()
+
+    await user.click(screen.getAllByRole('button', { name: 'Nuevo participante' })[0])
+    await user.type(screen.getByLabelText('Nombres *'), 'Elsa')
+    await user.type(screen.getByLabelText('Apellido paterno *'), 'Ríos')
+    await user.type(screen.getByLabelText('Celular / WhatsApp'), '987000222')
+    await user.type(screen.getByLabelText('DNI *'), '87654321')
+    await user.click(screen.getByRole('button', { name: 'Registrar' }))
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+  })
 
   it('sin solicitar DNI, el formulario no lo muestra ni lo exige', async () => {
     server.use(settingsWithoutDniHandler)
@@ -194,6 +208,6 @@ describe('ParticipantsPage', () => {
     await user.click(screen.getByRole('button', { name: 'Registrar' }))
 
     expect(await screen.findByText('Número de celular no válido.')).toBeInTheDocument()
-    expect(screen.getByLabelText('Celular / WhatsApp *')).toHaveAttribute('aria-invalid', 'true')
+    expect(screen.getByLabelText('Celular / WhatsApp')).toHaveAttribute('aria-invalid', 'true')
   })
 })

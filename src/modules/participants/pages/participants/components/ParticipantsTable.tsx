@@ -223,6 +223,8 @@ function ParticipantRow({
   onSelectedChange,
 }: IParticipantRowProps) {
   const confirmed = confirmedExtraPasses(p)
+  // Notas o DNI bajo el nombre. Sin solicitar DNI y sin notas, no se muestra nada.
+  const subtitle = p.notas_internas || (requireDni ? (p.dni ? `DNI ${p.dni}` : 'Sin notas') : null)
 
   return (
     <TableRow data-state={selected ? 'selected' : undefined}>
@@ -259,9 +261,7 @@ function ParticipantRow({
           </div>
           <div className={styles.personText}>
             <div className={styles.title}>{p.nombre_completo}</div>
-            <div className={styles.sub}>
-              {p.notas_internas || (requireDni && p.dni ? `DNI ${p.dni}` : 'Sin notas')}
-            </div>
+            {subtitle && <div className={styles.sub}>{subtitle}</div>}
           </div>
         </div>
       </TableCell>
