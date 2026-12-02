@@ -50,16 +50,24 @@ function DialogContent({
       <DialogPrimitive.Popup
         data-slot="dialog-content"
         className={cn(
-          'fixed top-1/2 left-1/2 z-50 grid w-full max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 gap-5 rounded-2xl bg-popover p-[22px] text-[14px] text-popover-foreground shadow-lg duration-100 outline-none sm:max-w-[560px] data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95',
+          'fixed top-1/2 left-1/2 z-50 flex max-h-[calc(100dvh-2rem)] w-full max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-2xl bg-popover text-[14px] text-popover-foreground shadow-lg duration-100 outline-none sm:max-w-[560px] data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95',
           className,
         )}
         {...props}
       >
-        {children}
+        {/* El contenido hace scroll aquí; header y footer quedan fijos (sticky) y la X no se mueve. */}
+        <div
+          data-slot="dialog-body"
+          className="grid min-h-0 grid-cols-1 gap-5 overflow-y-auto overscroll-contain p-[22px] has-[[data-slot=dialog-footer]]:pb-0 has-[[data-slot=dialog-header]]:pt-0"
+        >
+          {children}
+        </div>
         {showCloseButton && (
           <DialogPrimitive.Close
             data-slot="dialog-close"
-            render={<Button variant="ghost" className="absolute top-2 right-2" size="icon-sm" />}
+            render={
+              <Button variant="ghost" className="absolute top-2 right-2 z-20" size="icon-sm" />
+            }
           >
             <XIcon />
             <span className="sr-only">Close</span>
@@ -75,7 +83,7 @@ function DialogHeader({ className, ...props }: React.ComponentProps<'div'>) {
     <div
       data-slot="dialog-header"
       className={cn(
-        '-mx-[22px] -mt-[2px] flex flex-col gap-0.5 border-b px-[22px] pb-4',
+        'sticky top-0 z-10 -mx-[22px] flex flex-col gap-0.5 rounded-t-2xl border-b bg-popover px-[22px] pt-5 pb-4',
         className,
       )}
       {...props}
@@ -95,7 +103,7 @@ function DialogFooter({
     <div
       data-slot="dialog-footer"
       className={cn(
-        '-mx-[22px] -mb-[22px] flex flex-col-reverse gap-2.5 rounded-b-2xl border-t bg-surface-2 px-[22px] py-3.5 sm:flex-row sm:justify-end',
+        'sticky bottom-0 z-10 -mx-[22px] flex flex-col-reverse gap-2.5 rounded-b-2xl border-t bg-surface-2 px-[22px] py-3.5 sm:flex-row sm:justify-end',
         className,
       )}
       {...props}

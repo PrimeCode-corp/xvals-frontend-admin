@@ -32,7 +32,7 @@ export const participantsStyles = {
   primaryButton: cn('hover:bg-accent hover:text-primary'),
   emptyCell: cn('p-0'),
   // Formularios
-  formGrid: cn('grid gap-x-[18px] gap-y-4 sm:grid-cols-2'),
+  formGrid: cn('grid grid-cols-1 gap-x-[18px] gap-y-4 sm:grid-cols-2'),
   span2: cn('sm:col-span-2'),
   dialogWide: cn('sm:max-w-[560px]'),
   dialogLarge: cn('sm:max-w-[760px]'),

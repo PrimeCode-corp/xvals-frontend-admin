@@ -35,7 +35,7 @@ import {
 } from '../../../stores/participants.store'
 import type { Participant } from '../../../types/participants.schemas'
 import {
-  confirmedPasses,
+  confirmedExtraPasses,
   filterParticipants,
   type ParticipantFilter,
 } from '../../../utils/participants-stats'
@@ -145,7 +145,7 @@ export function ParticipantsTable({
             </TableHead>
             <TableHead>Invitado</TableHead>
             <TableHead>Contacto</TableHead>
-            <TableHead>Pases</TableHead>
+            <TableHead>Pases extra</TableHead>
             <TableHead>Confirmación</TableHead>
             <TableHead>Envíos</TableHead>
             <TableHead className={styles.actionsCell}>Acciones</TableHead>
@@ -216,7 +216,7 @@ function ParticipantRow({
   selected,
   onSelectedChange,
 }: IParticipantRowProps) {
-  const confirmed = confirmedPasses(p)
+  const confirmed = confirmedExtraPasses(p)
 
   return (
     <TableRow data-state={selected ? 'selected' : undefined}>
@@ -250,13 +250,13 @@ function ParticipantRow({
       </TableCell>
       <TableCell className={styles.passes}>
         <div className={styles.passesNumbers}>
-          {confirmed} <span className={styles.passesTotal}>/ {p.pases_totales}</span>
+          {confirmed} <span className={styles.passesTotal}>/ {p.pases_asignados}</span>
         </div>
         <Progress
           className={styles.meter}
           value={confirmed}
-          max={p.pases_totales}
-          aria-label={`${confirmed} de ${p.pases_totales} pases confirmados`}
+          max={p.pases_asignados || 1}
+          aria-label={`${confirmed} de ${p.pases_asignados} pases extra confirmados`}
         />
       </TableCell>
       <TableCell>
