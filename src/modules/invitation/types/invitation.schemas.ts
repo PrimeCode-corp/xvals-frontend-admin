@@ -23,20 +23,26 @@ export const companionSchema = z.object({
   fecha_nacimiento: z.string().nullish(),
 })
 
-export const invitationSchema = z.object({
-  nombre_completo: z.string(),
-  pases_asignados: z.number(),
-  pases_confirmados: z.number().nullish(),
-  estado: invitationStatusSchema,
-  respondido_en: z.string().nullish(),
-  mensaje_para_quinceanera: z.string().nullish(),
-  dni: z.string().nullish(),
-  fecha_nacimiento: z.string().nullish(),
-  restricciones_alimentarias: z.string().nullish(),
-  consentimiento: z.boolean().nullish(),
-  acompanantes: z.array(companionSchema).nullish(),
-  evento: invitationEventSchema.nullish(),
-})
+export const invitationSchema = z
+  .object({
+    nombre_completo: z.string(),
+    /** Pases extra (acompañantes). */
+    pases_asignados: z.number(),
+    /** Solo lectura: 1 (titular) + pases extra. */
+    pases_totales: z.number().nullish(),
+    pases_confirmados: z.number().nullish(),
+    estado: invitationStatusSchema,
+    respondido_en: z.string().nullish(),
+    mensaje_para_quinceanera: z.string().nullish(),
+    dni: z.string().nullish(),
+    fecha_nacimiento: z.string().nullish(),
+    restricciones_alimentarias: z.string().nullish(),
+    consentimiento: z.boolean().nullish(),
+    acompanantes: z.array(companionSchema).nullish(),
+    evento: invitationEventSchema.nullish(),
+  })
+  // Si el backend aún no envía `pases_totales`, se calcula: titular + pases extra.
+  .transform((i) => ({ ...i, pases_totales: i.pases_totales ?? i.pases_asignados + 1 }))
 
 // Respuesta de POST /invitados/token/:token/
 

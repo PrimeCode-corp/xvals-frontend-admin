@@ -72,7 +72,7 @@ export function EventInfo({ invitation }: { invitation: Invitation }) {
         )}
         <InfoItem icon={<Ticket />} label="Pases asignados">
           <span className={styles.infoValue}>
-            {invitation.pases_asignados} {invitation.pases_asignados === 1 ? 'persona' : 'personas'}
+            {invitation.pases_totales} {invitation.pases_totales === 1 ? 'persona' : 'personas'}
           </span>
         </InfoItem>
         <InfoItem icon={<MapPin />} label="Recepción">

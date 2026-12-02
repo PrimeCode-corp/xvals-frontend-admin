@@ -51,7 +51,8 @@ export const TEST_PARTICIPANTS: Participant[] = [
     nombre_completo: 'Ana Torres',
     telefono: '+51987654321',
     correo: 'ana@example.com',
-    pases_asignados: 2,
+    pases_asignados: 1,
+    pases_totales: 2,
     pases_confirmados: 2,
     estado: 'confirmado',
     respondido_en: '2026-11-20T18:30:00Z',
@@ -64,7 +65,8 @@ export const TEST_PARTICIPANTS: Participant[] = [
     nombre_completo: 'Bruno Díaz',
     telefono: '+51912345678',
     correo: '',
-    pases_asignados: 1,
+    pases_asignados: 0,
+    pases_totales: 1,
     pases_confirmados: 0,
     estado: 'pendiente',
     ultimo_envio: null,
@@ -76,7 +78,8 @@ export const TEST_PARTICIPANTS: Participant[] = [
     nombre_completo: 'Carla Ruiz',
     telefono: '',
     correo: 'carla@example.com',
-    pases_asignados: 3,
+    pases_asignados: 2,
+    pases_totales: 3,
     pases_confirmados: 0,
     estado: 'rechazado',
     respondido_en: '2026-11-21T10:00:00Z',
@@ -97,7 +100,8 @@ export const createParticipantHandler = http.post(apiUrl('/invitados/'), async (
     nombre_completo: [body.nombres, body.ap_paterno, body.ap_materno].filter(Boolean).join(' '),
     telefono: body.telefono,
     correo: body.correo,
-    pases_asignados: body.pases_asignados ?? 1,
+    pases_asignados: body.pases_asignados ?? 0,
+    pases_totales: (body.pases_asignados ?? 0) + 1,
     estado: 'pendiente',
   }
   return HttpResponse.json(created, { status: 201 })
@@ -226,7 +230,8 @@ export const massSendWhatsAppHandler = http.post(apiUrl('/invitados/enviar-masiv
 
 export const TEST_INVITATION: Invitation = {
   nombre_completo: 'Ana Torres',
-  pases_asignados: 2,
+  pases_asignados: 1,
+  pases_totales: 2,
   pases_confirmados: 0,
   estado: 'pendiente',
   evento: {

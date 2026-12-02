@@ -6,7 +6,13 @@ import { toast } from 'sonner'
 import { getFieldErrors } from '@/shared/api-client'
 import { Button } from '@/shared/components/ui/button'
 import { Dialog, DialogClose, DialogContent, DialogFooter } from '@/shared/components/ui/dialog'
-import { Field, FieldError, FieldGroup, FieldLabel } from '@/shared/components/ui/field'
+import {
+  Field,
+  FieldDescription,
+  FieldError,
+  FieldGroup,
+  FieldLabel,
+} from '@/shared/components/ui/field'
 import { Input } from '@/shared/components/ui/input'
 import { NativeSelect, NativeSelectOption } from '@/shared/components/ui/native-select'
 import { Spinner } from '@/shared/components/ui/spinner'
@@ -119,9 +125,11 @@ function EditParticipantForm({ participant, onDone }: IEditParticipantFormProps)
               id="edit_pconf"
               type="number"
               min={0}
+              max={participant.pases_totales}
               aria-invalid={!!errors.pases_confirmados}
               {...register('pases_confirmados', { valueAsNumber: true })}
             />
+            <FieldDescription>Hasta titular + pases extra</FieldDescription>
             <FieldError errors={[errors.pases_confirmados]} />
           </Field>
 

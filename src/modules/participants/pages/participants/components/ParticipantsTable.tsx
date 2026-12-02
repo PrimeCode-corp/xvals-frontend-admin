@@ -250,13 +250,13 @@ function ParticipantRow({
       </TableCell>
       <TableCell className={styles.passes}>
         <div className={styles.passesNumbers}>
-          {confirmed} <span className={styles.passesTotal}>/ {p.pases_asignados}</span>
+          {confirmed} <span className={styles.passesTotal}>/ {p.pases_totales}</span>
         </div>
         <Progress
           className={styles.meter}
           value={confirmed}
-          max={p.pases_asignados || 1}
-          aria-label={`${confirmed} de ${p.pases_asignados} pases confirmados`}
+          max={p.pases_totales}
+          aria-label={`${confirmed} de ${p.pases_totales} pases confirmados`}
         />
       </TableCell>
       <TableCell>

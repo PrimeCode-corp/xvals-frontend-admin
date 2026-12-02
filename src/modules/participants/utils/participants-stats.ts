@@ -30,7 +30,7 @@ export function summarizeParticipants(participants: Participant[]): IParticipant
 
   for (const p of participants) {
     if (p.estado !== 'cancelado') counts[p.estado]++
-    totalPasses += p.pases_asignados
+    totalPasses += p.pases_totales
     confirmed += confirmedPasses(p)
     if (p.ultimo_envio?.estado && p.ultimo_envio.estado !== 'fallido') sentWhatsApp++
     if (p.ultimo_envio_correo?.estado && p.ultimo_envio_correo.estado !== 'fallido') sentEmail++
