@@ -4,9 +4,8 @@ import {
   DEFAULT_PARTICIPANT_FIELDS,
   type IFieldConfig,
   type ParticipantFieldsConfig,
+  toPanelFields,
 } from '@/modules/settings'
-
-import { toHostFields } from '../utils/host-fields'
 
 // Estados
 
@@ -60,8 +59,8 @@ export const participantSchema = z
     mensaje_para_quinceanera: z.string().nullish(),
     pases: z.array(participantPassSchema).nullish(),
     /**
-     * Campos obligatorios hoy que el participante tiene vacíos (p. ej. se registró cuando el
-     * campo estaba desactivado). Nunca incluye campos inactivos.
+     * Obligatorios del formulario del invitado que le faltan a quien ya confirmó. Lo calcula el
+     * backend (el panel no lo deduce); nunca incluye campos inactivos.
      */
     datos_faltantes: z.array(z.string()).nullish(),
     /**
@@ -77,7 +76,7 @@ export const participantSchema = z
     datos_faltantes: p.datos_faltantes ?? [],
     invitacion_bloqueada: p.invitacion_bloqueada ?? false,
     /**
-     * Para mostrar: el nombre completo o, si aún no lo tiene (registro externo), su contacto:
+     * Para mostrar: el nombre completo o, si aún no lo tiene (lo completa al confirmar), su contacto:
      * "Sin nombre · +51 987 654 321".
      */
     nombre_visible:
@@ -99,9 +98,9 @@ export const deleteManyResultSchema = z.object({ eliminados: z.number() })
 
 // Formularios
 
-// Siempre obligatorio: nombres. Apellidos, DNI, correo y celular se configuran en Ajustes
-// (activo/obligatorio): los schemas se arman según esa configuración.
-/** Obligatorio, salvo en el registro externo (lo completa el invitado). */
+// Cada campo valida su formato según `{ active, required }`. Los formularios del panel los arman
+// con `toPanelFields` (`panelPersonFields`), así que ahí `required` siempre es `false`:
+// "Obligatorio" en Ajustes rige solo el formulario del invitado.
 function nombresFieldSchema({ required }: IFieldConfig) {
   const base = z.string().trim().max(60)
   return required ? base.min(1, 'Los nombres son obligatorios') : base
@@ -117,8 +116,8 @@ function hasContact(data: unknown): boolean {
 }
 
 /**
- * Al menos el correo o el celular, en ambos modos. Marca el error en
- * ambos campos; `when` lo valida aunque otros campos tengan errores.
+ * Lo único obligatorio en el panel: al menos el correo o el celular. Marca el error en ambos
+ * campos; `when` lo valida aunque otros campos tengan errores.
  */
 function requireContact<T extends z.ZodType>(schema: T) {
   const options = (path: 'correo' | 'telefono') => ({
@@ -185,7 +184,7 @@ const pasesAsignadosSchema = z
   .min(0, 'No puede ser negativo')
   .max(MAX_EXTRA_PASSES, `Máximo ${MAX_EXTRA_PASSES} pases extra`)
 
-/** Datos personales configurables, según los campos activos y obligatorios. */
+/** Datos personales, según la configuración recibida (el panel pasa `toPanelFields`). */
 function personFields(fields: ParticipantFieldsConfig) {
   return {
     nombres: nombresFieldSchema(fields.nombres),
@@ -197,17 +196,14 @@ function personFields(fields: ParticipantFieldsConfig) {
   }
 }
 
-/**
- * Un schema por configuración (campos y modo de registro): se arma una sola vez y se reutiliza
- * entre renders.
- */
-function memoByFields<T>(build: (fields: ParticipantFieldsConfig, guestFormMode: boolean) => T) {
+/** Un schema por configuración de Ajustes: se arma una sola vez y se reutiliza entre renders. */
+function memoByFields<T>(build: (fields: ParticipantFieldsConfig) => T) {
   const cache = new Map<string, T>()
-  return (fields: ParticipantFieldsConfig, guestFormMode = false): T => {
-    const key = JSON.stringify([fields, guestFormMode])
+  return (fields: ParticipantFieldsConfig): T => {
+    const key = JSON.stringify(fields)
     let schema = cache.get(key)
     if (!schema) {
-      schema = build(fields, guestFormMode)
+      schema = build(fields)
       cache.set(key, schema)
     }
     return schema
@@ -215,31 +211,32 @@ function memoByFields<T>(build: (fields: ParticipantFieldsConfig, guestFormMode:
 }
 
 /**
- * Cada invitado necesita correo o celular (al menos uno), en ambos modos y aunque los dos sean
- * opcionales en Ajustes. Lo obligatorio individual lo validan los campos (`toHostFields`).
+ * Datos del panel: ninguno obligatorio individualmente (`toPanelFields`; "Obligatorio" rige el
+ * formulario del invitado), solo el formato de lo que se llene. Los schemas añaden la regla del
+ * correo o el celular (al menos uno).
  */
-const withContactRule = <T extends z.ZodType>(schema: T, _guestFormMode: boolean) =>
-  requireContact(schema)
+function panelPersonFields(fields: ParticipantFieldsConfig) {
+  return personFields(toPanelFields(fields))
+}
 
-export const getCreateParticipantFormSchema = memoByFields((fields, guestFormMode) =>
-  withContactRule(
+export const getCreateParticipantFormSchema = memoByFields((fields) =>
+  requireContact(
     z.object({
-      ...personFields(toHostFields(fields, guestFormMode)),
+      ...panelPersonFields(fields),
       pases_asignados: pasesAsignadosSchema,
       notas_internas: z.string(),
     }),
-    guestFormMode,
   ),
 )
 
 /** Estados que se pueden asignar desde el panel. */
 export const editableParticipantStatusSchema = participantStatusSchema.exclude(['cancelado'])
 
-export const getEditParticipantFormSchema = memoByFields((fields, guestFormMode) =>
-  withContactRule(
+export const getEditParticipantFormSchema = memoByFields((fields) =>
+  requireContact(
     z
       .object({
-        ...personFields(toHostFields(fields, guestFormMode)),
+        ...panelPersonFields(fields),
         pases_asignados: pasesAsignadosSchema,
         estado: editableParticipantStatusSchema,
         pases_confirmados: z
@@ -253,11 +250,10 @@ export const getEditParticipantFormSchema = memoByFields((fields, guestFormMode)
         error: 'No puede superar los pases totales (titular + extra)',
         path: ['pases_confirmados'],
       }),
-    guestFormMode,
   ),
 )
 
-/** Con la configuración por defecto (todo activo; obligatorio salvo el apellido materno). */
+/** Con la configuración por defecto (todo activo): solo exigen el correo o el celular. */
 export const createParticipantFormSchema = getCreateParticipantFormSchema(
   DEFAULT_PARTICIPANT_FIELDS,
 )
@@ -268,7 +264,7 @@ export const editParticipantFormSchema = getEditParticipantFormSchema(DEFAULT_PA
 /** Datos de una fila del Excel, como los devuelve el backend (los campos inactivos, en `null`). */
 export const importRowDataSchema = z.object({
   dni: z.string().nullish(),
-  /** Puede venir vacío en el registro externo (lo completa el invitado). */
+  /** Puede venir vacío (lo completa el invitado al confirmar). */
   nombres: z.string().nullish(),
   ap_paterno: z.string().nullish(),
   ap_materno: z.string().nullish(),
@@ -296,15 +292,13 @@ export const importResultSchema = z.object({
   ),
 })
 
-/** Corrección de las filas que no se importaron: las mismas reglas que el registro manual. */
-export const getImportFixFormSchema = memoByFields((fields, guestFormMode) =>
+/**
+ * Corrección de las filas que no se importaron: las mismas reglas que el registro manual (correo
+ * o celular, y el formato de lo que se llene).
+ */
+export const getImportFixFormSchema = memoByFields((fields) =>
   z.object({
-    filas: z.array(
-      withContactRule(
-        z.object({ fila: z.number(), ...personFields(toHostFields(fields, guestFormMode)) }),
-        guestFormMode,
-      ),
-    ),
+    filas: z.array(requireContact(z.object({ fila: z.number(), ...panelPersonFields(fields) }))),
   }),
 )
 
@@ -315,20 +309,18 @@ export const importFixFormSchema = getImportFixFormSchema(DEFAULT_PARTICIPANT_FI
  * existen. No se exigen los obligatorios; solo lo que el backend necesita para encontrar al
  * participante (DNI, o nombre + apellido paterno + correo o celular) y el formato del DNI, el
  * correo y lo que se llene. Los nombres no tienen límite de largo (el backend no lo valida aquí).
- * Igual en registro interno y externo.
  */
 export const IMPORT_IDENTIFY_MESSAGE =
   'Para encontrar al participante, indica su DNI, o su nombre, apellido paterno y correo o celular.'
 
 export const getCompleteFixFormSchema = memoByFields((fields) => {
-  const relaxed = toHostFields(fields, true)
   const filled = (value: unknown) => typeof value === 'string' && value.trim() !== ''
   return z.object({
     filas: z.array(
       z
         .object({
           fila: z.number(),
-          ...personFields(relaxed),
+          ...panelPersonFields(fields),
           nombres: z.string().trim(),
           ap_paterno: z.string().trim(),
         })
@@ -357,7 +349,7 @@ export const requestMissingDataResultSchema = z.object({
   enviados_exitosos: z.number(),
   fallidos: z.number(),
   omitidos_sin_contacto: z.number().nullish(),
-  /** Registro externo: aún no responden, así que no se les pide nada todavía. */
+  /** Aún no responden, así que no se les pide nada todavía. */
   omitidos_sin_responder: z
     .number()
     .nullish()

@@ -70,7 +70,7 @@ export const TEST_PARTICIPANTS: Participant[] = [
     nombre_visible: 'Bruno Díaz',
     nombres: 'Bruno',
     ap_paterno: 'Díaz',
-    dni: '87654321',
+    dni: '',
     telefono: '+51912345678',
     correo: '',
     pases_asignados: 0,
@@ -79,8 +79,9 @@ export const TEST_PARTICIPANTS: Participant[] = [
     estado: 'pendiente',
     ultimo_envio: null,
     ultimo_envio_correo: null,
-    // Pendiente y sin correo, que hoy es obligatorio: invitación bloqueada
-    datos_faltantes: ['correo'],
+    // Fixture con invitación bloqueada (el panel solo lee estas claves, no las recalcula). El
+    // backend real solo marca así a quien ya confirmó con un obligatorio vacío.
+    datos_faltantes: ['dni'],
     invitacion_bloqueada: true,
   },
   {
@@ -108,7 +109,7 @@ export const participantsHandler = http.get(apiUrl('/invitados/'), () =>
 )
 
 /**
- * Registro externo: un pendiente registrado solo con su celular (sin nombre). El
+ * Un pendiente registrado solo con su celular (sin nombre: lo completa al confirmar). El
  * backend no le reporta faltantes mientras no responda; Ana (confirmada) sí tiene uno.
  */
 export const NAMELESS_PENDING_PARTICIPANT: Participant = {
@@ -129,7 +130,7 @@ export const NAMELESS_PENDING_PARTICIPANT: Participant = {
   invitacion_bloqueada: false,
 }
 
-export const guestFormModeParticipantsHandler = http.get(apiUrl('/invitados/'), () =>
+export const namelessParticipantsHandler = http.get(apiUrl('/invitados/'), () =>
   HttpResponse.json([
     { ...TEST_PARTICIPANTS[0], datos_faltantes: ['dni'], invitacion_bloqueada: true },
     { ...TEST_PARTICIPANTS[1], datos_faltantes: [], invitacion_bloqueada: false },
@@ -169,7 +170,7 @@ const REQUEST_MISSING_DATA_RESULT = {
       invitado_id: 2,
       nombre: 'Bruno Díaz',
       canal: 'whatsapp',
-      faltantes: ['correo'],
+      faltantes: ['dni'],
       resultado: { success: true },
     },
   ],
@@ -179,7 +180,7 @@ export const requestMissingDataHandler = http.post(apiUrl('/invitados/pedir-dato
   HttpResponse.json(REQUEST_MISSING_DATA_RESULT),
 )
 
-/** La selección incluía a quienes aún no responden (registro externo). Úsalo con `server.use(...)`. */
+/** La selección incluía a quienes aún no responden. Úsalo con `server.use(...)`. */
 export const requestMissingDataWithPendingHandler = http.post(
   apiUrl('/invitados/pedir-datos/'),
   () => HttpResponse.json({ ...REQUEST_MISSING_DATA_RESULT, omitidos_sin_responder: 3 }),
@@ -197,7 +198,7 @@ export const sendWhatsAppBlockedHandler = http.post(apiUrl('/invitados/:id/envia
     {
       motivo: 'datos_incompletos',
       error: 'La invitación está bloqueada por datos incompletos.',
-      datos_faltantes: ['correo'],
+      datos_faltantes: ['dni'],
     },
     { status: 409 },
   ),
@@ -396,13 +397,10 @@ export const assistantErrorHandler = http.post(apiUrl('/chat/'), () => HttpRespo
 
 /** Valores por defecto del backend: todo activo y obligatorio, salvo el apellido materno. */
 export const TEST_SETTINGS: AppSettings = {
-  modo_formulario: false,
   dni_activo: true,
   dni_obligatorio: true,
   ap_materno_activo: true,
   ap_materno_obligatorio: false,
-  correo_obligatorio: true,
-  telefono_obligatorio: true,
   alergias_activo: true,
   alergias_obligatorio: false,
   mensaje_activo: true,
@@ -411,7 +409,7 @@ export const TEST_SETTINGS: AppSettings = {
 }
 
 /** Configuración con cambios. Úsalo con `server.use(...)`. */
-export function settingsHandlerWith(changes: Partial<AppSettings>) {
+export function settingsHandlerWith(changes: Partial<AppSettings> & Record<string, unknown>) {
   return http.get(apiUrl('/configuracion/'), () =>
     HttpResponse.json({ ...TEST_SETTINGS, ...changes }),
   )

@@ -23,21 +23,12 @@ const row = (data: Partial<Record<string, string>>) => ({
   ],
 })
 
-describe('tabla de corrección de la importación (registro interno)', () => {
-  it('registrar exige los obligatorios de Ajustes', () => {
+describe('tabla de corrección de la importación', () => {
+  it('registrar solo exige el correo o el celular (y el formato de lo que se llene)', () => {
     const schema = getImportFixFormSchema(DEFAULT_PARTICIPANT_FIELDS)
-    expect(schema.safeParse(row({ nombres: 'Ana', telefono: '987654321' })).success).toBe(false)
-    expect(
-      schema.safeParse(
-        row({
-          nombres: 'Ana',
-          ap_paterno: 'Torres',
-          dni: '12345678',
-          correo: 'ana@correo.com',
-          telefono: '987654321',
-        }),
-      ).success,
-    ).toBe(true)
+    expect(schema.safeParse(row({ telefono: '987654321' })).success).toBe(true)
+    expect(schema.safeParse(row({ nombres: 'Ana' })).success).toBe(false)
+    expect(schema.safeParse(row({ correo: 'ana@correo.com', dni: '12' })).success).toBe(false)
   })
 
   it('con DNI inactivo, no lo valida', () => {
@@ -63,7 +54,7 @@ describe('tabla de corrección de la importación (registro interno)', () => {
       return result.success ? null : result.error.issues[0]?.message
     }
 
-    it('acepta una fila identificada solo por DNI, sin nombre (registro externo)', () => {
+    it('acepta una fila identificada solo por DNI, sin nombre', () => {
       expect(issue({ dni: '12345678', telefono: '987654321' })).toBeNull()
     })
 

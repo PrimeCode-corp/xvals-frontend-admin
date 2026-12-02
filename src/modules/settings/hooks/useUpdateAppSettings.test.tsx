@@ -9,14 +9,16 @@ import { useUpdateAppSettings } from './useUpdateAppSettings'
 describe('useUpdateAppSettings', () => {
   it('al guardar, usa la respuesta del backend y refresca los participantes', async () => {
     const { result, queryClient } = renderHookWithProviders(() => useUpdateAppSettings())
-    // Lista de participantes ya cargada antes de pasar al registro externo
+    // Lista de participantes ya cargada antes de cambiar la configuración
     queryClient.setQueryData(['participants', 'list'], [])
 
-    result.current.mutate({ modo_formulario: true })
+    result.current.mutate({ dni_obligatorio: false })
     await waitFor(() => expect(result.current.isSuccess).toBe(true))
 
     // La configuración (y sus `faltantes`) es la que devolvió el PATCH, no el formulario local
-    expect(queryClient.getQueryData(settingsKeys.detail())).toMatchObject({ modo_formulario: true })
+    expect(queryClient.getQueryData(settingsKeys.detail())).toMatchObject({
+      dni_obligatorio: false,
+    })
     // `datos_faltantes` depende de la configuración: la lista se vuelve a pedir al backend
     expect(queryClient.getQueryState(['participants', 'list'])?.isInvalidated).toBe(true)
   })

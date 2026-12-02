@@ -2,12 +2,7 @@
 export { SettingsPage } from './pages/settings'
 
 // Hooks
-export {
-  useAppSettings,
-  useGuestFormMode,
-  useParticipantFields,
-  useResponseFields,
-} from './hooks/useAppSettings'
+export { useAppSettings, useParticipantFields, useResponseFields } from './hooks/useAppSettings'
 export { useUpdateAppSettings } from './hooks/useUpdateAppSettings'
 
 // Constants
@@ -27,6 +22,7 @@ export {
   TOGGLEABLE_FIELDS,
   formatFieldNames,
   isToggleableField,
+  toPanelFields,
   toParticipantFields,
 } from './utils/participant-fields'
 

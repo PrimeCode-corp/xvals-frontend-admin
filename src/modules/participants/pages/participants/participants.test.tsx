@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest'
 import type { AppSettings } from '@/modules/settings'
 import {
   createParticipantInvalidPhoneHandler,
-  guestFormModeParticipantsHandler,
+  namelessParticipantsHandler,
   requestMissingDataWithPendingHandler,
   requestMissingDataWithNotAttendingHandler,
   settingsHandlerWith,
@@ -42,7 +42,7 @@ describe('ParticipantsPage', () => {
   it('marca a quienes les faltan datos y los filtra con "Datos incompletos"', async () => {
     const { user } = await renderPage()
 
-    expect(screen.getByText('Faltan datos: correo')).toBeInTheDocument()
+    expect(screen.getByText('Faltan datos: DNI')).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: /Datos incompletos/ }))
 
     expect(screen.getByText('Bruno Díaz')).toBeInTheDocument()
@@ -95,18 +95,12 @@ describe('ParticipantsPage', () => {
     await user.click(screen.getByRole('button', { name: /Datos incompletos/ }))
   })
 
-  // Regresión: con el registro externo, un dato guardado no debe figurar como faltante.
+  // Regresión: un dato guardado no debe figurar como faltante.
   // El panel solo muestra `datos_faltantes` del backend: no recalcula con la configuración.
   it.each<[string, Partial<AppSettings>]>([
-    ['registro externo con la configuración por defecto', { modo_formulario: true }],
-    [
-      'registro externo con apellido materno obligatorio',
-      { modo_formulario: true, ap_materno_obligatorio: true },
-    ],
-    [
-      'registro externo con apellido materno inactivo (llega en null)',
-      { modo_formulario: true, ap_materno_activo: false },
-    ],
+    ['configuración por defecto', {}],
+    ['apellido materno obligatorio', { ap_materno_obligatorio: true }],
+    ['apellido materno inactivo (llega en null)', { ap_materno_activo: false }],
   ])('no marca incompleto a quien el backend no reporta faltantes (%s)', async (_, settings) => {
     server.use(settingsHandlerWith(settings))
     const { user } = await renderPage()
@@ -120,21 +114,21 @@ describe('ParticipantsPage', () => {
     await user.click(screen.getByRole('button', { name: /Datos incompletos/ }))
   })
 
-  it('al editar a quien no tiene faltantes en registro externo, no marca ningún dato como faltante', async () => {
-    server.use(settingsHandlerWith({ modo_formulario: true, ap_materno_obligatorio: false }))
+  it('al editar a quien no tiene faltantes, no marca ningún dato como faltante', async () => {
     const { user } = await renderPage()
 
     await user.click(screen.getByRole('button', { name: 'Editar datos de Ana Torres' }))
     const dialog = await screen.findByRole('dialog')
     expect(within(dialog).queryByText('Falta este dato: complétalo')).not.toBeInTheDocument()
-    expect(within(dialog).queryByText('Lo completa el invitado')).not.toBeInTheDocument()
-    // Editar comparte el formulario: mismo orden que al registrar en registro externo
+    // Editar comparte el formulario de registro: primero lo que registra el anfitrión
     expect(fieldOrder(dialog).slice(0, 3)).toEqual([
       'Celular / WhatsApp',
       'Correo electrónico',
       'Pases extra',
     ])
-    expect(within(dialog).getByRole('group', { name: 'Campos opcionales' })).toBeInTheDocument()
+    expect(
+      within(dialog).getByRole('group', { name: 'Campos del formulario público' }),
+    ).toBeInTheDocument()
   })
 
   it('en el resumen de "Pedir datos faltantes" muestra los omitidos que no asistirán', async () => {
@@ -151,8 +145,8 @@ describe('ParticipantsPage', () => {
     await user.click(screen.getByRole('button', { name: /Datos incompletos/ }))
   })
 
-  it('con registro externo, no marca a los pendientes y muestra al que no tiene nombre', async () => {
-    server.use(settingsHandlerWith({ modo_formulario: true }), guestFormModeParticipantsHandler)
+  it('al pendiente sin nombre no lo marca y lo identifica por su contacto', async () => {
+    server.use(namelessParticipantsHandler)
     const { user } = await renderPage()
     const table = screen.getByRole('table')
 
@@ -206,7 +200,7 @@ describe('ParticipantsPage', () => {
 
     // Una sola señal: la etiqueta "Faltan datos" con candado y el motivo como tooltip
     const badge = within(row)
-      .getByText(/Faltan datos: correo/)
+      .getByText(/Faltan datos: DNI/)
       .closest('[title]')!
     expect(badge).toHaveAttribute('title', 'Invitación bloqueada hasta completar los datos')
 
@@ -239,21 +233,23 @@ describe('ParticipantsPage', () => {
     expect(screen.queryByText('Bruno Díaz')).not.toBeInTheDocument()
   })
 
-  it('el formulario de registro valida los campos obligatorios', async () => {
+  // ---------- Formulario del panel: solo se exige el correo o el celular ----------
+  // "Obligatorio" en Ajustes rige el formulario del invitado; en el panel nada lleva asterisco.
+
+  it('el formulario de registro solo exige el correo o el celular', async () => {
     const { user } = await renderPage()
 
     await user.click(screen.getAllByRole('button', { name: 'Nuevo participante' })[0])
     await user.click(screen.getByRole('button', { name: 'Registrar' }))
 
-    expect(await screen.findByText('Los nombres son obligatorios')).toBeInTheDocument()
-    expect(screen.getByText('El apellido paterno es obligatorio')).toBeInTheDocument()
-    expect(screen.getByText('El DNI es obligatorio')).toBeInTheDocument()
-    // Por defecto, correo y celular son obligatorios
-    expect(screen.getByText('El correo es obligatorio')).toBeInTheDocument()
-    expect(screen.getByText('El celular es obligatorio')).toBeInTheDocument()
-    expect(screen.getByLabelText('Nombres *')).toHaveAttribute('aria-invalid', 'true')
-    // El apellido materno es opcional
-    expect(screen.getByLabelText('Apellido materno')).not.toHaveAttribute('aria-invalid', 'true')
+    expect(
+      await screen.findAllByText('Ingresa el correo o el celular (al menos uno).'),
+    ).toHaveLength(2)
+    expect(screen.getByLabelText('Correo electrónico')).toHaveAttribute('aria-invalid', 'true')
+    // Nada más se exige: ni nombres, ni apellido paterno, ni DNI (aunque Ajustes los marque)
+    expect(screen.queryByText('Los nombres son obligatorios')).not.toBeInTheDocument()
+    expect(screen.queryByText('El DNI es obligatorio')).not.toBeInTheDocument()
+    expect(screen.getByLabelText('DNI')).not.toHaveAttribute('aria-invalid', 'true')
   })
 
   async function completar(
@@ -261,38 +257,36 @@ describe('ParticipantsPage', () => {
     celular = '987000111',
   ) {
     await user.click(screen.getAllByRole('button', { name: 'Nuevo participante' })[0])
-    await user.type(screen.getByLabelText('Nombres *'), 'Diego')
-    await user.type(screen.getByLabelText('Apellido paterno *'), 'Paz')
-    await user.type(screen.getByLabelText('Celular / WhatsApp *'), celular)
-    await user.type(screen.getByLabelText('Correo electrónico *'), 'diego@correo.com')
+    await user.type(screen.getByLabelText('Nombres'), 'Diego')
+    await user.type(screen.getByLabelText('Apellido paterno'), 'Paz')
+    await user.type(screen.getByLabelText('Celular / WhatsApp'), celular)
+    await user.type(screen.getByLabelText('Correo electrónico'), 'diego@correo.com')
   }
 
-  it('con el correo opcional en Ajustes, registra solo con el celular', async () => {
-    server.use(settingsHandlerWith({ correo_obligatorio: false }))
+  it('registra solo con el celular', async () => {
     const { user } = await renderPage()
 
     await user.click(screen.getAllByRole('button', { name: 'Nuevo participante' })[0])
-    // Sin asterisco: el correo no es obligatorio
-    expect(await screen.findByLabelText('Correo electrónico')).toBeInTheDocument()
-    await user.type(screen.getByLabelText('Nombres *'), 'Elsa')
-    await user.type(screen.getByLabelText('Apellido paterno *'), 'Ríos')
-    await user.type(screen.getByLabelText('Celular / WhatsApp *'), '987000222')
-    await user.type(screen.getByLabelText('DNI *'), '87654321')
+    await user.type(await screen.findByLabelText('Celular / WhatsApp'), '987000444')
     await user.click(screen.getByRole('button', { name: 'Registrar' }))
-
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
   })
 
-  it('con registro externo, registra solo con el celular', async () => {
-    // Activo y Obligatorio por defecto: no cambian al encender el modo
-    server.use(settingsHandlerWith({ modo_formulario: true }))
+  it('registra solo con el correo, sin nombres ni apellido paterno', async () => {
+    const { user } = await renderPage()
+
+    await user.click(screen.getAllByRole('button', { name: 'Nuevo participante' })[0])
+    await user.type(await screen.findByLabelText('Correo electrónico'), 'invitado@correo.com')
+    await user.click(screen.getByRole('button', { name: 'Registrar' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+  })
+
+  it('dos bloques: contacto y pases arriba, los campos del formulario público abajo', async () => {
     const { user } = await renderPage()
 
     await user.click(screen.getAllByRole('button', { name: 'Nuevo participante' })[0])
     const dialog = await screen.findByRole('dialog')
-    await within(dialog).findByLabelText('Nombres')
 
-    // Primero lo que llena el anfitrión: celular, correo y pases extra; el foco arranca en el celular
     expect(fieldOrder(dialog)).toEqual([
       'Celular / WhatsApp',
       'Correo electrónico',
@@ -304,148 +298,76 @@ describe('ParticipantsPage', () => {
       'Notas internas',
     ])
     expect(within(dialog).getByLabelText('Celular / WhatsApp')).toHaveFocus()
+    // Basta uno de los dos: lo dice una sola ayuda, debajo de ambos campos
+    expect(within(dialog).getByText(/Ingresa al menos uno: correo o celular/)).toBeInTheDocument()
 
-    // Después, "Campos opcionales" (sin asteriscos), explicado una sola vez
-    const optional = within(dialog).getByRole('group', { name: 'Campos opcionales' })
+    const publicFields = within(dialog).getByRole('group', {
+      name: 'Campos del formulario público',
+    })
     expect(
-      within(optional).getByText('Si no los llenas, los completará el invitado en su formulario.'),
+      within(publicFields).getByText(
+        'Si no los llenas, los completará el invitado en su formulario.',
+      ),
     ).toBeInTheDocument()
-    expect(within(optional).getByLabelText('Nombres')).toBeInTheDocument()
-    expect(within(optional).getByLabelText('DNI')).toBeInTheDocument()
-    expect(within(optional).queryByLabelText('Celular / WhatsApp')).not.toBeInTheDocument()
-    expect(within(dialog).queryByText('Lo completa el invitado')).not.toBeInTheDocument()
-
-    // Sin correo ni celular: el error se marca en ambos
-    await user.click(screen.getByRole('button', { name: 'Registrar' }))
-    expect(
-      await screen.findAllByText('Ingresa el correo o el celular (al menos uno).'),
-    ).toHaveLength(2)
-
-    await user.type(screen.getByLabelText('Celular / WhatsApp'), '987000444')
-    await user.click(screen.getByRole('button', { name: 'Registrar' }))
-    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    expect(within(publicFields).getByLabelText('DNI')).toBeInTheDocument()
+    expect(within(publicFields).queryByLabelText('Pases extra')).not.toBeInTheDocument()
+    expect(within(dialog).queryByText(/\*/)).not.toBeInTheDocument()
   })
 
-  it('con registro interno, el formulario conserva su orden y sin "Campos opcionales"', async () => {
-    const { user } = await renderPage()
-
-    await user.click(screen.getAllByRole('button', { name: 'Nuevo participante' })[0])
-    const dialog = await screen.findByRole('dialog')
-
-    expect(fieldOrder(dialog)).toEqual([
-      'Nombres *',
-      'Apellido paterno *',
-      'Apellido materno',
-      'Celular / WhatsApp *',
-      'Correo electrónico *',
-      'DNI *',
-      'Pases extra',
-      'Notas internas',
-    ])
-    expect(within(dialog).getByLabelText('Nombres *')).toHaveFocus()
-    expect(within(dialog).queryByText('Campos opcionales')).not.toBeInTheDocument()
-  })
-
-  it('registro interno con correo y celular opcionales: exige al menos uno', async () => {
-    server.use(settingsHandlerWith({ correo_obligatorio: false, telefono_obligatorio: false }))
-    const { user } = await renderPage()
-
-    await user.click(screen.getAllByRole('button', { name: 'Nuevo participante' })[0])
-    // Sin asterisco en ninguno de los dos, con la ayuda de contacto conjunta
-    const correo = await screen.findByLabelText('Correo electrónico')
-    expect(screen.getByLabelText('Celular / WhatsApp')).toBeInTheDocument()
-    expect(screen.getByText('Ingresa al menos uno: correo o celular')).toBeInTheDocument()
-
-    await user.type(screen.getByLabelText('Nombres *'), 'Elsa')
-    await user.type(screen.getByLabelText('Apellido paterno *'), 'Ríos')
-    await user.type(screen.getByLabelText('DNI *'), '11223344')
-    await user.click(screen.getByRole('button', { name: 'Registrar' }))
-    expect(
-      await screen.findAllByText('Ingresa el correo o el celular (al menos uno).'),
-    ).toHaveLength(2)
-    expect(correo).toHaveAttribute('aria-invalid', 'true')
-
-    await user.type(correo, 'elsa@correo.com')
-    await user.click(screen.getByRole('button', { name: 'Registrar' }))
-    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
-  })
-
-  // ---------- Registro interno: los formularios siguen Ajustes (Activo / Obligatorio) ----------
-
-  it('nuevo participante con DNI inactivo y apellido materno obligatorio', async () => {
+  it('con DNI inactivo y materno obligatorio: sin DNI y el materno sin asterisco', async () => {
     server.use(settingsHandlerWith({ dni_activo: false, ap_materno_obligatorio: true }))
     const { user } = await renderPage()
 
-    await completar(user)
-    const dialog = screen.getByRole('dialog')
-    await within(dialog).findByLabelText('Apellido materno *')
-    expect(within(dialog).queryByLabelText(/^DNI/)).not.toBeInTheDocument()
-    // En registro interno el invitado no completa datos: sin esa ayuda en el materno
-    expect(within(dialog).queryByText(/el invitado lo completa/)).not.toBeInTheDocument()
-
-    await user.click(screen.getByRole('button', { name: 'Registrar' }))
-    expect(await screen.findByText('El apellido materno es obligatorio')).toBeInTheDocument()
-
-    await user.type(screen.getByLabelText('Apellido materno *'), 'Luna')
-    await user.click(screen.getByRole('button', { name: 'Registrar' }))
-    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
-  })
-
-  it('nuevo participante con todo opcional salvo el celular', async () => {
-    server.use(settingsHandlerWith({ correo_obligatorio: false, dni_obligatorio: false }))
-    const { user } = await renderPage()
-
     await user.click(screen.getAllByRole('button', { name: 'Nuevo participante' })[0])
     const dialog = await screen.findByRole('dialog')
-    await within(dialog).findByLabelText('DNI')
-    expect(within(dialog).getByLabelText('Correo electrónico')).toBeInTheDocument()
-    expect(within(dialog).getByLabelText('Apellido materno')).toBeInTheDocument()
+    await waitFor(() => expect(within(dialog).queryByLabelText('DNI')).not.toBeInTheDocument())
+    expect(fieldOrder(dialog)).toEqual([
+      'Celular / WhatsApp',
+      'Correo electrónico',
+      'Pases extra',
+      'Nombres',
+      'Apellido paterno',
+      'Apellido materno',
+      'Notas internas',
+    ])
 
-    await user.type(screen.getByLabelText('Nombres *'), 'Elsa')
-    await user.type(screen.getByLabelText('Apellido paterno *'), 'Ríos')
-    await user.click(screen.getByRole('button', { name: 'Registrar' }))
-    expect(await screen.findByText('El celular es obligatorio')).toBeInTheDocument()
-
-    await user.type(screen.getByLabelText('Celular / WhatsApp *'), '987000555')
+    // El materno obligatorio se le pedirá al invitado: aquí no se exige
+    await user.type(within(dialog).getByLabelText('Celular / WhatsApp'), '987000666')
     await user.click(screen.getByRole('button', { name: 'Registrar' }))
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
   })
 
-  it('editar exige los obligatorios: no deja guardar a Bruno sin su correo', async () => {
+  it('editar no exige los obligatorios de Ajustes: guarda a Bruno sin DNI', async () => {
     const { user } = await renderPage()
 
     await user.click(screen.getByRole('button', { name: 'Editar datos de Bruno Díaz' }))
     const dialog = await screen.findByRole('dialog')
+    // Sigue indicando lo que le falta (viene de `datos_faltantes`)
     expect(within(dialog).getByText('Falta este dato: complétalo')).toBeInTheDocument()
 
     await user.click(within(dialog).getByRole('button', { name: 'Guardar cambios' }))
-    expect(await within(dialog).findByText('El correo es obligatorio')).toBeInTheDocument()
-    expect(screen.getByRole('dialog')).toBeInTheDocument()
-
-    await user.type(within(dialog).getByLabelText('Correo electrónico *'), 'bruno@correo.com')
-    await user.click(within(dialog).getByRole('button', { name: 'Guardar cambios' }))
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
   })
 
-  it('editar con el correo opcional deja guardar a Bruno con solo su celular', async () => {
-    server.use(settingsHandlerWith({ correo_obligatorio: false, dni_activo: false }))
+  it('editar sí exige el correo o el celular', async () => {
     const { user } = await renderPage()
 
     await user.click(screen.getByRole('button', { name: 'Editar datos de Bruno Díaz' }))
     const dialog = await screen.findByRole('dialog')
-    await within(dialog).findByLabelText('Correo electrónico')
-    expect(within(dialog).queryByLabelText(/^DNI/)).not.toBeInTheDocument()
-
+    await user.clear(within(dialog).getByLabelText('Celular / WhatsApp'))
     await user.click(within(dialog).getByRole('button', { name: 'Guardar cambios' }))
-    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+
+    expect(
+      await within(dialog).findAllByText('Ingresa el correo o el celular (al menos uno).'),
+    ).toHaveLength(2)
   })
 
-  it('sin solicitar DNI, el formulario no lo muestra ni lo exige', async () => {
+  it('sin solicitar DNI, el formulario no lo muestra', async () => {
     server.use(settingsWithoutDniHandler)
     const { user } = await renderPage()
 
     await completar(user)
-    await waitFor(() => expect(screen.queryByLabelText('DNI *')).not.toBeInTheDocument())
+    await waitFor(() => expect(screen.queryByLabelText('DNI')).not.toBeInTheDocument())
     await user.click(screen.getByRole('button', { name: 'Registrar' }))
 
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
@@ -455,22 +377,22 @@ describe('ParticipantsPage', () => {
     const { user } = await renderPage()
 
     await completar(user)
-    await user.type(screen.getByLabelText('DNI *'), '12345678')
+    await user.type(screen.getByLabelText('DNI'), '12345678')
     await user.click(screen.getByRole('button', { name: 'Registrar' }))
 
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
   })
 
-  it('el DNI acepta solo dígitos y exige 8', async () => {
+  it('el DNI acepta solo dígitos y, si se llena, exige 8', async () => {
     const { user } = await renderPage()
 
     await completar(user)
-    await user.type(screen.getByLabelText('DNI *'), '12ab34')
-    expect(screen.getByLabelText('DNI *')).toHaveValue('1234')
+    await user.type(screen.getByLabelText('DNI'), '12ab34')
+    expect(screen.getByLabelText('DNI')).toHaveValue('1234')
     await user.click(screen.getByRole('button', { name: 'Registrar' }))
     expect(await screen.findByText('El DNI debe tener 8 dígitos')).toBeInTheDocument()
 
-    await user.type(screen.getByLabelText('DNI *'), '5678')
+    await user.type(screen.getByLabelText('DNI'), '5678')
     await user.click(screen.getByRole('button', { name: 'Registrar' }))
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
   })
@@ -497,10 +419,12 @@ describe('ParticipantsPage', () => {
     expect(within(table).getByLabelText('DNI (fila 5)')).toHaveAttribute('aria-invalid', 'true')
     expect(within(table).getByText('Ingresa el DNI.')).toBeInTheDocument()
 
-    // Valida en el navegador con las reglas del registro antes de reintentar
+    // Valida en el navegador el formato antes de reintentar (el DNI no es obligatorio en el panel)
+    await user.type(within(table).getByLabelText('DNI (fila 5)'), '123')
     await user.click(within(dialog).getByRole('button', { name: 'Importar fila corregida' }))
-    expect(await within(table).findByText('El DNI es obligatorio')).toBeInTheDocument()
+    expect(await within(table).findByText('El DNI debe tener 8 dígitos')).toBeInTheDocument()
 
+    await user.clear(within(table).getByLabelText('DNI (fila 5)'))
     await user.type(within(table).getByLabelText('DNI (fila 5)'), '45678912')
     const correo = within(table).getByLabelText('Correo (fila 5)')
     await user.clear(correo)
@@ -563,10 +487,10 @@ describe('ParticipantsPage', () => {
     const { user } = await renderPage()
 
     await completar(user, '123')
-    await user.type(screen.getByLabelText('DNI *'), '12345678')
+    await user.type(screen.getByLabelText('DNI'), '12345678')
     await user.click(screen.getByRole('button', { name: 'Registrar' }))
 
     expect(await screen.findByText('Número de celular no válido.')).toBeInTheDocument()
-    expect(screen.getByLabelText('Celular / WhatsApp *')).toHaveAttribute('aria-invalid', 'true')
+    expect(screen.getByLabelText('Celular / WhatsApp')).toHaveAttribute('aria-invalid', 'true')
   })
 })

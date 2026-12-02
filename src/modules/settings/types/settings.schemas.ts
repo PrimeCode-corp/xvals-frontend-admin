@@ -1,6 +1,9 @@
 import { z } from 'zod'
 
-/** Campos del participante que el anfitrión configura en Ajustes. */
+/**
+ * Campos del participante. En Ajustes se configuran todos menos el correo y el celular, que son
+ * datos de contacto: los registra el anfitrión en el panel y el formulario del invitado no los pide.
+ */
 export const configurableFieldSchema = z.enum([
   'nombres',
   'ap_paterno',
@@ -12,7 +15,7 @@ export const configurableFieldSchema = z.enum([
 
 /**
  * Preguntas del formulario de confirmación: las responde siempre el invitado (no se registran ni
- * importan, no cuentan como datos faltantes y el modo de registro no las afecta). `mensaje` son las
+ * importan, no cuentan como datos faltantes y no se piden al registrar). `mensaje` son las
  * palabras para la quinceañera.
  */
 export const responseFieldSchema = z.enum(['alergias', 'mensaje'])
@@ -26,24 +29,21 @@ export const toggleableFieldSchema = configurableFieldSchema.extract(['ap_matern
  * - Activo (`<campo>_activo`): el dato existe, se pide y se muestra. Apellido materno y DNI se
  *   pueden desactivar (llegan en `null` y lo guardado no se borra). Nombres, apellido paterno,
  *   correo y celular siempre están activos.
- * - Obligatorio (`<campo>_obligatorio`): todo invitado debe terminar teniendo ese dato. Nombres y
- *   apellido paterno siempre lo son. Correo y celular pueden ser ambos opcionales, pero cada
- *   invitado debe tener al menos uno de los dos (regla por invitado, siempre vigente).
- * - `modo_formulario` (false = registro interno, true = registro externo) solo cambia quién aporta el dato: en el externo, al
- *   registrar basta el correo o el celular, y lo obligatorio que falte lo completa el invitado.
+ * - Obligatorio (`<campo>_obligatorio`): el invitado no puede confirmar su asistencia sin ese
+ *   dato (rige solo su formulario). Nombres y apellido paterno siempre lo son.
+ * - En el panel solo se exige el correo o el celular (al menos uno), que registra el anfitrión: el
+ *   formulario del invitado no los pide. Los demás datos que queden vacíos sí se le piden.
  *
- * Un backend anterior puede mandar aún `<campo>_formulario`, `nombres_obligatorio` o
+ * El backend puede mandar aún `correo_obligatorio` y `telefono_obligatorio` (ya sin efecto), y uno
+ * anterior `modo_formulario`, `<campo>_formulario`, `nombres_obligatorio` o
  * `ap_paterno_activo/_obligatorio`: se descartan.
  */
 export const appSettingsSchema = z
   .object({
-    modo_formulario: z.boolean().default(false),
     ap_materno_activo: z.boolean().default(true),
     ap_materno_obligatorio: z.boolean().default(false),
     dni_activo: z.boolean().optional(),
     dni_obligatorio: z.boolean().default(true),
-    correo_obligatorio: z.boolean().default(true),
-    telefono_obligatorio: z.boolean().default(true),
     // Preguntas del formulario de confirmación (activas y opcionales por defecto)
     alergias_activo: z.boolean().default(true),
     alergias_obligatorio: z.boolean().default(false),
@@ -64,17 +64,14 @@ export const appSettingsSchema = z
   }))
 
 /**
- * Formulario de Ajustes. Correo y celular pueden ser ambos opcionales: la regla "al menos uno" es
- * por invitado (la validan los formularios de participantes y el backend), no de la configuración.
+ * Formulario de Ajustes. Correo y celular no se configuran: la regla "al menos uno" es por
+ * invitado (la validan los formularios de participantes y el backend), no de la configuración.
  */
 export const fieldsSettingsFormSchema = z.object({
-  modo_formulario: z.boolean(),
   ap_materno_activo: z.boolean(),
   ap_materno_obligatorio: z.boolean(),
   dni_activo: z.boolean(),
   dni_obligatorio: z.boolean(),
-  correo_obligatorio: z.boolean(),
-  telefono_obligatorio: z.boolean(),
   alergias_activo: z.boolean(),
   alergias_obligatorio: z.boolean(),
   mensaje_activo: z.boolean(),

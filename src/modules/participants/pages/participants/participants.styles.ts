@@ -48,9 +48,15 @@ export const participantsStyles = {
   // Formularios
   formGrid: cn('grid grid-cols-1 gap-x-[18px] gap-y-4 sm:grid-cols-2'),
   span2: cn('sm:col-span-2'),
-  // Registro externo: sección "Campos opcionales" (los completa el invitado si quedan vacíos)
-  optionalSection: cn('gap-2 border-t pt-4 sm:col-span-2'),
-  optionalTitle: cn('font-semibold text-foreground'),
+  // Celular y correo en una fila, con una sola ayuda debajo de ambos (no descuadra la fila)
+  contactGroup: cn('flex flex-col gap-2 sm:col-span-2'),
+  // Bloque final del formulario (estado, pases confirmados, notas): separado y con su propia grilla
+  formSection: cn(
+    'grid grid-cols-1 gap-x-[18px] gap-y-4 border-t pt-4 sm:col-span-2 sm:grid-cols-2',
+  ),
+  // "Campos del formulario público": lo que puede quedar vacío (lo completa el invitado)
+  publicSection: cn('gap-2 border-t pt-4 sm:col-span-2'),
+  publicTitle: cn('font-semibold text-foreground'),
   dialogWide: cn('sm:max-w-[560px]'),
   dialogLarge: cn('sm:max-w-[760px]'),
   dialogFooter: cn('mt-5'),

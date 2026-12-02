@@ -1,7 +1,7 @@
-import type { FormEvent } from 'react'
+import type { FormEvent, ReactNode } from 'react'
 import type { FieldErrors, UseFormRegister } from 'react-hook-form'
 
-import type { IFieldConfig, ParticipantFieldsConfig } from '@/modules/settings'
+import type { ParticipantFieldsConfig } from '@/modules/settings'
 import {
   Field,
   FieldDescription,
@@ -11,13 +11,13 @@ import {
   FieldSet,
 } from '@/shared/components/ui/field'
 import { Input } from '@/shared/components/ui/input'
+import { cn } from '@/shared/utils/cn'
 
 import {
   type CreateParticipantFormValues,
   type EditParticipantFormValues,
   MAX_EXTRA_PASSES,
 } from '../../../types/participants.schemas'
-import { toHostFields } from '../../../utils/host-fields'
 import { participantsStyles as styles } from '../participants.styles'
 
 /** Campos comunes a registrar y editar. */
@@ -37,25 +37,20 @@ function toExtraPasses(value: unknown): number {
   return value === '' || value === null || value === undefined ? 0 : Number(value)
 }
 
-/** Etiqueta con asterisco si el campo es obligatorio. */
-const label = (text: string, { required }: IFieldConfig) => (required ? `${text} *` : text)
-
 interface ICommonFieldsProps {
   idPrefix: string
   register: UseFormRegister<CommonValues>
   errors: FieldErrors<CommonValues>
-  /** Ajustes: solo se muestran los campos activos, con asterisco si son obligatorios. */
+  /** Ajustes: solo se muestran los campos activos. Ninguno lleva asterisco en el panel. */
   fields: ParticipantFieldsConfig
   /**
    * Al editar: `datos_faltantes` del participante, tal como lo manda el backend (única fuente de
    * verdad de lo que falta). Sin esta prop, el formulario es de registro.
    */
   missing?: readonly string[]
-  /** Registro externo: al registrar basta correo o celular; lo obligatorio que falte lo llena el invitado. */
-  guestFormMode?: boolean
 }
 
-/** Aviso bajo un campo obligatorio que el participante aún no tiene. */
+/** Aviso bajo un campo que el backend reporta en `datos_faltantes`. */
 function MissingHint({ show }: { show: boolean }) {
   if (!show) return null
   return (
@@ -64,11 +59,20 @@ function MissingHint({ show }: { show: boolean }) {
 }
 
 /**
- * Nombres, apellidos, celular, correo, DNI y pases extra (lo comparten registrar y editar).
+ * Nombres, apellidos, celular, correo, DNI y pases extra (lo comparten registrar y editar), en dos
+ * bloques. En el panel solo se exige el correo o el celular (al menos uno); "Obligatorio" en
+ * Ajustes rige el formulario del invitado, así que aquí no hay asteriscos.
  *
- * - Registro interno: en su orden habitual; los obligatorios llevan asterisco.
- * - Registro externo: primero lo que debe llenar el anfitrión (celular, correo y pases extra) y
- *   después "Campos opcionales", que si quedan vacíos completa el invitado en su formulario.
+ * 1. Lo que registra el anfitrión: celular, correo y pases extra.
+ * 2. "Campos del formulario público": los demás datos activos (nombres, apellidos, DNI), que si
+ *    quedan vacíos completará el invitado.
+ *
+ * Distribución (2 columnas desde `sm`, 1 en móvil), sin campos sueltos en media fila:
+ *
+ * - Celular | Correo, con una sola ayuda debajo de los dos. Si solo hubiera uno, ocupa la fila.
+ * - Pases extra: fila completa.
+ * - Con apellido materno: Nombres en fila completa y Paterno | Materno. Sin él: Nombres | Paterno.
+ * - DNI (si está activo): fila completa.
  */
 export function ParticipantCommonFields({
   idPrefix,
@@ -76,25 +80,19 @@ export function ParticipantCommonFields({
   errors,
   fields,
   missing,
-  guestFormMode = false,
 }: ICommonFieldsProps) {
-  // Asteriscos según lo que se le exige al anfitrión (en externo, nada salvo correo o celular)
-  const host = toHostFields(fields, guestFormMode)
   const isMissing = (field: string) => missing?.includes(field) ?? false
-  // Sin asterisco en ninguno de los dos (externo, o ambos opcionales): se pide al menos uno
-  const eitherContact = !host.correo.required && !host.telefono.required
-
-  // El foco inicial va al primer campo del orden visual: nombres (interno) o contacto (externo)
-  const firstContact = fields.telefono.active ? 'telefono' : 'correo'
-  const autoFocusOn = guestFormMode ? firstContact : 'nombres'
+  const hasPhone = fields.telefono.active
+  const hasEmail = fields.correo.active
+  // Un solo dato de contacto activo ocupa la fila completa
+  const contactSpan = cn(!(hasPhone && hasEmail) && styles.span2)
 
   const nombres = (
-    <Field data-invalid={!!errors.nombres} className={styles.span2}>
-      <FieldLabel htmlFor={`${idPrefix}_nombres`}>{label('Nombres', host.nombres)}</FieldLabel>
+    <Field data-invalid={!!errors.nombres} className={cn(fields.ap_materno.active && styles.span2)}>
+      <FieldLabel htmlFor={`${idPrefix}_nombres`}>Nombres</FieldLabel>
       <Input
         id={`${idPrefix}_nombres`}
         placeholder="Ej. Kary Luisa"
-        autoFocus={autoFocusOn === 'nombres'}
         aria-invalid={!!errors.nombres}
         {...register('nombres')}
       />
@@ -105,12 +103,10 @@ export function ParticipantCommonFields({
 
   const apPaterno = (
     <Field data-invalid={!!errors.ap_paterno}>
-      <FieldLabel htmlFor={`${idPrefix}_paterno`}>
-        {label('Apellido paterno', host.ap_paterno)}
-      </FieldLabel>
+      <FieldLabel htmlFor={`${idPrefix}_paterno`}>Apellido paterno</FieldLabel>
       <Input
         id={`${idPrefix}_paterno`}
-        placeholder={host.ap_paterno.required ? 'Ej. Borbor' : 'Opcional'}
+        placeholder="Ej. Borbor"
         aria-invalid={!!errors.ap_paterno}
         {...register('ap_paterno')}
       />
@@ -121,12 +117,10 @@ export function ParticipantCommonFields({
 
   const apMaterno = fields.ap_materno.active && (
     <Field data-invalid={!!errors.ap_materno}>
-      <FieldLabel htmlFor={`${idPrefix}_materno`}>
-        {label('Apellido materno', host.ap_materno)}
-      </FieldLabel>
+      <FieldLabel htmlFor={`${idPrefix}_materno`}>Apellido materno</FieldLabel>
       <Input
         id={`${idPrefix}_materno`}
-        placeholder={host.ap_materno.required ? 'Ej. Torres' : 'Opcional'}
+        placeholder="Ej. Torres"
         aria-invalid={!!errors.ap_materno}
         {...register('ap_materno')}
       />
@@ -136,54 +130,39 @@ export function ParticipantCommonFields({
   )
 
   const telefono = fields.telefono.active && (
-    <Field data-invalid={!!errors.telefono}>
-      <FieldLabel htmlFor={`${idPrefix}_tel`}>
-        {label('Celular / WhatsApp', host.telefono)}
-      </FieldLabel>
+    <Field data-invalid={!!errors.telefono} className={contactSpan}>
+      <FieldLabel htmlFor={`${idPrefix}_tel`}>Celular / WhatsApp</FieldLabel>
       <Input
         id={`${idPrefix}_tel`}
         placeholder="987654321"
         inputMode="tel"
-        autoFocus={autoFocusOn === 'telefono'}
+        autoFocus
         aria-invalid={!!errors.telefono}
         {...register('telefono')}
       />
       <MissingHint show={isMissing('telefono')} />
-      <FieldDescription>
-        {eitherContact
-          ? 'Ingresa al menos uno: correo o celular. Se normaliza a +51…'
-          : 'Se normaliza a formato E.164 (+51…)'}
-      </FieldDescription>
       <FieldError errors={[errors.telefono]} />
     </Field>
   )
 
   const correo = fields.correo.active && (
-    <Field data-invalid={!!errors.correo}>
-      <FieldLabel htmlFor={`${idPrefix}_correo`}>
-        {label('Correo electrónico', host.correo)}
-      </FieldLabel>
+    <Field data-invalid={!!errors.correo} className={contactSpan}>
+      <FieldLabel htmlFor={`${idPrefix}_correo`}>Correo electrónico</FieldLabel>
       <Input
         id={`${idPrefix}_correo`}
         type="email"
         placeholder="ejemplo@correo.com"
-        autoFocus={autoFocusOn === 'correo'}
         aria-invalid={!!errors.correo}
         {...register('correo')}
       />
       <MissingHint show={isMissing('correo')} />
-      <FieldDescription>
-        {eitherContact
-          ? 'Ingresa al menos uno: correo o celular'
-          : 'Para la invitación y el código de verificación'}
-      </FieldDescription>
       <FieldError errors={[errors.correo]} />
     </Field>
   )
 
   const dni = fields.dni.active && (
-    <Field data-invalid={!!errors.dni}>
-      <FieldLabel htmlFor={`${idPrefix}_dni`}>{label('DNI', host.dni)}</FieldLabel>
+    <Field data-invalid={!!errors.dni} className={styles.span2}>
+      <FieldLabel htmlFor={`${idPrefix}_dni`}>DNI</FieldLabel>
       <Input
         id={`${idPrefix}_dni`}
         inputMode="numeric"
@@ -195,13 +174,12 @@ export function ParticipantCommonFields({
         {...register('dni')}
       />
       <MissingHint show={isMissing('dni')} />
-      <FieldDescription>8 dígitos. El invitado ya no lo escribe al confirmar</FieldDescription>
       <FieldError errors={[errors.dni]} />
     </Field>
   )
 
   const pases = (
-    <Field data-invalid={!!errors.pases_asignados}>
+    <Field data-invalid={!!errors.pases_asignados} className={styles.span2}>
       <FieldLabel htmlFor={`${idPrefix}_pases`}>Pases extra</FieldLabel>
       <Input
         id={`${idPrefix}_pases`}
@@ -218,27 +196,26 @@ export function ParticipantCommonFields({
     </Field>
   )
 
-  if (!guestFormMode) {
-    return (
-      <>
-        {nombres}
-        {apPaterno}
-        {apMaterno}
-        {telefono}
-        {correo}
-        {dni}
-        {pases}
-      </>
-    )
-  }
-
   return (
     <>
-      {telefono}
-      {correo}
+      {(hasPhone || hasEmail) && (
+        <div className={styles.contactGroup}>
+          <div className={styles.formGrid}>
+            {telefono}
+            {correo}
+          </div>
+          <FieldDescription>
+            {hasPhone && hasEmail
+              ? 'Ingresa al menos uno: correo o celular. '
+              : 'Es el dato de contacto del invitado. '}
+            {hasPhone && 'El celular se normaliza a +51…'}
+          </FieldDescription>
+        </div>
+      )}
       {pases}
-      <FieldSet className={styles.optionalSection}>
-        <FieldLegend className={styles.optionalTitle}>Campos opcionales</FieldLegend>
+      {/* Nombres y apellido paterno siempre están: la sección nunca queda vacía */}
+      <FieldSet className={styles.publicSection}>
+        <FieldLegend className={styles.publicTitle}>Campos del formulario público</FieldLegend>
         <FieldDescription>
           Si no los llenas, los completará el invitado en su formulario.
         </FieldDescription>
@@ -256,6 +233,11 @@ export function ParticipantCommonFields({
 interface INotesFieldProps {
   idPrefix: string
   register: UseFormRegister<Pick<CreateParticipantFormValues, 'notas_internas'>>
+}
+
+/** Bloque final del formulario (estado, pases confirmados, notas), separado del formulario público. */
+export function ParticipantFormSection({ children }: { children: ReactNode }) {
+  return <div className={styles.formSection}>{children}</div>
 }
 
 export function ParticipantNotesField({ idPrefix, register }: INotesFieldProps) {

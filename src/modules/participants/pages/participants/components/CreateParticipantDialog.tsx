@@ -2,7 +2,7 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import { UserPlus } from 'lucide-react'
 import { useForm } from 'react-hook-form'
 
-import { useGuestFormMode, useParticipantFields } from '@/modules/settings'
+import { useParticipantFields } from '@/modules/settings'
 import { getFieldErrors } from '@/shared/api-client'
 import { Button } from '@/shared/components/ui/button'
 import { Dialog, DialogClose, DialogContent, DialogFooter } from '@/shared/components/ui/dialog'
@@ -17,7 +17,11 @@ import {
 import { omitInactiveFields } from '../../../utils/inactive-fields'
 import { participantsStyles as styles } from '../participants.styles'
 import { DialogHeading } from './DialogHeading'
-import { ParticipantCommonFields, ParticipantNotesField } from './ParticipantFormFields'
+import {
+  ParticipantCommonFields,
+  ParticipantFormSection,
+  ParticipantNotesField,
+} from './ParticipantFormFields'
 
 const DEFAULT_VALUES: CreateParticipantFormValues = {
   nombres: '',
@@ -41,7 +45,6 @@ interface ICreateParticipantDialogProps {
 export function CreateParticipantDialog({ open, onOpenChange }: ICreateParticipantDialogProps) {
   const create = useCreateParticipant()
   const fields = useParticipantFields()
-  const guestFormMode = useGuestFormMode()
 
   const {
     register,
@@ -50,8 +53,8 @@ export function CreateParticipantDialog({ open, onOpenChange }: ICreateParticipa
     setError,
     formState: { errors },
   } = useForm<CreateParticipantFormValues>({
-    // Schema según los campos activos/obligatorios de Ajustes (memoizado por configuración)
-    resolver: zodResolver(getCreateParticipantFormSchema(fields, guestFormMode)),
+    // Schema según los campos activos de Ajustes; solo exige correo o celular (memoizado)
+    resolver: zodResolver(getCreateParticipantFormSchema(fields)),
     defaultValues: DEFAULT_VALUES,
   })
 
@@ -85,9 +88,10 @@ export function CreateParticipantDialog({ open, onOpenChange }: ICreateParticipa
               register={register}
               errors={errors}
               fields={fields}
-              guestFormMode={guestFormMode}
             />
-            <ParticipantNotesField idPrefix="new" register={register} />
+            <ParticipantFormSection>
+              <ParticipantNotesField idPrefix="new" register={register} />
+            </ParticipantFormSection>
           </FieldGroup>
           <DialogFooter className={styles.dialogFooter}>
             <DialogClose render={<Button type="button" variant="outline" />}>Cancelar</DialogClose>

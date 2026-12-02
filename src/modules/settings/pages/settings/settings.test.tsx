@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from '@testing-library/react'
+import { screen, waitFor } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 
 import { settingsHandlerWith } from '@/test/msw/handlers'
@@ -30,9 +30,7 @@ describe('SettingsPage', () => {
     expect(screen.queryByRole('switch', { name: 'Nombres: activo' })).not.toBeInTheDocument()
     expect(screen.getByRole('switch', { name: 'DNI: obligatorio' })).toBeChecked()
     expect(screen.getByRole('switch', { name: 'Apellido materno: obligatorio' })).not.toBeChecked()
-    expect(
-      screen.getByText(/lo que ya estaba guardado se oculta, pero no se borra/),
-    ).toBeInTheDocument()
+    expect(screen.getByText(/lo guardado se oculta, pero no se borra/)).toBeInTheDocument()
   })
 
   it('al desactivar un campo, su "Obligatorio" queda deshabilitado; y guarda', async () => {
@@ -51,36 +49,21 @@ describe('SettingsPage', () => {
     expect(screen.getByRole('switch', { name: 'DNI: activo' })).not.toBeChecked()
   })
 
-  it('el modo de registro va arriba y cambiarlo no toca la tabla de Activo y Obligatorio', async () => {
-    const { user } = await renderSettings()
-    const switchesBefore = screen.getAllByRole('switch').length
+  it('sin modos de registro: Obligatorio rige el formulario del invitado', async () => {
+    await renderSettings()
 
-    expect(screen.getByRole('radio', { name: /Registro interno/ })).toBeChecked()
-    expect(screen.getByText('Los llenas tú al registrar.', { exact: false })).toBeInTheDocument()
-    await user.click(screen.getByRole('radio', { name: /Registro externo/ }))
-
-    // Misma tabla en ambos modos: ni columnas nuevas ni casillas cambiadas
-    expect(screen.getAllByRole('switch')).toHaveLength(switchesBefore)
-    expect(screen.queryByText('Formulario')).not.toBeInTheDocument()
-    expect(screen.queryByRole('switch', { name: 'Nombres: obligatorio' })).not.toBeInTheDocument()
-    expect(screen.getByRole('switch', { name: 'DNI: obligatorio' })).toBeChecked()
-    expect(
-      screen.getByText(
-        /Los llena el invitado en su formulario; tú solo registras su correo o WhatsApp\./,
-      ),
-    ).toBeInTheDocument()
-
-    await user.click(screen.getByRole('button', { name: 'Guardar cambios' }))
-    await waitFor(() =>
-      expect(screen.getByRole('button', { name: 'Guardar cambios' })).toBeDisabled(),
-    )
-    expect(screen.getByRole('radio', { name: /Registro externo/ })).toBeChecked()
+    expect(screen.queryByRole('radio')).not.toBeInTheDocument()
+    expect(screen.getByText(/confirmar su asistencia sin él/)).toBeInTheDocument()
+    expect(screen.getByText(/En el panel solo necesitas su correo o celular/)).toBeInTheDocument()
   })
 
   it('muestra aparte las preguntas del formulario de confirmación', async () => {
     const { user } = await renderSettings()
 
     expect(screen.getByText('Preguntas del formulario de confirmación')).toBeInTheDocument()
+    // La edad no se configura: siempre activa y obligatoria
+    expect(screen.getByText('Edad')).toBeInTheDocument()
+    expect(screen.queryByRole('switch', { name: /Edad/ })).not.toBeInTheDocument()
     expect(screen.getByRole('switch', { name: 'Alergias: activo' })).toBeChecked()
     expect(screen.getByRole('switch', { name: 'Alergias: obligatorio' })).not.toBeChecked()
     expect(
@@ -107,47 +90,20 @@ describe('SettingsPage', () => {
     )
   })
 
-  it('agrupa correo y celular con la regla "al menos uno" como información, no como error', async () => {
+  it('no presenta correo ni celular como datos configurables: los registra el anfitrión', async () => {
     await renderSettings()
 
-    const group = screen.getByRole('group', {
-      name: /Cada invitado debe tener al menos uno: correo o celular/,
-    })
-    expect(
-      within(group).getByRole('switch', { name: 'Correo electrónico: obligatorio' }),
-    ).toBeInTheDocument()
-    expect(
-      within(group).getByRole('switch', { name: 'Celular / WhatsApp: obligatorio' }),
-    ).toBeInTheDocument()
-    expect(
-      screen.queryByRole('switch', { name: 'Correo electrónico: activo' }),
-    ).not.toBeInTheDocument()
+    expect(screen.queryByText('Correo electrónico')).not.toBeInTheDocument()
+    expect(screen.queryByText('Celular / WhatsApp')).not.toBeInTheDocument()
+    expect(screen.queryByRole('switch', { name: /Correo|Celular/ })).not.toBeInTheDocument()
+    expect(screen.getByText(/los registras tú y no se le piden al invitado/)).toBeInTheDocument()
   })
 
-  // Las cuatro combinaciones se guardan: ninguna deja el contacto sin control
-  it.each([
-    ['correo y celular obligatorios', true, true],
-    ['solo correo obligatorio', true, false],
-    ['solo celular obligatorio', false, true],
-    ['ambos opcionales', false, false],
-  ])('guarda %s', async (_, correo, telefono) => {
-    const { user } = await renderSettings()
+  it('funciona igual si el backend aún manda las claves de correo y celular', async () => {
+    server.use(settingsHandlerWith({ correo_obligatorio: true, telefono_obligatorio: false }))
+    await renderSettings()
 
-    const correoSwitch = screen.getByRole('switch', { name: 'Correo electrónico: obligatorio' })
-    const telefonoSwitch = screen.getByRole('switch', { name: 'Celular / WhatsApp: obligatorio' })
-    if (!correo) await user.click(correoSwitch)
-    if (!telefono) await user.click(telefonoSwitch)
-    // Sin cambios (ambos obligatorios, el valor por defecto) se fuerza un cambio para poder guardar
-    if (correo && telefono) {
-      await user.click(screen.getByRole('switch', { name: 'DNI: obligatorio' }))
-    }
-
-    await user.click(screen.getByRole('button', { name: 'Guardar cambios' }))
-    await waitFor(() =>
-      expect(screen.getByRole('button', { name: 'Guardar cambios' })).toBeDisabled(),
-    )
-    expect(correoSwitch).toHaveAttribute('aria-checked', String(correo))
-    expect(telefonoSwitch).toHaveAttribute('aria-checked', String(telefono))
-    expect(screen.queryByText(/debe ser obligatorio/)).not.toBeInTheDocument()
+    expect(screen.getByRole('switch', { name: 'DNI: obligatorio' })).toBeChecked()
+    expect(screen.queryByRole('switch', { name: /Correo|Celular/ })).not.toBeInTheDocument()
   })
 })

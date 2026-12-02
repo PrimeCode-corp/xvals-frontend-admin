@@ -6,7 +6,6 @@ import { useFieldArray, useForm } from 'react-hook-form'
 import {
   formatFieldNames,
   type ParticipantFieldsConfig,
-  useGuestFormMode,
   useParticipantFields,
 } from '@/modules/settings'
 import { SegmentedControl } from '@/shared/components/segmented-control'
@@ -32,7 +31,6 @@ import {
   type ImportMode,
   type ImportResult,
 } from '../../../types/participants.schemas'
-import { toHostFields } from '../../../utils/host-fields'
 import { omitInactiveFields } from '../../../utils/inactive-fields'
 import { participantsStyles as styles } from '../participants.styles'
 import { DialogHeading } from './DialogHeading'
@@ -48,17 +46,17 @@ const COLUMNS: { field: RowField; label: string; inputMode?: 'numeric' | 'email'
   { field: 'telefono', label: 'Teléfono', inputMode: 'tel' },
 ]
 
-/** Columnas del Excel según Ajustes: obligatorias, opcionales; las inactivas no van. */
+/** Columnas del Excel: las de los datos activos (todas opcionales; basta el correo o el celular). */
 function importColumnsHelp(fields: ParticipantFieldsConfig): string {
   const column = (name: string, field: keyof ParticipantFieldsConfig) =>
-    fields[field].active ? [fields[field].required ? name : `${name} (opcional)`] : []
+    fields[field].active ? [name] : []
   return [
     ...column('DNI', 'dni'),
-    ...column('NOMBRE', 'nombres'),
-    ...column('APELLIDO PATERNO', 'ap_paterno'),
+    'NOMBRE',
+    'APELLIDO PATERNO',
     ...column('APELLIDO MATERNO', 'ap_materno'),
-    ...column('CORREO', 'correo'),
-    ...column('TELEFONO', 'telefono'),
+    'CORREO',
+    'TELEFONO',
   ].join(', ')
 }
 
@@ -86,7 +84,6 @@ interface IImportParticipantsDialogProps {
 export function ImportParticipantsDialog({ open, onOpenChange }: IImportParticipantsDialogProps) {
   const importMutation = useImportParticipants()
   const fieldsConfig = useParticipantFields()
-  const guestFormMode = useGuestFormMode()
   // Solo las columnas de campos activos (el backend ignora las inactivas si vienen en el Excel)
   const columns = COLUMNS.filter(
     (c) => !(c.field in fieldsConfig) || fieldsConfig[c.field as keyof typeof fieldsConfig].active,
@@ -108,9 +105,7 @@ export function ImportParticipantsDialog({ open, onOpenChange }: IImportParticip
   } = useForm<ImportFixFormValues>({
     // Registrar: mismas reglas que el alta. Completar: solo el nombre y el formato de lo que se llene
     resolver: zodResolver(
-      completing
-        ? getCompleteFixFormSchema(fieldsConfig)
-        : getImportFixFormSchema(fieldsConfig, guestFormMode),
+      completing ? getCompleteFixFormSchema(fieldsConfig) : getImportFixFormSchema(fieldsConfig),
     ),
     defaultValues: { filas: [] },
   })
@@ -206,7 +201,7 @@ export function ImportParticipantsDialog({ open, onOpenChange }: IImportParticip
           description={
             completing
               ? 'Exporta los incompletos, llena el Excel y súbelo aquí: solo se llenan los campos vacíos. Basta con NOMBRE y las columnas que quieras completar.'
-              : `Usa el mismo formato del Excel exportado: ${importColumnsHelp(toHostFields(fieldsConfig, guestFormMode))}. Cada fila necesita correo o celular (al menos uno).`
+              : `Usa el mismo formato del Excel exportado: ${importColumnsHelp(fieldsConfig)}. Todas son opcionales, pero cada fila necesita correo o celular (al menos uno).`
           }
         />
 

@@ -21,7 +21,7 @@ describe('sendErrorMessage', () => {
     const error = await captureError(() => apiClient.post('/invitados/2/enviar-waba/'))
 
     expect(sendErrorMessage(error, 'Bruno Díaz')).toBe(
-      'No se envió: la invitación de Bruno Díaz está bloqueada (falta correo). Completa sus datos o usa "Pedir datos faltantes".',
+      'No se envió: la invitación de Bruno Díaz está bloqueada (falta DNI). Completa sus datos o usa "Pedir datos faltantes".',
     )
   })
 

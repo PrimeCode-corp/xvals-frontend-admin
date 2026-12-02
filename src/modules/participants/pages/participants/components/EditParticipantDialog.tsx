@@ -3,7 +3,7 @@ import { CircleCheck, UserRoundPen } from 'lucide-react'
 import { useForm } from 'react-hook-form'
 import { toast } from 'sonner'
 
-import { useGuestFormMode, useParticipantFields } from '@/modules/settings'
+import { useParticipantFields } from '@/modules/settings'
 import { getFieldErrors } from '@/shared/api-client'
 import { Button } from '@/shared/components/ui/button'
 import { Dialog, DialogClose, DialogContent, DialogFooter } from '@/shared/components/ui/dialog'
@@ -28,7 +28,11 @@ import {
 import { omitInactiveFields } from '../../../utils/inactive-fields'
 import { participantsStyles as styles } from '../participants.styles'
 import { DialogHeading } from './DialogHeading'
-import { ParticipantCommonFields, ParticipantNotesField } from './ParticipantFormFields'
+import {
+  ParticipantCommonFields,
+  ParticipantFormSection,
+  ParticipantNotesField,
+} from './ParticipantFormFields'
 
 function toFormValues(p: Participant): EditParticipantFormValues {
   return {
@@ -71,7 +75,6 @@ interface IEditParticipantFormProps {
 function EditParticipantForm({ participant, onDone }: IEditParticipantFormProps) {
   const update = useUpdateParticipant()
   const fields = useParticipantFields()
-  const guestFormMode = useGuestFormMode()
 
   const {
     register,
@@ -79,8 +82,8 @@ function EditParticipantForm({ participant, onDone }: IEditParticipantFormProps)
     setError,
     formState: { errors },
   } = useForm<EditParticipantFormValues>({
-    // Schema según los campos activos/obligatorios de Ajustes (memoizado por configuración)
-    resolver: zodResolver(getEditParticipantFormSchema(fields, guestFormMode)),
+    // Schema según los campos activos de Ajustes; solo exige correo o celular (memoizado)
+    resolver: zodResolver(getEditParticipantFormSchema(fields)),
     defaultValues: toFormValues(participant),
   })
 
@@ -115,37 +118,38 @@ function EditParticipantForm({ participant, onDone }: IEditParticipantFormProps)
             register={register}
             errors={errors}
             fields={fields}
-            guestFormMode={guestFormMode}
             missing={participant.datos_faltantes}
           />
 
-          <Field data-invalid={!!errors.estado}>
-            <FieldLabel htmlFor="edit_estado">Estado de confirmación</FieldLabel>
-            <NativeSelect id="edit_estado" aria-invalid={!!errors.estado} {...register('estado')}>
-              {EDITABLE_STATUS_OPTIONS.map((option) => (
-                <NativeSelectOption key={option.value} value={option.value}>
-                  {option.label}
-                </NativeSelectOption>
-              ))}
-            </NativeSelect>
-            <FieldError errors={[errors.estado]} />
-          </Field>
+          <ParticipantFormSection>
+            <Field data-invalid={!!errors.estado}>
+              <FieldLabel htmlFor="edit_estado">Estado de confirmación</FieldLabel>
+              <NativeSelect id="edit_estado" aria-invalid={!!errors.estado} {...register('estado')}>
+                {EDITABLE_STATUS_OPTIONS.map((option) => (
+                  <NativeSelectOption key={option.value} value={option.value}>
+                    {option.label}
+                  </NativeSelectOption>
+                ))}
+              </NativeSelect>
+              <FieldError errors={[errors.estado]} />
+            </Field>
 
-          <Field data-invalid={!!errors.pases_confirmados}>
-            <FieldLabel htmlFor="edit_pconf">Pases confirmados</FieldLabel>
-            <Input
-              id="edit_pconf"
-              type="number"
-              min={0}
-              max={participant.pases_totales}
-              aria-invalid={!!errors.pases_confirmados}
-              {...register('pases_confirmados', { valueAsNumber: true })}
-            />
-            <FieldDescription>Hasta titular + pases extra</FieldDescription>
-            <FieldError errors={[errors.pases_confirmados]} />
-          </Field>
+            <Field data-invalid={!!errors.pases_confirmados}>
+              <FieldLabel htmlFor="edit_pconf">Pases confirmados</FieldLabel>
+              <Input
+                id="edit_pconf"
+                type="number"
+                min={0}
+                max={participant.pases_totales}
+                aria-invalid={!!errors.pases_confirmados}
+                {...register('pases_confirmados', { valueAsNumber: true })}
+              />
+              <FieldDescription>Hasta titular + pases extra</FieldDescription>
+              <FieldError errors={[errors.pases_confirmados]} />
+            </Field>
 
-          <ParticipantNotesField idPrefix="edit" register={register} />
+            <ParticipantNotesField idPrefix="edit" register={register} />
+          </ParticipantFormSection>
         </FieldGroup>
         <DialogFooter className={styles.dialogFooter}>
           <DialogClose render={<Button type="button" variant="outline" />}>Cancelar</DialogClose>
