@@ -1,22 +1,10 @@
-import {
-  CircleCheck,
-  CircleX,
-  Ellipsis,
-  ExternalLink,
-  Eye,
-  Link,
-  Pencil,
-  Trash2,
-  Undo2,
-} from 'lucide-react'
+import { CircleCheck, CircleX, Ellipsis, Eye, Pencil, Trash2, Undo2 } from 'lucide-react'
 
-import { buildInvitationUrl } from '@/modules/invitation'
 import { Button } from '@/shared/components/ui/button'
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
-  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/shared/components/ui/dropdown-menu'
 import { cn } from '@/shared/utils/cn'
@@ -41,13 +29,12 @@ interface IParticipantRowActionsProps extends IParticipantActions {
   participant: Participant
 }
 
-/** Vista previa y menú con el resto de acciones (los envíos están en la columna "Envíos"). */
+/** Vista previa, editar, eliminar y menú con el resto (los envíos están en la columna "Envíos"). */
 export function ParticipantRowActions({
   participant: p,
   onPreview,
   onEdit,
   onDelete,
-  onCopyLink,
   onChangeStatus,
 }: IParticipantRowActionsProps) {
   return (
@@ -61,6 +48,26 @@ export function ParticipantRowActions({
         onClick={() => onPreview(p)}
       >
         <Eye />
+      </Button>
+      <Button
+        variant="ghost"
+        size="icon"
+        className={cn(styles.iconButton, styles.primaryButton)}
+        title="Editar datos"
+        aria-label={`Editar datos de ${p.nombre_completo}`}
+        onClick={() => onEdit(p)}
+      >
+        <Pencil />
+      </Button>
+      <Button
+        variant="ghost"
+        size="icon"
+        className={cn(styles.iconButton, styles.dangerButton)}
+        title="Eliminar"
+        aria-label={`Eliminar a ${p.nombre_completo}`}
+        onClick={() => onDelete(p)}
+      >
+        <Trash2 />
       </Button>
 
       <DropdownMenu>
@@ -78,18 +85,6 @@ export function ParticipantRowActions({
           <Ellipsis />
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
-          <DropdownMenuItem onClick={() => onEdit(p)}>
-            <Pencil /> Editar datos
-          </DropdownMenuItem>
-          <DropdownMenuItem onClick={() => onCopyLink(p)}>
-            <Link /> Copiar enlace de invitación
-          </DropdownMenuItem>
-          <DropdownMenuItem
-            render={<a href={buildInvitationUrl(p.token)} target="_blank" rel="noreferrer" />}
-          >
-            <ExternalLink /> Abrir página del invitado
-          </DropdownMenuItem>
-          <DropdownMenuSeparator />
           {p.estado !== 'confirmado' && (
             <DropdownMenuItem onClick={() => onChangeStatus(p, 'confirmado')}>
               <CircleCheck /> Marcar como confirmado
@@ -105,10 +100,6 @@ export function ParticipantRowActions({
               <Undo2 /> Revertir a pendiente
             </DropdownMenuItem>
           )}
-          <DropdownMenuSeparator />
-          <DropdownMenuItem variant="destructive" onClick={() => onDelete(p)}>
-            <Trash2 /> Eliminar
-          </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
     </div>

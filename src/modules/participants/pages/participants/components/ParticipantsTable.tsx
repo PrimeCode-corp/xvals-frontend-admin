@@ -1,5 +1,6 @@
-import { Inbox, RefreshCw, Search, Trash2, UserPlus, X } from 'lucide-react'
+import { Inbox, Link, RefreshCw, Search, Trash2, UserPlus, X } from 'lucide-react'
 
+import { buildInvitationUrl } from '@/modules/invitation'
 import { EmptyState } from '@/shared/components/empty-state'
 import { InitialsAvatar } from '@/shared/components/initials-avatar'
 import { SegmentedControl } from '@/shared/components/segmented-control'
@@ -228,7 +229,28 @@ function ParticipantRow({
       </TableCell>
       <TableCell>
         <div className={styles.person}>
-          <InitialsAvatar name={p.nombre_completo} />
+          <div className={styles.avatarWrap}>
+            <InitialsAvatar name={p.nombre_completo} />
+            <Button
+              variant="ghost"
+              size="icon-xs"
+              className={styles.copyLinkButton}
+              title="Copiar enlace de invitación (Ctrl + clic: abrir en otra pestaña)"
+              aria-label={`Copiar enlace de invitación de ${p.nombre_completo}`}
+              onClick={(event) => {
+                // Ctrl/Cmd + clic abre la página del invitado en otra pestaña y la enfoca.
+                // Fuera del evento, el navegador no aplica el Ctrl (que la abriría en segundo plano).
+                if (event.ctrlKey || event.metaKey) {
+                  const url = buildInvitationUrl(p.token)
+                  setTimeout(() => window.open(url, '_blank', 'noopener,noreferrer'))
+                } else {
+                  actions.onCopyLink(p)
+                }
+              }}
+            >
+              <Link />
+            </Button>
+          </div>
           <div className={styles.personText}>
             <div className={styles.title}>{p.nombre_completo}</div>
             <div className={styles.sub}>

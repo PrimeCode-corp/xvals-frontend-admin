@@ -17,6 +17,12 @@ export const participantsStyles = {
   person: cn('flex min-w-[220px] items-center gap-3'),
   personText: cn('min-w-0'),
   title: cn('font-semibold text-foreground'),
+  // Botón de copiar enlace, en línea con el nombre (no agranda la fila)
+  // Avatar con el botón de copiar enlace en su esquina superior derecha
+  avatarWrap: cn('relative shrink-0'),
+  copyLinkButton: cn(
+    'absolute -top-1.5 -right-1.5 size-[18px] rounded-full border bg-card text-muted-foreground shadow-xs hover:bg-accent hover:text-primary [&_svg:not([class*=size-])]:size-2.5',
+  ),
   sub: cn('mt-px max-w-[260px] truncate text-xs text-muted-foreground'),
   // Contenido apilado de las celdas: misma separación que nombre y DNI (el `mt-px` de `sub`)
   stack: cn('flex flex-col items-start'),
@@ -32,6 +38,7 @@ export const participantsStyles = {
   iconButton: cn('text-muted-foreground disabled:opacity-35'),
   whatsappButton: cn('hover:bg-whatsapp-bg hover:text-whatsapp'),
   primaryButton: cn('hover:bg-accent hover:text-primary'),
+  dangerButton: cn('hover:bg-danger-bg hover:text-destructive'),
   emptyCell: cn('p-0'),
   // Formularios
   formGrid: cn('grid grid-cols-1 gap-x-[18px] gap-y-4 sm:grid-cols-2'),
