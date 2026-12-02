@@ -55,7 +55,7 @@ export const participantsService = {
     return deleteManyResultSchema.parse(data)
   },
 
-  /** Excel (.xlsx) con DNI, nombre, apellidos, correo y teléfono de todos los participantes. */
+  /** Excel (.xlsx) con DNI (si se solicita), nombre, apellidos, correo y teléfono de todos los participantes. */
   async exportExcel(): Promise<{ blob: Blob; filename: string }> {
     const response = await apiClient.get<Blob>('/invitados/exportar/', {
       responseType: 'blob',

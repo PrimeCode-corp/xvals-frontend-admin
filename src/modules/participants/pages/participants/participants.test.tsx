@@ -1,7 +1,10 @@
 import { screen, waitFor, within } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 
-import { createParticipantInvalidPhoneHandler } from '@/test/msw/handlers'
+import {
+  createParticipantInvalidPhoneHandler,
+  settingsWithoutDniHandler,
+} from '@/test/msw/handlers'
 import { server } from '@/test/msw/server'
 import { renderWithProviders } from '@/test/render'
 
@@ -63,6 +66,17 @@ describe('ParticipantsPage', () => {
     await user.type(screen.getByLabelText('Celular / WhatsApp *'), celular)
     await user.type(screen.getByLabelText('Correo electrónico *'), 'diego@correo.com')
   }
+
+  it('sin solicitar DNI, el formulario no lo muestra ni lo exige', async () => {
+    server.use(settingsWithoutDniHandler)
+    const { user } = await renderPage()
+
+    await completar(user)
+    await waitFor(() => expect(screen.queryByLabelText('DNI *')).not.toBeInTheDocument())
+    await user.click(screen.getByRole('button', { name: 'Registrar' }))
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+  })
 
   it('registra un invitado y cierra el diálogo', async () => {
     const { user } = await renderPage()

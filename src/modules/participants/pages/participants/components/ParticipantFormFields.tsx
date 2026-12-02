@@ -32,13 +32,20 @@ interface ICommonFieldsProps {
   idPrefix: string
   register: UseFormRegister<CommonValues>
   errors: FieldErrors<CommonValues>
+  /** Ajuste "Solicitar DNI": si es `false`, el campo no se muestra. */
+  requireDni: boolean
 }
 
 /**
  * Nombres, apellidos, celular, correo, DNI y pases extra.
- * Obligatorios: nombres, apellido paterno, DNI, correo y celular.
+ * Obligatorios: nombres, apellido paterno, correo, celular y el DNI (si se solicita).
  */
-export function ParticipantCommonFields({ idPrefix, register, errors }: ICommonFieldsProps) {
+export function ParticipantCommonFields({
+  idPrefix,
+  register,
+  errors,
+  requireDni,
+}: ICommonFieldsProps) {
   return (
     <>
       <Field data-invalid={!!errors.nombres} className={styles.span2}>
@@ -102,21 +109,23 @@ export function ParticipantCommonFields({ idPrefix, register, errors }: ICommonF
         <FieldError errors={[errors.correo]} />
       </Field>
 
-      <Field data-invalid={!!errors.dni}>
-        <FieldLabel htmlFor={`${idPrefix}_dni`}>DNI *</FieldLabel>
-        <Input
-          id={`${idPrefix}_dni`}
-          inputMode="numeric"
-          autoComplete="off"
-          maxLength={8}
-          placeholder="12345678"
-          aria-invalid={!!errors.dni}
-          onInput={keepDigits}
-          {...register('dni')}
-        />
-        <FieldDescription>8 dígitos. El invitado ya no lo escribe al confirmar</FieldDescription>
-        <FieldError errors={[errors.dni]} />
-      </Field>
+      {requireDni && (
+        <Field data-invalid={!!errors.dni}>
+          <FieldLabel htmlFor={`${idPrefix}_dni`}>DNI *</FieldLabel>
+          <Input
+            id={`${idPrefix}_dni`}
+            inputMode="numeric"
+            autoComplete="off"
+            maxLength={8}
+            placeholder="12345678"
+            aria-invalid={!!errors.dni}
+            onInput={keepDigits}
+            {...register('dni')}
+          />
+          <FieldDescription>8 dígitos. El invitado ya no lo escribe al confirmar</FieldDescription>
+          <FieldError errors={[errors.dni]} />
+        </Field>
+      )}
 
       <Field data-invalid={!!errors.pases_asignados}>
         <FieldLabel htmlFor={`${idPrefix}_pases`}>Pases extra</FieldLabel>

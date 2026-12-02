@@ -3,6 +3,7 @@ import { CircleCheck, UserRoundPen } from 'lucide-react'
 import { useForm } from 'react-hook-form'
 import { toast } from 'sonner'
 
+import { useRequireDni } from '@/modules/settings'
 import { getFieldErrors } from '@/shared/api-client'
 import { Button } from '@/shared/components/ui/button'
 import { Dialog, DialogClose, DialogContent, DialogFooter } from '@/shared/components/ui/dialog'
@@ -22,6 +23,7 @@ import { useUpdateParticipant } from '../../../hooks/useUpdateParticipant'
 import {
   type EditParticipantFormValues,
   editParticipantFormSchema,
+  editParticipantFormSchemaWithoutDni,
   type Participant,
 } from '../../../types/participants.schemas'
 import { participantsStyles as styles } from '../participants.styles'
@@ -68,6 +70,7 @@ interface IEditParticipantFormProps {
 
 function EditParticipantForm({ participant, onDone }: IEditParticipantFormProps) {
   const update = useUpdateParticipant()
+  const requireDni = useRequireDni()
 
   const {
     register,
@@ -75,7 +78,9 @@ function EditParticipantForm({ participant, onDone }: IEditParticipantFormProps)
     setError,
     formState: { errors },
   } = useForm<EditParticipantFormValues>({
-    resolver: zodResolver(editParticipantFormSchema),
+    resolver: zodResolver(
+      requireDni ? editParticipantFormSchema : editParticipantFormSchemaWithoutDni,
+    ),
     defaultValues: toFormValues(participant),
   })
 
@@ -105,7 +110,12 @@ function EditParticipantForm({ participant, onDone }: IEditParticipantFormProps)
       />
       <form noValidate onSubmit={handleSubmit(onSubmit)}>
         <FieldGroup className={styles.formGrid}>
-          <ParticipantCommonFields idPrefix="edit" register={register} errors={errors} />
+          <ParticipantCommonFields
+            idPrefix="edit"
+            register={register}
+            errors={errors}
+            requireDni={requireDni}
+          />
 
           <Field data-invalid={!!errors.estado}>
             <FieldLabel htmlFor="edit_estado">Estado de confirmación</FieldLabel>

@@ -69,7 +69,8 @@ export const deleteManyResultSchema = z.object({ eliminados: z.number() })
 
 // Formularios
 
-// Obligatorios: nombres, apellido paterno, DNI, correo y celular (el materno es opcional)
+// Obligatorios: nombres, apellido paterno, correo, celular y, si se solicita, el DNI
+// (el materno es opcional). Cada formulario tiene dos variantes: con y sin DNI.
 const nombresSchema = z.string().trim().min(1, 'Los nombres son obligatorios').max(60)
 const apPaternoSchema = z.string().trim().min(1, 'El apellido paterno es obligatorio').max(40)
 const apMaternoSchema = z.string().trim().max(40)
@@ -85,6 +86,9 @@ const dniSchema = z
   .trim()
   .min(1, 'El DNI es obligatorio')
   .regex(/^[0-9]{8}$/, 'El DNI debe tener 8 dígitos')
+/** Sin solicitar DNI (ajuste `solicitar_dni = false`): el campo se oculta y el backend lo ignora. */
+const dniNotRequestedSchema = z.string()
+type DniSchema = typeof dniSchema | typeof dniNotRequestedSchema
 /** Pases extra (acompañantes): registrar al invitado ya le da su pase. */
 export const MAX_EXTRA_PASSES = 19
 const pasesAsignadosSchema = z
@@ -93,47 +97,58 @@ const pasesAsignadosSchema = z
   .min(0, 'No puede ser negativo')
   .max(MAX_EXTRA_PASSES, `Máximo ${MAX_EXTRA_PASSES} pases extra`)
 
-export const createParticipantFormSchema = z.object({
-  nombres: nombresSchema,
-  ap_paterno: apPaternoSchema,
-  ap_materno: apMaternoSchema,
-  telefono: telefonoSchema,
-  correo: correoSchema,
-  dni: dniSchema,
-  pases_asignados: pasesAsignadosSchema,
-  notas_internas: z.string(),
-})
-
-/** Estados que se pueden asignar desde el panel. */
-export const editableParticipantStatusSchema = participantStatusSchema.exclude(['cancelado'])
-
-export const editParticipantFormSchema = z
-  .object({
+const buildCreateParticipantFormSchema = (dni: DniSchema) =>
+  z.object({
     nombres: nombresSchema,
     ap_paterno: apPaternoSchema,
     ap_materno: apMaternoSchema,
     telefono: telefonoSchema,
     correo: correoSchema,
-    dni: dniSchema,
+    dni,
     pases_asignados: pasesAsignadosSchema,
-    estado: editableParticipantStatusSchema,
-    pases_confirmados: z
-      .number({ error: 'Ingresa un número' })
-      .int()
-      .min(0, 'No puede ser negativo'),
     notas_internas: z.string(),
   })
-  // Total = titular + pases extra
-  .refine((data) => data.pases_confirmados <= data.pases_asignados + 1, {
-    error: 'No puede superar los pases totales (titular + extra)',
-    path: ['pases_confirmados'],
-  })
+
+export const createParticipantFormSchema = buildCreateParticipantFormSchema(dniSchema)
+export const createParticipantFormSchemaWithoutDni =
+  buildCreateParticipantFormSchema(dniNotRequestedSchema)
+
+/** Estados que se pueden asignar desde el panel. */
+export const editableParticipantStatusSchema = participantStatusSchema.exclude(['cancelado'])
+
+const buildEditParticipantFormSchema = (dni: DniSchema) =>
+  z
+    .object({
+      nombres: nombresSchema,
+      ap_paterno: apPaternoSchema,
+      ap_materno: apMaternoSchema,
+      telefono: telefonoSchema,
+      correo: correoSchema,
+      dni,
+      pases_asignados: pasesAsignadosSchema,
+      estado: editableParticipantStatusSchema,
+      pases_confirmados: z
+        .number({ error: 'Ingresa un número' })
+        .int()
+        .min(0, 'No puede ser negativo'),
+      notas_internas: z.string(),
+    })
+    // Total = titular + pases extra
+    .refine((data) => data.pases_confirmados <= data.pases_asignados + 1, {
+      error: 'No puede superar los pases totales (titular + extra)',
+      path: ['pases_confirmados'],
+    })
+
+export const editParticipantFormSchema = buildEditParticipantFormSchema(dniSchema)
+export const editParticipantFormSchemaWithoutDni =
+  buildEditParticipantFormSchema(dniNotRequestedSchema)
 
 // Importación desde Excel (mismo formato que la exportación)
 
 /** Datos de una fila del Excel, como los devuelve el backend. */
 export const importRowDataSchema = z.object({
-  dni: z.string(),
+  /** Falta (o llega en `null`) si no se solicita el DNI. */
+  dni: z.string().nullish(),
   nombres: z.string(),
   ap_paterno: z.string(),
   ap_materno: z.string(),
@@ -145,9 +160,9 @@ export const importResultSchema = z.object({
   total: z.number(),
   importados: z.number(),
   ids_importados: z.array(z.number()),
-  /** Ya registrados (mismo DNI): no se duplican ni se sobrescriben. */
+  /** Ya registrados (mismo DNI, o mismo nombre y correo si no se solicita el DNI): no se duplican. */
   omitidos: z.array(z.object({ fila: z.number(), datos: importRowDataSchema, motivo: z.string() })),
-  /** Filas que no se importaron, con el error de cada campo para corregirlas. */
+  /** Filas que no se importaron, con el error de cada campo (o `general`) para corregirlas. */
   errores: z.array(
     z.object({
       fila: z.number(),
@@ -158,19 +173,23 @@ export const importResultSchema = z.object({
 })
 
 /** Corrección de las filas que no se importaron: las mismas reglas que el registro manual. */
-export const importFixFormSchema = z.object({
-  filas: z.array(
-    z.object({
-      fila: z.number(),
-      dni: dniSchema,
-      nombres: nombresSchema,
-      ap_paterno: apPaternoSchema,
-      ap_materno: apMaternoSchema,
-      correo: correoSchema,
-      telefono: telefonoSchema,
-    }),
-  ),
-})
+const buildImportFixFormSchema = (dni: DniSchema) =>
+  z.object({
+    filas: z.array(
+      z.object({
+        fila: z.number(),
+        dni,
+        nombres: nombresSchema,
+        ap_paterno: apPaternoSchema,
+        ap_materno: apMaternoSchema,
+        correo: correoSchema,
+        telefono: telefonoSchema,
+      }),
+    ),
+  })
+
+export const importFixFormSchema = buildImportFixFormSchema(dniSchema)
+export const importFixFormSchemaWithoutDni = buildImportFixFormSchema(dniNotRequestedSchema)
 
 // Requests
 

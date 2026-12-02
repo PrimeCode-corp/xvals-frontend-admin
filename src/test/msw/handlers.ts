@@ -4,6 +4,7 @@ import type { LoginRequest, LoginResponse } from '@/modules/auth'
 import type { Delivery } from '@/modules/deliveries'
 import type { Invitation } from '@/modules/invitation'
 import type { Participant } from '@/modules/participants'
+import type { AppSettings } from '@/modules/settings'
 import type { SystemStatus } from '@/modules/system'
 import { env } from '@/shared/constants/env'
 
@@ -234,6 +235,7 @@ export const TEST_INVITATION: Invitation = {
   pases_totales: 2,
   pases_confirmados: 0,
   estado: 'pendiente',
+  solicitar_dni: true,
   evento: {
     nombre_quinceanera: 'Amanda',
     fecha: '2026-12-21',
@@ -274,6 +276,27 @@ export const assistantHandler = http.post(apiUrl('/chat/'), async ({ request }) 
 /** El backend no responde: el asistente lo avisa dentro del chat. Úsalo con `server.use(...)`. */
 export const assistantErrorHandler = http.post(apiUrl('/chat/'), () => HttpResponse.error())
 
+// ---------- Configuración ----------
+
+export const TEST_SETTINGS: AppSettings = {
+  solicitar_dni: true,
+  actualizado_en: '2026-11-30T12:00:00Z',
+}
+
+export const settingsHandler = http.get(apiUrl('/configuracion/'), () =>
+  HttpResponse.json(TEST_SETTINGS),
+)
+
+export const updateSettingsHandler = http.patch(apiUrl('/configuracion/'), async ({ request }) => {
+  const body = (await request.json()) as Partial<AppSettings>
+  return HttpResponse.json({ ...TEST_SETTINGS, ...body })
+})
+
+/** Configuración sin solicitar DNI. Úsalo con `server.use(...)`. */
+export const settingsWithoutDniHandler = http.get(apiUrl('/configuracion/'), () =>
+  HttpResponse.json({ ...TEST_SETTINGS, solicitar_dni: false }),
+)
+
 /** Handlers por defecto: el camino feliz. Los casos de error se sobrescriben por test. */
 export const handlers = [
   loginSuccessHandler,
@@ -287,4 +310,6 @@ export const handlers = [
   invitationHandler,
   respondInvitationHandler,
   assistantHandler,
+  settingsHandler,
+  updateSettingsHandler,
 ]

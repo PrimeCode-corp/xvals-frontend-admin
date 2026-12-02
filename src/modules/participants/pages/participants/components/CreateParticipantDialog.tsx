@@ -2,6 +2,7 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import { UserPlus } from 'lucide-react'
 import { useForm } from 'react-hook-form'
 
+import { useRequireDni } from '@/modules/settings'
 import { getFieldErrors } from '@/shared/api-client'
 import { Button } from '@/shared/components/ui/button'
 import { Dialog, DialogClose, DialogContent, DialogFooter } from '@/shared/components/ui/dialog'
@@ -12,6 +13,7 @@ import { useCreateParticipant } from '../../../hooks/useCreateParticipant'
 import {
   type CreateParticipantFormValues,
   createParticipantFormSchema,
+  createParticipantFormSchemaWithoutDni,
 } from '../../../types/participants.schemas'
 import { participantsStyles as styles } from '../participants.styles'
 import { DialogHeading } from './DialogHeading'
@@ -38,6 +40,7 @@ interface ICreateParticipantDialogProps {
 /** Registro de un invitado nuevo. */
 export function CreateParticipantDialog({ open, onOpenChange }: ICreateParticipantDialogProps) {
   const create = useCreateParticipant()
+  const requireDni = useRequireDni()
 
   const {
     register,
@@ -46,7 +49,9 @@ export function CreateParticipantDialog({ open, onOpenChange }: ICreateParticipa
     setError,
     formState: { errors },
   } = useForm<CreateParticipantFormValues>({
-    resolver: zodResolver(createParticipantFormSchema),
+    resolver: zodResolver(
+      requireDni ? createParticipantFormSchema : createParticipantFormSchemaWithoutDni,
+    ),
     defaultValues: DEFAULT_VALUES,
   })
 
@@ -75,7 +80,12 @@ export function CreateParticipantDialog({ open, onOpenChange }: ICreateParticipa
         />
         <form noValidate onSubmit={handleSubmit(onSubmit)}>
           <FieldGroup className={styles.formGrid}>
-            <ParticipantCommonFields idPrefix="new" register={register} errors={errors} />
+            <ParticipantCommonFields
+              idPrefix="new"
+              register={register}
+              errors={errors}
+              requireDni={requireDni}
+            />
             <ParticipantNotesField idPrefix="new" register={register} />
           </FieldGroup>
           <DialogFooter className={styles.dialogFooter}>

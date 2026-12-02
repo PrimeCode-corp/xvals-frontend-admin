@@ -19,7 +19,7 @@ Invitados del evento: registro, importación desde Excel, edición, cambio de es
 
 ## Dependencias
 
-`@/modules/system` (invalidar estado), `@/modules/integrations` (plantilla de WhatsApp en la vista previa), `@/modules/invitation` (`buildInvitationUrl`).
+`@/modules/settings` (`useRequireDni`: con `solicitar_dni = false` se oculta el DNI en formularios, tabla, vista previa e importación, y se usan las variantes `...WithoutDni` de los schemas), `@/modules/system` (invalidar estado), `@/modules/integrations` (plantilla de WhatsApp en la vista previa), `@/modules/invitation` (`buildInvitationUrl`).
 
 ## Schemas (`types/participants.schemas.ts`)
 

@@ -1,6 +1,7 @@
 import { Inbox, Link, RefreshCw, Search, Trash2, UserPlus, X } from 'lucide-react'
 
 import { buildInvitationUrl } from '@/modules/invitation'
+import { useRequireDni } from '@/modules/settings'
 import { EmptyState } from '@/shared/components/empty-state'
 import { InitialsAvatar } from '@/shared/components/initials-avatar'
 import { SegmentedControl } from '@/shared/components/segmented-control'
@@ -72,6 +73,7 @@ export function ParticipantsTable({
   onDeleteSelected,
   ...actions
 }: IParticipantsTableProps) {
+  const requireDni = useRequireDni()
   const search = useParticipantsFiltersStore(selectSearch)
   const filter = useParticipantsFiltersStore(selectFilter)
   const page = useParticipantsFiltersStore(selectPage)
@@ -94,7 +96,7 @@ export function ParticipantsTable({
           </InputGroupAddon>
           <InputGroupInput
             type="search"
-            placeholder="Buscar por nombre, teléfono, correo o DNI"
+            placeholder={`Buscar por nombre, teléfono, correo${requireDni ? ' o DNI' : ''}`}
             aria-label="Buscar participantes"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
@@ -183,6 +185,7 @@ export function ParticipantsTable({
                 key={p.id}
                 participant={p}
                 actions={actions}
+                requireDni={requireDni}
                 selected={selectedIds.has(p.id)}
                 onSelectedChange={(checked) => onSelectionChange([p.id], checked)}
               />
@@ -206,6 +209,8 @@ export function ParticipantsTable({
 interface IParticipantRowProps {
   participant: Participant
   actions: IParticipantActions
+  /** Ajuste "Solicitar DNI": si es `false`, el DNI no se muestra. */
+  requireDni: boolean
   selected: boolean
   onSelectedChange: (selected: boolean) => void
 }
@@ -213,6 +218,7 @@ interface IParticipantRowProps {
 function ParticipantRow({
   participant: p,
   actions,
+  requireDni,
   selected,
   onSelectedChange,
 }: IParticipantRowProps) {
@@ -254,7 +260,7 @@ function ParticipantRow({
           <div className={styles.personText}>
             <div className={styles.title}>{p.nombre_completo}</div>
             <div className={styles.sub}>
-              {p.notas_internas || (p.dni ? `DNI ${p.dni}` : 'Sin notas')}
+              {p.notas_internas || (requireDni && p.dni ? `DNI ${p.dni}` : 'Sin notas')}
             </div>
           </div>
         </div>

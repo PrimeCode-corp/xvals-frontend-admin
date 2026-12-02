@@ -210,21 +210,23 @@ export function InvitationResponseForm({ token, invitation }: IInvitationRespons
                       {...register(`acompanantes.${i}.nombre_completo`)}
                     />
                   </Field>
-                  <Field data-invalid={!!companionErrors?.dni}>
-                    <FieldLabel htmlFor={`acomp_${i}_dni`} className={styles.label}>
-                      DNI
-                    </FieldLabel>
-                    <Input
-                      id={`acomp_${i}_dni`}
-                      inputMode="numeric"
-                      maxLength={8}
-                      className={styles.input}
-                      aria-invalid={!!companionErrors?.dni}
-                      onInput={keepDigits}
-                      {...register(`acompanantes.${i}.dni`)}
-                    />
-                    <FieldError errors={[companionErrors?.dni]} />
-                  </Field>
+                  {invitation.solicitar_dni && (
+                    <Field data-invalid={!!companionErrors?.dni}>
+                      <FieldLabel htmlFor={`acomp_${i}_dni`} className={styles.label}>
+                        DNI
+                      </FieldLabel>
+                      <Input
+                        id={`acomp_${i}_dni`}
+                        inputMode="numeric"
+                        maxLength={8}
+                        className={styles.input}
+                        aria-invalid={!!companionErrors?.dni}
+                        onInput={keepDigits}
+                        {...register(`acompanantes.${i}.dni`)}
+                      />
+                      <FieldError errors={[companionErrors?.dni]} />
+                    </Field>
+                  )}
                   <Field data-invalid={!!companionErrors?.fecha_nacimiento}>
                     <FieldLabel htmlFor={`acomp_${i}_fecha`} className={styles.label}>
                       Fecha de nacimiento{companionAge !== null ? ` · ${companionAge} años` : ''}

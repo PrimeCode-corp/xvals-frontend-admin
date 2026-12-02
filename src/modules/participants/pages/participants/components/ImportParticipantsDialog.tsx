@@ -3,6 +3,7 @@ import { CircleAlert, CircleCheck, FileUp, Trash2, Upload } from 'lucide-react'
 import { useState } from 'react'
 import { useFieldArray, useForm } from 'react-hook-form'
 
+import { useRequireDni } from '@/modules/settings'
 import { Alert, AlertDescription, AlertTitle } from '@/shared/components/ui/alert'
 import { Button } from '@/shared/components/ui/button'
 import { Dialog, DialogClose, DialogContent, DialogFooter } from '@/shared/components/ui/dialog'
@@ -21,6 +22,7 @@ import { useImportParticipants } from '../../../hooks/useImportParticipants'
 import {
   type ImportFixFormValues,
   importFixFormSchema,
+  importFixFormSchemaWithoutDni,
   type ImportResult,
 } from '../../../types/participants.schemas'
 import { participantsStyles as styles } from '../participants.styles'
@@ -54,6 +56,9 @@ interface IImportParticipantsDialogProps {
  */
 export function ImportParticipantsDialog({ open, onOpenChange }: IImportParticipantsDialogProps) {
   const importMutation = useImportParticipants()
+  const requireDni = useRequireDni()
+  // Sin solicitar DNI, la columna no se muestra (el backend la ignora si viene en el Excel)
+  const columns = requireDni ? COLUMNS : COLUMNS.filter((c) => c.field !== 'dni')
   const [file, setFile] = useState<File | null>(null)
   const [summary, setSummary] = useState<ISummary | null>(null)
   // Errores generales de una fila (no ligados a un campo), por índice en la vista previa
@@ -67,18 +72,21 @@ export function ImportParticipantsDialog({ open, onOpenChange }: IImportParticip
     setError,
     formState: { errors },
   } = useForm<ImportFixFormValues>({
-    resolver: zodResolver(importFixFormSchema),
+    resolver: zodResolver(requireDni ? importFixFormSchema : importFixFormSchemaWithoutDni),
     defaultValues: { filas: [] },
   })
   const { fields, remove } = useFieldArray({ control, name: 'filas' })
 
   /** Muestra en la vista previa solo las filas que no se importaron, con el error de cada campo. */
   const showPending = (result: ImportResult) => {
-    reset({ filas: result.errores.map(({ fila, datos }) => ({ fila, ...datos })) })
+    reset({
+      filas: result.errores.map(({ fila, datos }) => ({ fila, ...datos, dni: datos.dni ?? '' })),
+    })
     const general: Record<number, string> = {}
     result.errores.forEach(({ errores: fieldErrors }, index) => {
       for (const [field, message] of Object.entries(fieldErrors)) {
-        const column = COLUMNS.find((c) => c.field === field)
+        // `general` (p. ej. un duplicado dentro del archivo) u otro campo no visible: error de la fila
+        const column = columns.find((c) => c.field === field)
         if (column) setError(`filas.${index}.${column.field}`, { message })
         else general[index] = message
       }
@@ -145,7 +153,7 @@ export function ImportParticipantsDialog({ open, onOpenChange }: IImportParticip
         <DialogHeading
           icon={FileUp}
           title="Importar participantes"
-          description="Usa el mismo formato del Excel exportado: DNI, NOMBRE, APELLIDO PATERNO, APELLIDO MATERNO (opcional), CORREO y TELEFONO."
+          description={`Usa el mismo formato del Excel exportado: ${requireDni ? 'DNI, ' : ''}NOMBRE, APELLIDO PATERNO, APELLIDO MATERNO (opcional), CORREO y TELEFONO.`}
         />
 
         {!summary ? (
@@ -159,7 +167,10 @@ export function ImportParticipantsDialog({ open, onOpenChange }: IImportParticip
               />
               <p className={styles.importHint}>
                 Las filas correctas se registran directo. Las que tengan errores o datos faltantes
-                podrás corregirlas aquí mismo. Los DNI ya registrados se omiten.
+                podrás corregirlas aquí mismo.{' '}
+                {requireDni
+                  ? 'Los DNI ya registrados se omiten.'
+                  : 'Los participantes ya registrados (mismo nombre y correo) se omiten.'}
               </p>
             </div>
             <DialogFooter className={styles.dialogFooter}>
@@ -212,7 +223,7 @@ export function ImportParticipantsDialog({ open, onOpenChange }: IImportParticip
                     <TableHeader>
                       <TableRow>
                         <TableHead>Fila</TableHead>
-                        {COLUMNS.map((c) => (
+                        {columns.map((c) => (
                           <TableHead key={c.field}>{c.label}</TableHead>
                         ))}
                         <TableHead>
@@ -229,7 +240,7 @@ export function ImportParticipantsDialog({ open, onOpenChange }: IImportParticip
                               <span className={styles.importError}>{rowErrors[index]}</span>
                             )}
                           </TableCell>
-                          {COLUMNS.map((c) => {
+                          {columns.map((c) => {
                             const error = errors.filas?.[index]?.[c.field]?.message
                             return (
                               <TableCell key={c.field} className={styles.importCell}>
@@ -268,8 +279,9 @@ export function ImportParticipantsDialog({ open, onOpenChange }: IImportParticip
                 <summary>Ver los {summary.omitidos.length} ya registrados (omitidos)</summary>
                 <ul>
                   {summary.omitidos.map((o) => (
-                    <li key={`${o.fila}-${o.datos.dni}`}>
-                      Fila {o.fila} · DNI {o.datos.dni} · {o.datos.nombres} {o.datos.ap_paterno}
+                    <li key={o.fila}>
+                      Fila {o.fila} · {requireDni && o.datos.dni ? `DNI ${o.datos.dni} · ` : ''}
+                      {o.datos.nombres} {o.datos.ap_paterno}
                     </li>
                   ))}
                 </ul>

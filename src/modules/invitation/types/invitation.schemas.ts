@@ -40,9 +40,16 @@ export const invitationSchema = z
     consentimiento: z.boolean().nullish(),
     acompanantes: z.array(companionSchema).nullish(),
     evento: invitationEventSchema.nullish(),
+    /** Ajuste del panel: si es `false`, no se pide el DNI de los acompañantes (viene en `null`). */
+    solicitar_dni: z.boolean().nullish(),
   })
   // Si el backend aún no envía `pases_totales`, se calcula: titular + pases extra.
-  .transform((i) => ({ ...i, pases_totales: i.pases_totales ?? i.pases_asignados + 1 }))
+  // Sin `solicitar_dni`, se asume `true` (comportamiento por defecto del backend).
+  .transform((i) => ({
+    ...i,
+    pases_totales: i.pases_totales ?? i.pases_asignados + 1,
+    solicitar_dni: i.solicitar_dni ?? true,
+  }))
 
 // Respuesta de POST /invitados/token/:token/
 

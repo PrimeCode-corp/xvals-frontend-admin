@@ -3,6 +3,7 @@ import { useState } from 'react'
 
 import { DEFAULT_WABA_TEMPLATE, useWabaConfig } from '@/modules/integrations'
 import { buildInvitationUrl } from '@/modules/invitation'
+import { useRequireDni } from '@/modules/settings'
 import { Callout } from '@/shared/components/callout'
 import { SegmentedControl } from '@/shared/components/segmented-control'
 import { ToneBadge } from '@/shared/components/tone-badge'
@@ -172,6 +173,7 @@ interface IConfirmationDetailsProps {
 
 function ConfirmationDetails({ participant, onCopyLink }: IConfirmationDetailsProps) {
   const url = buildInvitationUrl(participant.token)
+  const requireDni = useRequireDni()
 
   return (
     <>
@@ -235,7 +237,7 @@ function ConfirmationDetails({ participant, onCopyLink }: IConfirmationDetailsPr
               <TableRow>
                 <TableHead>Pase</TableHead>
                 <TableHead>Nombre</TableHead>
-                <TableHead>DNI</TableHead>
+                {requireDni && <TableHead>DNI</TableHead>}
                 <TableHead>Nacimiento</TableHead>
                 <TableHead>Edad</TableHead>
               </TableRow>
@@ -254,7 +256,7 @@ function ConfirmationDetails({ participant, onCopyLink }: IConfirmationDetailsPr
                   <TableCell className={styles.title}>
                     {pase.nombre_completo || <span className={styles.muted}>Sin nombre</span>}
                   </TableCell>
-                  <TableCell className={styles.mono}>{pase.dni || '—'}</TableCell>
+                  {requireDni && <TableCell className={styles.mono}>{pase.dni || '—'}</TableCell>}
                   <TableCell>{pase.fecha_nacimiento || '—'}</TableCell>
                   <TableCell>{pase.edad ?? '—'}</TableCell>
                 </TableRow>

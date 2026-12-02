@@ -10,6 +10,7 @@ import { DELIVERIES_ROUTES, DeliveriesPage } from '@/modules/deliveries'
 import { INTEGRATIONS_ROUTES, IntegrationsPage } from '@/modules/integrations'
 import { INVITATION_ROUTES, InvitationPage } from '@/modules/invitation'
 import { PARTICIPANTS_ROUTES, ParticipantsPage } from '@/modules/participants'
+import { SETTINGS_ROUTES, SettingsPage } from '@/modules/settings'
 
 export function AppRouter() {
   return (
@@ -31,6 +32,7 @@ export function AppRouter() {
             <Route path={CHAT_ROUTES.PAGE} element={<ChatPage />} />
             <Route path={DELIVERIES_ROUTES.PAGE} element={<DeliveriesPage />} />
             <Route path={INTEGRATIONS_ROUTES.PAGE} element={<IntegrationsPage />} />
+            <Route path={SETTINGS_ROUTES.PAGE} element={<SettingsPage />} />
             <Route path={API_REFERENCE_ROUTES.PAGE} element={<ApiReferencePage />} />
           </Route>
         </Route>
