@@ -1,11 +1,15 @@
 import { screen } from '@testing-library/react'
-import { describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it } from 'vitest'
 
 import { renderWithProviders } from '@/test/render'
+import { loginAs } from '@/test/session'
 
 import { DeliveriesPage } from './deliveries'
 
 describe('DeliveriesPage', () => {
+  // El envío masivo exige `deliveries.send`: rol conocido desde el inicio.
+  beforeEach(() => loginAs('superadmin'))
+
   it('muestra el historial y filtra los fallidos', async () => {
     const { user } = renderWithProviders(<DeliveriesPage />)
 
@@ -53,5 +57,16 @@ describe('DeliveriesPage', () => {
     expect(screen.getByRole('alertdialog')).toHaveTextContent(
       '¿Enviar la invitación por Correo a todos los participantes con correo que aún no la recibieron?',
     )
+  })
+})
+
+describe('DeliveriesPage · cliente', () => {
+  it('ve el historial en solo lectura, sin envío masivo', async () => {
+    loginAs('cliente')
+    renderWithProviders(<DeliveriesPage />)
+
+    expect(await screen.findByText('3 registros · 1 fallidos')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Enviar por/ })).not.toBeInTheDocument()
+    expect(screen.queryByText('Envío masivo')).not.toBeInTheDocument()
   })
 })

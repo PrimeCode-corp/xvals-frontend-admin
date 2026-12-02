@@ -11,11 +11,16 @@ import { dashboardStyles as styles } from '../dashboard.styles'
 interface ISystemItem {
   icon: LucideIcon
   label: string
-  detail: string
+  /** Sin detalles (rol cliente: el backend manda los identificadores en `null`), no hay línea. */
+  detail: string | null
   badge: [Tone, string]
 }
 
-function getSystemItems(status: SystemStatus | undefined, apiOnline: boolean): ISystemItem[] {
+function getSystemItems(
+  status: SystemStatus | undefined,
+  apiOnline: boolean,
+  detailed: boolean,
+): ISystemItem[] {
   const db = status?.database
   const waba = status?.waba
   const correo = status?.correo
@@ -23,15 +28,21 @@ function getSystemItems(status: SystemStatus | undefined, apiOnline: boolean): I
     {
       icon: Server,
       label: 'Backend y base de datos',
-      detail: db ? `${db.engine ?? ''} · ${db.name ?? ''}` : 'Sin datos',
+      detail: !detailed
+        ? null
+        : db
+          ? [db.engine, db.name].filter(Boolean).join(' · ') || 'Sin datos'
+          : 'Sin datos',
       badge: apiOnline && db?.connected ? ['success', 'Operativo'] : ['danger', 'Sin conexión'],
     },
     {
       icon: MessageCircle,
       label: 'WhatsApp Business (Meta)',
-      detail: waba?.template_name
-        ? `Plantilla: ${waba.template_name}`
-        : 'Sin plantilla configurada',
+      detail: !detailed
+        ? null
+        : waba?.template_name
+          ? `Plantilla: ${waba.template_name}`
+          : 'Sin plantilla configurada',
       badge: !waba?.configured
         ? ['danger', 'Sin configurar']
         : waba.verified
@@ -41,12 +52,14 @@ function getSystemItems(status: SystemStatus | undefined, apiOnline: boolean): I
     {
       icon: Mail,
       label: 'Correo (Mailtrap)',
-      detail: correo?.sender_email || 'Remitente sin definir',
+      detail: !detailed ? null : correo?.sender_email || 'Remitente sin definir',
       badge: !correo?.configured
         ? ['danger', 'Sin configurar']
-        : correo.sandbox
-          ? ['warning', 'Sandbox']
-          : ['success', 'Producción'],
+        : correo.sandbox == null
+          ? ['success', 'Configurado']
+          : correo.sandbox
+            ? ['warning', 'Sandbox']
+            : ['success', 'Producción'],
     },
   ]
 }
@@ -54,9 +67,11 @@ function getSystemItems(status: SystemStatus | undefined, apiOnline: boolean): I
 interface ISystemStatusCardProps {
   status: SystemStatus | undefined
   apiOnline: boolean
+  /** Muestra motor de BD, plantilla y remitente (`system.details`). */
+  detailed: boolean
 }
 
-export function SystemStatusCard({ status, apiOnline }: ISystemStatusCardProps) {
+export function SystemStatusCard({ status, apiOnline, detailed }: ISystemStatusCardProps) {
   return (
     <Card>
       <CardHeader>
@@ -66,12 +81,12 @@ export function SystemStatusCard({ status, apiOnline }: ISystemStatusCardProps) 
       </CardHeader>
       <CardContent>
         <div className={styles.list}>
-          {getSystemItems(status, apiOnline).map((item) => (
+          {getSystemItems(status, apiOnline, detailed).map((item) => (
             <div key={item.label} className={styles.listItem}>
               <IconTile icon={item.icon} />
               <div className={styles.listMain}>
                 <div className={styles.listTitle}>{item.label}</div>
-                <div className={styles.listSub}>{item.detail}</div>
+                {item.detail && <div className={styles.listSub}>{item.detail}</div>}
               </div>
               <ToneBadge tone={item.badge[0]} size="sm">
                 {item.badge[1]}

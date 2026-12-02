@@ -56,6 +56,15 @@ export const appSidebarStyles = {
   collapseButton: cn(
     'hidden h-[38px] w-full justify-start gap-3 px-3 text-[13px] font-normal text-marfil/48 group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:px-0 hover:bg-marfil/7 hover:text-marfil md:flex [&_svg]:size-[18px]!',
   ),
+  user: cn(
+    'mb-1 flex items-center gap-2.5 rounded-xl px-2 py-2 text-marfil transition-colors group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:px-0 hover:bg-marfil/7 focus-visible:ring-2 focus-visible:ring-sidebar-ring focus-visible:outline-none',
+  ),
+  userText: cn('flex min-w-0 flex-col group-data-[collapsible=icon]:hidden'),
+  userName: cn('truncate text-[13.5px] font-medium'),
+  userHint: cn('truncate text-[11.5px] text-marfil/48'),
+  logoutButton: cn(
+    'flex h-[38px] w-full justify-start gap-3 px-3 text-[13px] font-normal text-marfil/48 group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:px-0 hover:bg-marfil/7 hover:text-marfil [&_svg]:size-[18px]!',
+  ),
   collapseLabel: cn('group-data-[collapsible=icon]:hidden'),
 } as const
 

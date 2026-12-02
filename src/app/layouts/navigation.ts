@@ -6,6 +6,7 @@ import {
   Plug,
   Send,
   Settings,
+  ShieldCheck,
   Users,
 } from 'lucide-react'
 
@@ -15,12 +16,16 @@ import { DASHBOARD_ROUTES } from '@/modules/dashboard'
 import { DELIVERIES_ROUTES } from '@/modules/deliveries'
 import { INTEGRATIONS_ROUTES } from '@/modules/integrations'
 import { PARTICIPANTS_ROUTES } from '@/modules/participants'
+import { SECURITY_ROUTES } from '@/modules/security'
 import { SETTINGS_ROUTES } from '@/modules/settings'
+import type { Capability } from '@/shared/permissions'
 
 export interface INavItem {
   to: string
   label: string
   icon: LucideIcon
+  /** Capacidad que exige la ruta (la misma que su `RequirePermission`). */
+  capability: Capability
   /** Muestra el total de invitados junto al ítem. */
   showGuestCount?: boolean
 }
@@ -34,28 +39,72 @@ export interface INavGroup {
 export const NAV_GROUPS: INavGroup[] = [
   {
     label: 'General',
-    items: [{ to: DASHBOARD_ROUTES.HOME, label: 'Resumen', icon: LayoutDashboard }],
+    items: [
+      {
+        to: DASHBOARD_ROUTES.HOME,
+        label: 'Resumen',
+        icon: LayoutDashboard,
+        capability: 'dashboard.view',
+      },
+    ],
   },
   {
     label: 'Invitados',
     items: [
-      { to: PARTICIPANTS_ROUTES.LIST, label: 'Participantes', icon: Users, showGuestCount: true },
-      { to: CHAT_ROUTES.PAGE, label: 'Chat con invitados', icon: MessagesSquare },
+      {
+        to: PARTICIPANTS_ROUTES.LIST,
+        label: 'Participantes',
+        icon: Users,
+        capability: 'participants.view',
+        showGuestCount: true,
+      },
+      {
+        to: CHAT_ROUTES.PAGE,
+        label: 'Chat con invitados',
+        icon: MessagesSquare,
+        capability: 'chat.use',
+      },
     ],
   },
   {
     label: 'Comunicación',
-    items: [{ to: DELIVERIES_ROUTES.PAGE, label: 'Envíos', icon: Send }],
+    items: [
+      { to: DELIVERIES_ROUTES.PAGE, label: 'Envíos', icon: Send, capability: 'deliveries.view' },
+    ],
   },
   {
     label: 'Configuración',
     items: [
-      { to: SETTINGS_ROUTES.PAGE, label: 'Ajustes', icon: Settings },
-      { to: INTEGRATIONS_ROUTES.PAGE, label: 'Integraciones', icon: Plug },
-      { to: API_REFERENCE_ROUTES.PAGE, label: 'Referencia API', icon: BookOpen },
+      { to: SETTINGS_ROUTES.PAGE, label: 'Ajustes', icon: Settings, capability: 'settings.manage' },
+      {
+        to: INTEGRATIONS_ROUTES.PAGE,
+        label: 'Integraciones',
+        icon: Plug,
+        capability: 'integrations.manage',
+      },
+      {
+        to: SECURITY_ROUTES.PAGE,
+        label: 'Seguridad',
+        icon: ShieldCheck,
+        capability: 'account.manage',
+      },
+      {
+        to: API_REFERENCE_ROUTES.PAGE,
+        label: 'Referencia API',
+        icon: BookOpen,
+        capability: 'api-reference.view',
+      },
     ],
   },
 ]
+
+/** Grupos con solo los ítems que el rol puede abrir; los grupos vacíos no se muestran. */
+export function visibleNavGroups(can: (capability: Capability) => boolean): INavGroup[] {
+  return NAV_GROUPS.map((group) => ({
+    ...group,
+    items: group.items.filter((item) => can(item.capability)),
+  })).filter((group) => group.items.length > 0)
+}
 
 /** El inicio solo está activo en `/`; el resto también en sus subrutas. */
 export function isNavItemActive(item: INavItem, pathname: string): boolean {

@@ -15,6 +15,7 @@ export const participantsStyles = {
   spin: cn('animate-spin'),
   // Celdas: padding vertical compacto en las filas
   table: cn('[&_td]:py-2'),
+  channelIcon: cn('size-3.5 shrink-0 text-muted-foreground'),
   channels: cn('flex flex-col items-start gap-0.5'),
   person: cn('flex min-w-[220px] items-center gap-3'),
   personText: cn('min-w-0'),

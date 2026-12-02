@@ -45,6 +45,9 @@ export interface IParticipantActions {
   /** Id del participante con un envío en curso por cada canal. */
   sendingWhatsAppId: number | null
   sendingEmailId: number | null
+  /** Permisos del rol (`participants.write`, `deliveries.send`): sin ellos, solo lectura. */
+  canWrite: boolean
+  canSend: boolean
 }
 
 interface IParticipantRowActionsProps extends IParticipantActions {
@@ -62,23 +65,47 @@ export function ParticipantRowActions({
   onClearResponse,
   onRevertResponse,
   onShowHistory,
+  canWrite,
+  canSend,
 }: IParticipantRowActionsProps) {
   const canClear = p.respuesta_vigente_id != null
   const canRevert = Boolean(p.puede_revertir)
   const hasHistory = (p.total_respuestas ?? 0) > 0
 
+  // Solo lectura: lo único que queda es consultar el historial de respuestas.
+  if (!canWrite) {
+    return (
+      <div className={styles.rowActions}>
+        {hasHistory && (
+          <Button
+            variant="ghost"
+            size="icon"
+            className={styles.iconButton}
+            title="Historial de respuestas"
+            aria-label={`Historial de respuestas de ${p.nombre_visible}`}
+            onClick={() => onShowHistory(p)}
+          >
+            <History />
+          </Button>
+        )}
+      </div>
+    )
+  }
+
   return (
     <div className={styles.rowActions}>
-      <Button
-        variant="ghost"
-        size="icon"
-        className={cn(styles.iconButton, styles.primaryButton)}
-        title="Vista previa"
-        aria-label={`Vista previa de ${p.nombre_visible}`}
-        onClick={() => onPreview(p)}
-      >
-        <Eye />
-      </Button>
+      {canSend && (
+        <Button
+          variant="ghost"
+          size="icon"
+          className={cn(styles.iconButton, styles.primaryButton)}
+          title="Vista previa"
+          aria-label={`Vista previa de ${p.nombre_visible}`}
+          onClick={() => onPreview(p)}
+        >
+          <Eye />
+        </Button>
+      )}
       <Button
         variant="ghost"
         size="icon"
