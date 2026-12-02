@@ -1,12 +1,17 @@
-import { Inbox, Link, RefreshCw, Search, Trash2, UserPlus, X } from 'lucide-react'
+import { Inbox, Link, RefreshCw, Search, Trash2, TriangleAlert, UserPlus, X } from 'lucide-react'
 
 import { buildInvitationUrl } from '@/modules/invitation'
-import { type ParticipantFieldsConfig, useParticipantFields } from '@/modules/settings'
+import {
+  formatFieldNames,
+  type ParticipantFieldsConfig,
+  useParticipantFields,
+} from '@/modules/settings'
 import { EmptyState } from '@/shared/components/empty-state'
 import { InitialsAvatar } from '@/shared/components/initials-avatar'
 import { SegmentedControl } from '@/shared/components/segmented-control'
 import { TablePagination } from '@/shared/components/table-pagination'
 import { TableSkeletonRows } from '@/shared/components/table-skeleton-rows'
+import { ToneBadge } from '@/shared/components/tone-badge'
 import { Button } from '@/shared/components/ui/button'
 import { Card } from '@/shared/components/ui/card'
 import { Checkbox } from '@/shared/components/ui/checkbox'
@@ -26,9 +31,11 @@ import { ParticipantStatusBadge } from '../../../components/ParticipantStatusBad
 import { PARTICIPANTS_PAGE_SIZE } from '../../../constants/participants.status'
 import {
   selectFilter,
+  selectOnlyIncomplete,
   selectPage,
   selectSearch,
   selectSetFilter,
+  selectSetOnlyIncomplete,
   selectSetPage,
   selectSetSearch,
   useParticipantsFiltersStore,
@@ -37,6 +44,7 @@ import type { Participant } from '../../../types/participants.schemas'
 import {
   confirmedExtraPasses,
   filterParticipants,
+  hasMissingData,
   type ParticipantFilter,
 } from '../../../utils/participants-stats'
 import { participantsStyles as styles } from '../participants.styles'
@@ -80,8 +88,11 @@ export function ParticipantsTable({
   const setSearch = useParticipantsFiltersStore(selectSetSearch)
   const setFilter = useParticipantsFiltersStore(selectSetFilter)
   const setPage = useParticipantsFiltersStore(selectSetPage)
+  const onlyIncomplete = useParticipantsFiltersStore(selectOnlyIncomplete)
+  const setOnlyIncomplete = useParticipantsFiltersStore(selectSetOnlyIncomplete)
 
-  const filtered = filterParticipants(participants, filter, search)
+  const incompleteCount = participants.filter(hasMissingData).length
+  const filtered = filterParticipants(participants, filter, search, onlyIncomplete)
   const pagination = paginate(filtered, page, PARTICIPANTS_PAGE_SIZE)
   const pageIds = pagination.items.map((p) => p.id)
   const selectedOnPage = pageIds.filter((id) => selectedIds.has(id)).length
@@ -113,6 +124,19 @@ export function ParticipantsTable({
             { value: 'rechazado', label: 'No asistirán', count: counts.rechazado },
           ]}
         />
+        {(incompleteCount > 0 || onlyIncomplete) && (
+          <Button
+            variant={onlyIncomplete ? 'secondary' : 'outline'}
+            size="sm"
+            className={styles.incompleteToggle}
+            aria-pressed={onlyIncomplete}
+            title="Participantes a los que les falta un dato que hoy es obligatorio"
+            onClick={() => setOnlyIncomplete(!onlyIncomplete)}
+          >
+            <TriangleAlert /> Datos incompletos
+            <span className={styles.incompleteCount}>{incompleteCount}</span>
+          </Button>
+        )}
         <div className={styles.toolbarEnd}>
           {selectedIds.size > 0 && (
             <>
@@ -271,7 +295,16 @@ function ParticipantRow({
             </Button>
           </div>
           <div className={styles.personText}>
-            <div className={styles.title}>{p.nombre_completo}</div>
+            <div className={styles.title}>
+              {p.nombre_completo}
+              {hasMissingData(p) && (
+                <span className={styles.missingBadge}>
+                  <ToneBadge tone="warning" size="sm" icon={TriangleAlert}>
+                    Faltan datos: {formatFieldNames(p.datos_faltantes)}
+                  </ToneBadge>
+                </span>
+              )}
+            </div>
             {subtitle && <div className={styles.sub}>{subtitle}</div>}
           </div>
         </div>

@@ -1,6 +1,8 @@
 import { screen, waitFor } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 
+import { settingsHandlerWith } from '@/test/msw/handlers'
+import { server } from '@/test/msw/server'
 import { renderWithProviders } from '@/test/render'
 
 import { SettingsPage } from './settings'
@@ -35,6 +37,19 @@ describe('SettingsPage', () => {
       expect(screen.getByRole('button', { name: 'Guardar cambios' })).toBeDisabled(),
     )
     expect(screen.getByRole('switch', { name: 'DNI: activo' })).not.toBeChecked()
+  })
+
+  it('avisa cuántos participantes tienen datos faltantes, con enlace a la lista', async () => {
+    server.use(settingsHandlerWith({ faltantes: { dni: 0, telefono: 12, total: 12 } }))
+    renderWithProviders(<SettingsPage incompleteParticipantsHref="/participantes?incompletos=1" />)
+
+    expect(
+      await screen.findByText(/12 participantes tienen datos faltantes: 12 sin celular\./),
+    ).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Ver' })).toHaveAttribute(
+      'href',
+      '/participantes?incompletos=1',
+    )
   })
 
   it('exige que el correo o el celular sea activo y obligatorio', async () => {

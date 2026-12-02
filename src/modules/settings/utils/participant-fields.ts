@@ -47,3 +47,18 @@ export function toFieldsSettingsFormValues(settings: AppSettings): FieldsSetting
     telefono_obligatorio: settings.telefono_obligatorio,
   }
 }
+
+/** Nombre de cada campo en minúsculas, para avisos como "Faltan datos: celular". */
+export const PARTICIPANT_FIELD_NAMES: Record<ConfigurableField, string> = {
+  dni: 'DNI',
+  ap_materno: 'apellido materno',
+  correo: 'correo',
+  telefono: 'celular',
+}
+
+/** "celular", "DNI y correo", "DNI, correo y celular". Los nombres desconocidos van tal cual. */
+export function formatFieldNames(fields: readonly string[]): string {
+  const names = fields.map((f) => PARTICIPANT_FIELD_NAMES[f as ConfigurableField] ?? f)
+  if (names.length <= 1) return names.join('')
+  return `${names.slice(0, -1).join(', ')} y ${names[names.length - 1]}`
+}

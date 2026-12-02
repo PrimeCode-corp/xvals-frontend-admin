@@ -38,6 +38,16 @@ interface ICommonFieldsProps {
   errors: FieldErrors<CommonValues>
   /** Ajustes: solo se muestran los campos activos, con asterisco si son obligatorios. */
   fields: ParticipantFieldsConfig
+  /** Al editar: campos obligatorios que el participante tiene vacíos (`datos_faltantes`). */
+  missing?: readonly string[]
+}
+
+/** Aviso bajo un campo obligatorio que el participante aún no tiene. */
+function MissingHint({ show }: { show: boolean }) {
+  if (!show) return null
+  return (
+    <FieldDescription className={styles.missingHint}>Falta este dato: complétalo</FieldDescription>
+  )
 }
 
 /**
@@ -49,7 +59,10 @@ export function ParticipantCommonFields({
   register,
   errors,
   fields,
+  missing = [],
 }: ICommonFieldsProps) {
+  const isMissing = (field: string) => missing.includes(field)
+
   return (
     <>
       <Field data-invalid={!!errors.nombres} className={styles.span2}>
@@ -86,6 +99,7 @@ export function ParticipantCommonFields({
             aria-invalid={!!errors.ap_materno}
             {...register('ap_materno')}
           />
+          <MissingHint show={isMissing('ap_materno')} />
           {!fields.ap_materno.required && (
             <FieldDescription>Si falta, el invitado lo completa al confirmar</FieldDescription>
           )}
@@ -105,6 +119,7 @@ export function ParticipantCommonFields({
             aria-invalid={!!errors.telefono}
             {...register('telefono')}
           />
+          <MissingHint show={isMissing('telefono')} />
           <FieldDescription>Se normaliza a formato E.164 (+51…)</FieldDescription>
           <FieldError errors={[errors.telefono]} />
         </Field>
@@ -122,6 +137,7 @@ export function ParticipantCommonFields({
             aria-invalid={!!errors.correo}
             {...register('correo')}
           />
+          <MissingHint show={isMissing('correo')} />
           <FieldDescription>Para la invitación y el código de verificación</FieldDescription>
           <FieldError errors={[errors.correo]} />
         </Field>
@@ -140,6 +156,7 @@ export function ParticipantCommonFields({
             onInput={keepDigits}
             {...register('dni')}
           />
+          <MissingHint show={isMissing('dni')} />
           <FieldDescription>8 dígitos. El invitado ya no lo escribe al confirmar</FieldDescription>
           <FieldError errors={[errors.dni]} />
         </Field>

@@ -17,6 +17,7 @@ export const settingsStyles = {
   switchCell: cn('flex justify-center'),
   fixedNote: cn('text-[13px] text-muted-foreground'),
   note: cn('mt-4'),
+  missingRow: cn('flex flex-wrap items-center justify-between gap-3'),
   error: cn('mt-4'),
   actions: cn('mt-4 flex justify-end gap-2.5'),
 } as const

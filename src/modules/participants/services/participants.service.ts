@@ -6,6 +6,7 @@ import {
   type DeleteManyResult,
   deleteManyResultSchema,
   type ImportFixRow,
+  type ImportMode,
   type ImportResult,
   importResultSchema,
   type Participant,
@@ -55,9 +56,13 @@ export const participantsService = {
     return deleteManyResultSchema.parse(data)
   },
 
-  /** Excel (.xlsx) con DNI (si se solicita), nombre, apellidos, correo y teléfono de todos los participantes. */
-  async exportExcel(): Promise<{ blob: Blob; filename: string }> {
+  /**
+   * Excel (.xlsx) con las columnas de los campos activos. Con `onlyIncomplete`, solo los
+   * participantes con datos faltantes (`?incompletos=1`).
+   */
+  async exportExcel(onlyIncomplete = false): Promise<{ blob: Blob; filename: string }> {
     const response = await apiClient.get<Blob>('/invitados/exportar/', {
+      params: onlyIncomplete ? { incompletos: 1 } : undefined,
       responseType: 'blob',
       timeout: 60_000,
     })
@@ -72,9 +77,10 @@ export const participantsService = {
   },
 
   /** Importa participantes desde un Excel con el formato de la exportación. */
-  async importExcel(file: File): Promise<ImportResult> {
+  async importExcel(file: File, mode: ImportMode = 'registrar'): Promise<ImportResult> {
     const form = new FormData()
     form.append('archivo', file)
+    if (mode === 'completar') form.append('modo', 'completar')
     const { data } = await apiClient.post<unknown>('/invitados/importar/', form, {
       headers: { 'Content-Type': 'multipart/form-data' },
       timeout: 120_000,
@@ -83,10 +89,10 @@ export const participantsService = {
   },
 
   /** Reintenta las filas corregidas en el panel (las que no se pudieron importar). */
-  async importRows(rows: ImportFixRow[]): Promise<ImportResult> {
+  async importRows(rows: ImportFixRow[], mode: ImportMode = 'registrar'): Promise<ImportResult> {
     const { data } = await apiClient.post<unknown>(
       '/invitados/importar/',
-      { filas: rows },
+      mode === 'completar' ? { filas: rows, modo: 'completar' } : { filas: rows },
       { timeout: 120_000 },
     )
     return importResultSchema.parse(data)

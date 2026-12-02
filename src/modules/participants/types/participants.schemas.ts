@@ -57,9 +57,18 @@ export const participantSchema = z
     consentimiento_en: z.string().nullish(),
     mensaje_para_quinceanera: z.string().nullish(),
     pases: z.array(participantPassSchema).nullish(),
+    /**
+     * Campos obligatorios hoy que el participante tiene vacíos (p. ej. se registró cuando el
+     * campo estaba desactivado). Nunca incluye campos inactivos.
+     */
+    datos_faltantes: z.array(z.string()).nullish(),
   })
   // Si el backend aún no envía `pases_totales`, se calcula: titular + pases extra.
-  .transform((p) => ({ ...p, pases_totales: p.pases_totales ?? p.pases_asignados + 1 }))
+  .transform((p) => ({
+    ...p,
+    pases_totales: p.pases_totales ?? p.pases_asignados + 1,
+    datos_faltantes: p.datos_faltantes ?? [],
+  }))
 
 export const participantListSchema = z.array(participantSchema)
 
@@ -210,6 +219,10 @@ export const importResultSchema = z.object({
   ids_importados: z.array(z.number()),
   /** Ya registrados (mismo DNI, o mismo nombre y correo o celular): no se duplican. */
   omitidos: z.array(z.object({ fila: z.number(), datos: importRowDataSchema, motivo: z.string() })),
+  /** Modo "completar": participantes existentes a los que se les llenaron campos vacíos. */
+  completados: z
+    .array(z.object({ fila: z.number(), id: z.number(), campos: z.array(z.string()) }))
+    .nullish(),
   /** Filas que no se importaron, con el error de cada campo (o `general`) para corregirlas. */
   errores: z.array(
     z.object({
@@ -248,3 +261,5 @@ export type ImportRowData = z.infer<typeof importRowDataSchema>
 export type ImportResult = z.infer<typeof importResultSchema>
 export type ImportFixFormValues = z.infer<typeof importFixFormSchema>
 export type ImportFixRow = ImportFixFormValues['filas'][number]
+/** `registrar`: crea los nuevos (por defecto). `completar`: solo llena campos vacíos de existentes. */
+export type ImportMode = 'registrar' | 'completar'

@@ -13,6 +13,8 @@ export { SETTINGS_ROUTES } from './constants/settings.routes'
 export {
   CONFIGURABLE_FIELDS,
   DEFAULT_PARTICIPANT_FIELDS,
+  PARTICIPANT_FIELD_NAMES,
+  formatFieldNames,
   toParticipantFields,
 } from './utils/participant-fields'
 

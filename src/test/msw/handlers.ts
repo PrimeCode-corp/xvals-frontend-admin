@@ -59,6 +59,7 @@ export const TEST_PARTICIPANTS: Participant[] = [
     respondido_en: '2026-11-20T18:30:00Z',
     ultimo_envio: { estado: 'leido' },
     ultimo_envio_correo: null,
+    datos_faltantes: [],
   },
   {
     id: 2,
@@ -72,6 +73,7 @@ export const TEST_PARTICIPANTS: Participant[] = [
     estado: 'pendiente',
     ultimo_envio: null,
     ultimo_envio_correo: null,
+    datos_faltantes: [],
   },
   {
     id: 3,
@@ -86,6 +88,8 @@ export const TEST_PARTICIPANTS: Participant[] = [
     respondido_en: '2026-11-21T10:00:00Z',
     ultimo_envio: { estado: 'fallido', error_detalle: 'Número inválido' },
     ultimo_envio_correo: { estado: 'enviado' },
+    // Sin celular, que hoy es obligatorio
+    datos_faltantes: ['telefono'],
   },
 ]
 
@@ -103,6 +107,7 @@ export const createParticipantHandler = http.post(apiUrl('/invitados/'), async (
     correo: body.correo,
     pases_asignados: body.pases_asignados ?? 0,
     pases_totales: (body.pases_asignados ?? 0) + 1,
+    datos_faltantes: [],
     estado: 'pendiente',
   }
   return HttpResponse.json(created, { status: 201 })

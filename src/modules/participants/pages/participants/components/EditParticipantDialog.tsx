@@ -113,6 +113,7 @@ function EditParticipantForm({ participant, onDone }: IEditParticipantFormProps)
             register={register}
             errors={errors}
             fields={fields}
+            missing={participant.datos_faltantes}
           />
 
           <Field data-invalid={!!errors.estado}>

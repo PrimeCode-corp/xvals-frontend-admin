@@ -1,10 +1,17 @@
-import { FileSpreadsheet, FileUp, Loader2, UserPlus, Users } from 'lucide-react'
-import { useState } from 'react'
+import { ChevronDown, FileSpreadsheet, FileUp, Loader2, UserPlus, Users } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import { useSearchParams } from 'react-router'
 import { toast } from 'sonner'
 
 import { buildInvitationUrl } from '@/modules/invitation'
 import { PageHeader } from '@/shared/components/page-header'
 import { Button } from '@/shared/components/ui/button'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/shared/components/ui/dropdown-menu'
 import { copyToClipboard } from '@/shared/utils/clipboard'
 
 import { PARTICIPANT_STATUS } from '../../constants/participants.status'
@@ -13,8 +20,12 @@ import { useParticipants } from '../../hooks/useParticipants'
 import { useSendParticipantEmail } from '../../hooks/useSendParticipantEmail'
 import { useSendParticipantWhatsApp } from '../../hooks/useSendParticipantWhatsApp'
 import { useUpdateParticipant } from '../../hooks/useUpdateParticipant'
+import {
+  selectSetOnlyIncomplete,
+  useParticipantsFiltersStore,
+} from '../../stores/participants.store'
 import type { EditableParticipantStatus, Participant } from '../../types/participants.schemas'
-import { summarizeParticipants } from '../../utils/participants-stats'
+import { hasMissingData, summarizeParticipants } from '../../utils/participants-stats'
 import { CreateParticipantDialog } from './components/CreateParticipantDialog'
 import { DeleteParticipantDialog } from './components/DeleteParticipantDialog'
 import { DeleteParticipantsDialog } from './components/DeleteParticipantsDialog'
@@ -30,6 +41,15 @@ export function ParticipantsPage() {
   const sendWhatsApp = useSendParticipantWhatsApp()
   const sendEmail = useSendParticipantEmail()
   const exportExcel = useExportParticipants()
+  const setOnlyIncomplete = useParticipantsFiltersStore(selectSetOnlyIncomplete)
+  const [searchParams, setSearchParams] = useSearchParams()
+
+  // Enlace desde Ajustes (`?incompletos=1`): activa el filtro y limpia la URL
+  useEffect(() => {
+    if (searchParams.get('incompletos') !== '1') return
+    setOnlyIncomplete(true)
+    setSearchParams({}, { replace: true })
+  }, [searchParams, setSearchParams, setOnlyIncomplete])
 
   const [createOpen, setCreateOpen] = useState(false)
   const [importOpen, setImportOpen] = useState(false)
@@ -89,14 +109,31 @@ export function ParticipantsPage() {
         description="Registra invitados, revisa sus confirmaciones y envíales la invitación por WhatsApp o correo."
         actions={
           <>
-            <Button
-              variant="outline"
-              onClick={() => exportExcel.mutate()}
-              disabled={exportExcel.isPending || participants.length === 0}
-            >
-              {exportExcel.isPending ? <Loader2 className="animate-spin" /> : <FileSpreadsheet />}
-              {exportExcel.isPending ? 'Generando…' : 'Exportar Excel'}
-            </Button>
+            <DropdownMenu>
+              <DropdownMenuTrigger
+                render={
+                  <Button
+                    variant="outline"
+                    disabled={exportExcel.isPending || participants.length === 0}
+                  />
+                }
+              >
+                {exportExcel.isPending ? <Loader2 className="animate-spin" /> : <FileSpreadsheet />}
+                {exportExcel.isPending ? 'Generando…' : 'Exportar Excel'}
+                <ChevronDown />
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                <DropdownMenuItem onClick={() => exportExcel.mutate(false)}>
+                  Todos los participantes
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                  disabled={!participants.some(hasMissingData)}
+                  onClick={() => exportExcel.mutate(true)}
+                >
+                  Solo con datos faltantes
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
             <Button variant="outline" onClick={() => setImportOpen(true)}>
               <FileUp /> Importar Excel
             </Button>

@@ -8,6 +8,8 @@ export const participantsStyles = {
   toolbar: cn('flex flex-wrap items-center gap-3 border-b px-5 py-3.5'),
   search: cn('w-[300px] max-w-full'),
   toolbarEnd: cn('ml-auto flex flex-wrap items-center gap-2'),
+  incompleteToggle: cn('aria-pressed:text-warning [&_svg]:text-warning'),
+  incompleteCount: cn('ml-0.5 font-semibold tabular-nums'),
   selectionCount: cn('text-[13px] font-semibold text-foreground'),
   selectCell: cn('w-10 pr-0'),
   spin: cn('animate-spin'),
@@ -23,6 +25,9 @@ export const participantsStyles = {
   copyLinkButton: cn(
     'absolute -top-1.5 -right-1.5 size-[18px] rounded-full border bg-card text-muted-foreground shadow-xs hover:bg-accent hover:text-primary [&_svg:not([class*=size-])]:size-2.5',
   ),
+  missingBadge: cn('ml-1.5 inline-block align-middle'),
+  // Campo de un dato faltante (al editar)
+  missingHint: cn('font-medium text-warning'),
   sub: cn('mt-px max-w-[260px] truncate text-xs text-muted-foreground'),
   // Contenido apilado de las celdas: misma separación que nombre y DNI (el `mt-px` de `sub`)
   stack: cn('flex flex-col items-start'),

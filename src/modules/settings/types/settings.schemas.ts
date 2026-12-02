@@ -21,6 +21,11 @@ export const appSettingsSchema = z
     /** Alias antiguo de `dni_activo`. */
     solicitar_dni: z.boolean().nullish(),
     actualizado_en: z.string().nullish(),
+    /**
+     * Participantes con datos faltantes: una clave por campo obligatorio hoy (cuántos no lo
+     * tienen) y `total` (con al menos uno faltante).
+     */
+    faltantes: z.record(z.string(), z.number()).nullish(),
   })
   .transform(({ solicitar_dni, dni_activo, ...settings }) => ({
     ...settings,

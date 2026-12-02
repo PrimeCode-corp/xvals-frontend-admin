@@ -1,9 +1,11 @@
 import { zodResolver } from '@hookform/resolvers/zod'
-import { CircleAlert, Info, Save, Settings } from 'lucide-react'
+import { CircleAlert, Info, Save, Settings, TriangleAlert } from 'lucide-react'
 import { Controller, useForm, useWatch } from 'react-hook-form'
+import { Link } from 'react-router'
 import { toast } from 'sonner'
 
 import { getFieldErrors } from '@/shared/api-client'
+import { Callout } from '@/shared/components/callout'
 import { PageHeader } from '@/shared/components/page-header'
 import { Alert, AlertDescription } from '@/shared/components/ui/alert'
 import { Button } from '@/shared/components/ui/button'
@@ -25,7 +27,11 @@ import {
   type FieldsSettingsFormValues,
   fieldsSettingsFormSchema,
 } from '../../types/settings.schemas'
-import { CONFIGURABLE_FIELDS, toFieldsSettingsFormValues } from '../../utils/participant-fields'
+import {
+  CONFIGURABLE_FIELDS,
+  PARTICIPANT_FIELD_NAMES,
+  toFieldsSettingsFormValues,
+} from '../../utils/participant-fields'
 import { settingsStyles as styles } from './settings.styles'
 
 const FIELD_LABELS: Record<ConfigurableField, { title: string; description: string }> = {
@@ -35,8 +41,28 @@ const FIELD_LABELS: Record<ConfigurableField, { title: string; description: stri
   telefono: { title: 'Celular / WhatsApp', description: 'Invitación por WhatsApp.' },
 }
 
-export function SettingsPage() {
+interface ISettingsPageProps {
+  /** Lista de participantes filtrada a los incompletos (la arma la capa app). */
+  incompleteParticipantsHref?: string
+}
+
+/** "12 participantes tienen datos faltantes: 12 sin celular y 3 sin DNI." */
+function missingDataSummary(faltantes: Record<string, number>): string | null {
+  const total = faltantes.total ?? 0
+  if (total === 0) return null
+  const parts = CONFIGURABLE_FIELDS.filter((f) => (faltantes[f] ?? 0) > 0).map(
+    (f) => `${faltantes[f]} sin ${PARTICIPANT_FIELD_NAMES[f]}`,
+  )
+  const detail =
+    parts.length > 1 ? `${parts.slice(0, -1).join(', ')} y ${parts[parts.length - 1]}` : parts[0]
+  const who = total === 1 ? '1 participante tiene' : `${total} participantes tienen`
+  return `${who} datos faltantes${detail ? `: ${detail}` : ''}.`
+}
+
+export function SettingsPage({ incompleteParticipantsHref }: ISettingsPageProps) {
   const { data: settings, isPending } = useAppSettings()
+  // Se actualiza también al guardar (la respuesta del PATCH trae `faltantes`)
+  const missingSummary = settings?.faltantes ? missingDataSummary(settings.faltantes) : null
 
   return (
     <section className={styles.page}>
@@ -45,6 +71,29 @@ export function SettingsPage() {
         title="Ajustes"
         description="Opciones generales del registro de participantes."
       />
+
+      {missingSummary && (
+        <div className={styles.card}>
+          <Callout tone="warning" icon={TriangleAlert} title="Participantes con datos faltantes">
+            <span className={styles.missingRow}>
+              <span>
+                {missingSummary} Siguen siendo válidos; complétalos al editarlos o con la
+                importación "Completar datos faltantes".
+              </span>
+              {incompleteParticipantsHref && (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  nativeButton={false}
+                  render={<Link to={incompleteParticipantsHref} />}
+                >
+                  Ver
+                </Button>
+              )}
+            </span>
+          </Callout>
+        </div>
+      )}
 
       <Card className={styles.card}>
         <CardHeader className={styles.cardHeader}>

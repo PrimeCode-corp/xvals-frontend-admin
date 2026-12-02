@@ -28,6 +28,17 @@ describe('ParticipantsPage', () => {
     expect(within(table).getByText('No asistirá')).toBeInTheDocument()
   })
 
+  it('marca a quienes les faltan datos y los filtra con "Datos incompletos"', async () => {
+    const { user } = await renderPage()
+
+    expect(screen.getByText('Faltan datos: celular')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: /Datos incompletos/ }))
+
+    expect(screen.getByText('Carla Ruiz')).toBeInTheDocument()
+    expect(screen.queryByText('Ana Torres')).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: /Datos incompletos/ }))
+  })
+
   it('filtra por estado y por búsqueda', async () => {
     const { user } = await renderPage()
 

@@ -15,7 +15,8 @@ Invitados del evento: registro, importación desde Excel, edición, cambio de es
 - **Eliminar** es un borrado lógico en el backend (`registro_activo=false`): el participante deja de listarse. La tabla permite seleccionar filas (casilla por fila y "toda la página" en el encabezado) y eliminarlas juntas con `useDeleteParticipants` → `POST /invitados/eliminar/ { ids }` (`DeleteParticipantsDialog`). La selección vive en la página (`useState`) y solo cuenta ids que siguen en la lista.
 - Un envío con `{ success: false }` se trata como error (toast del `MutationCache`).
 - Los errores de validación de DRF (`{ campo: [msg] }`) se marcan en el formulario con `setError`.
-- **UI (Zustand):** `useParticipantsFiltersStore` guarda búsqueda, filtro de estado y página.
+- **Datos faltantes:** `datos_faltantes` lista los campos obligatorios hoy que el participante tiene vacíos. La tabla los marca ("Faltan datos: celular") y el botón "Datos incompletos" filtra a esos participantes (en el cliente; también se activa con `?incompletos=1`, el enlace "Ver" de Ajustes). Al editar, esos campos muestran "Falta este dato". "Exportar Excel" permite bajar solo los incompletos (`/invitados/exportar/?incompletos=1`) y la importación tiene el modo "Completar datos faltantes" (`modo=completar`: solo llena campos vacíos de participantes existentes; el resumen muestra `completados` y `omitidos` con su motivo).
+- **UI (Zustand):** `useParticipantsFiltersStore` guarda búsqueda, filtro de estado, "solo incompletos" y página.
 
 ## Dependencias
 

@@ -51,15 +51,25 @@ export function summarizeParticipants(participants: Participant[]): IParticipant
   }
 }
 
-/** Filtra por estado y busca por nombre, teléfono, correo o DNI. */
+/** Tiene algún campo obligatorio vacío (`datos_faltantes`). */
+export function hasMissingData(participant: Participant): boolean {
+  return participant.datos_faltantes.length > 0
+}
+
+/**
+ * Filtra por estado (y, opcionalmente, solo los incompletos) y busca por nombre, teléfono,
+ * correo o DNI. Los campos inactivos llegan en `null`, así que no se buscan.
+ */
 export function filterParticipants(
   participants: Participant[],
   filter: ParticipantFilter,
   search: string,
+  onlyIncomplete = false,
 ): Participant[] {
   const q = search.trim().toLowerCase()
   return participants.filter((p) => {
     if (filter !== 'todos' && p.estado !== filter) return false
+    if (onlyIncomplete && !hasMissingData(p)) return false
     if (!q) return true
     return (
       p.nombre_completo.toLowerCase().includes(q) ||
