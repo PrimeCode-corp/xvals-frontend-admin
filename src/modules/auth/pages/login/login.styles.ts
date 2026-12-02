@@ -6,5 +6,4 @@ export const loginStyles = {
   header: cn('flex flex-col gap-1.5'),
   title: cn('text-3xl font-bold tracking-tight'),
   subtitle: cn('text-sm text-muted-foreground'),
-  code: cn('rounded bg-card/70 px-1 py-0.5 font-mono text-xs font-semibold'),
 } as const

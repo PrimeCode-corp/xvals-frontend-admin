@@ -1,12 +1,16 @@
+import { MutationCache, QueryClient } from '@tanstack/react-query'
 import { screen, waitFor, within } from '@testing-library/react'
-import { describe, expect, it } from 'vitest'
+import { toast, Toaster } from 'sonner'
+import { afterEach, describe, expect, it } from 'vitest'
 
 import type { AppSettings } from '@/modules/settings'
+import { getErrorMessage } from '@/shared/api-client'
 import {
   createParticipantInvalidPhoneHandler,
   namelessParticipantsHandler,
   requestMissingDataWithPendingHandler,
   requestMissingDataWithNotAttendingHandler,
+  responseConflictHandler,
   settingsHandlerWith,
   settingsWithoutDniHandler,
 } from '@/test/msw/handlers'
@@ -492,5 +496,185 @@ describe('ParticipantsPage', () => {
 
     expect(await screen.findByText('Número de celular no válido.')).toBeInTheDocument()
     expect(screen.getByLabelText('Celular / WhatsApp')).toHaveAttribute('aria-invalid', 'true')
+  })
+})
+
+// ---------- Historial de respuestas: limpiar, revertir y restaurar ----------
+
+/**
+ * Con `<Toaster />` y el toast de errores del `MutationCache` (como en `src/app/query-client.ts`),
+ * para ver los avisos de éxito y el texto del 409.
+ */
+async function renderPageWithToasts() {
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false, gcTime: Infinity }, mutations: { retry: false } },
+    mutationCache: new MutationCache({ onError: (error) => toast.error(getErrorMessage(error)) }),
+  })
+  const utils = renderWithProviders(
+    <>
+      <ParticipantsPage />
+      <Toaster />
+    </>,
+    { queryClient },
+  )
+  await screen.findByText('Ana Torres')
+  return utils
+}
+
+async function openMenu(user: Awaited<ReturnType<typeof renderPage>>['user'], name: string) {
+  await user.click(screen.getByRole('button', { name: `Más acciones para ${name}` }))
+  await screen.findAllByRole('menuitem')
+}
+
+describe('ParticipantsPage · historial de respuestas', () => {
+  afterEach(() => {
+    toast.dismiss()
+  })
+
+  it('muestra cada opción según la respuesta vigente, si hay anterior y el total', async () => {
+    const { user } = await renderPage()
+
+    // Ana: vigente, con anterior y 2 respuestas → las tres opciones, al final del menú
+    await openMenu(user, 'Ana Torres')
+    const items = screen.getAllByRole('menuitem').map((i) => i.textContent?.trim())
+    expect(items.slice(-3)).toEqual([
+      'Revertir respuesta',
+      'Historial de respuestas',
+      'Limpiar respuesta',
+    ])
+    await user.keyboard('{Escape}')
+
+    // Carla: vigente sin anterior → sin "Revertir respuesta"
+    await openMenu(user, 'Carla Ruiz')
+    expect(screen.getByRole('menuitem', { name: 'Limpiar respuesta' })).toBeInTheDocument()
+    expect(screen.getByRole('menuitem', { name: 'Historial de respuestas' })).toBeInTheDocument()
+    expect(screen.queryByRole('menuitem', { name: 'Revertir respuesta' })).not.toBeInTheDocument()
+    await user.keyboard('{Escape}')
+
+    // Bruno: sin respuestas → ninguna
+    await openMenu(user, 'Bruno Díaz')
+    expect(screen.queryByRole('menuitem', { name: 'Limpiar respuesta' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('menuitem', { name: 'Revertir respuesta' })).not.toBeInTheDocument()
+    expect(
+      screen.queryByRole('menuitem', { name: 'Historial de respuestas' }),
+    ).not.toBeInTheDocument()
+  })
+
+  it('limpia la respuesta tras confirmar', async () => {
+    const { user } = await renderPageWithToasts()
+
+    await openMenu(user, 'Ana Torres')
+    await user.click(screen.getByRole('menuitem', { name: 'Limpiar respuesta' }))
+    const dialog = await screen.findByRole('alertdialog')
+    expect(dialog).toHaveTextContent('¿Limpiar la respuesta de "Ana Torres"?')
+    expect(dialog).toHaveTextContent(/volverá a pendiente, como si no hubiera respondido/)
+    await user.click(within(dialog).getByRole('button', { name: 'Limpiar respuesta' }))
+
+    expect(
+      await screen.findByText('Ana Torres: respuesta limpiada, vuelve a pendiente'),
+    ).toBeInTheDocument()
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument())
+  })
+
+  it('si el backend rechaza limpiar (409), muestra su motivo y no cierra la confirmación', async () => {
+    server.use(
+      responseConflictHandler(
+        'limpiar-respuesta',
+        'ingreso_registrado',
+        'No se puede limpiar: el invitado ya registró su ingreso.',
+      ),
+    )
+    const { user } = await renderPageWithToasts()
+
+    await openMenu(user, 'Ana Torres')
+    await user.click(screen.getByRole('menuitem', { name: 'Limpiar respuesta' }))
+    const dialog = await screen.findByRole('alertdialog')
+    await user.click(within(dialog).getByRole('button', { name: 'Limpiar respuesta' }))
+
+    expect(
+      await screen.findByText('No se puede limpiar: el invitado ya registró su ingreso.'),
+    ).toBeInTheDocument()
+    expect(screen.getByRole('alertdialog')).toBeInTheDocument()
+  })
+
+  it('revierte a la respuesta anterior sin pedir confirmación', async () => {
+    const { user } = await renderPageWithToasts()
+
+    await openMenu(user, 'Ana Torres')
+    await user.click(screen.getByRole('menuitem', { name: 'Revertir respuesta' }))
+
+    expect(
+      await screen.findByText('Ana Torres: se restauró su respuesta anterior'),
+    ).toBeInTheDocument()
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
+  })
+
+  it('si no hay a cuál revertir (409), muestra el motivo del backend', async () => {
+    server.use(
+      responseConflictHandler(
+        'revertir-respuesta',
+        'sin_anterior',
+        'No hay una respuesta anterior a la cual volver.',
+      ),
+    )
+    const { user } = await renderPageWithToasts()
+
+    await openMenu(user, 'Ana Torres')
+    await user.click(screen.getByRole('menuitem', { name: 'Revertir respuesta' }))
+
+    expect(
+      await screen.findByText('No hay una respuesta anterior a la cual volver.'),
+    ).toBeInTheDocument()
+  })
+
+  it('lista el historial y restaura una respuesta anterior tras confirmar', async () => {
+    const { user } = await renderPageWithToasts()
+
+    await openMenu(user, 'Ana Torres')
+    await user.click(screen.getByRole('menuitem', { name: 'Historial de respuestas' }))
+    const dialog = await screen.findByRole('dialog')
+    expect(dialog).toHaveTextContent('Historial de respuestas')
+
+    const items = await within(dialog).findAllByRole('listitem')
+    expect(items).toHaveLength(2)
+    // La vigente: marca "Vigente", sin "Restaurar", con la autorización del tutor
+    expect(items[0]).toHaveTextContent('Asistirá')
+    expect(items[0]).toHaveTextContent('Vigente')
+    expect(items[0]).toHaveTextContent('16 años')
+    expect(items[0]).toHaveTextContent('Tutor: Rosa Torres · DNI 40404040 · Madre')
+    expect(items[0]).toHaveTextContent('Correo (enviada)')
+    expect(within(items[0]).queryByRole('button', { name: 'Restaurar' })).not.toBeInTheDocument()
+    // La anterior: autorizó el titular, se puede restaurar
+    expect(items[1]).toHaveTextContent('No asistirá')
+    expect(items[1]).toHaveTextContent('Titular')
+    expect(items[1]).not.toHaveTextContent('Vigente')
+
+    await user.click(within(items[1]).getByRole('button', { name: 'Restaurar' }))
+    expect(items[1]).toHaveTextContent('¿Restaurar esta respuesta? Reemplazará a la vigente.')
+    await user.click(within(items[1]).getByRole('button', { name: 'Sí, restaurar' }))
+
+    expect(await screen.findByText('Ana Torres: respuesta restaurada')).toBeInTheDocument()
+  })
+
+  it('si el backend rechaza restaurar (409), muestra su motivo', async () => {
+    server.use(
+      responseConflictHandler(
+        'respuestas/:rid/restaurar',
+        'ya_vigente',
+        'Esa respuesta ya es la vigente.',
+      ),
+    )
+    const { user } = await renderPageWithToasts()
+
+    await openMenu(user, 'Ana Torres')
+    await user.click(screen.getByRole('menuitem', { name: 'Historial de respuestas' }))
+    const dialog = await screen.findByRole('dialog')
+    const items = await within(dialog).findAllByRole('listitem')
+    await user.click(within(items[1]).getByRole('button', { name: 'Restaurar' }))
+    await user.click(within(items[1]).getByRole('button', { name: 'Sí, restaurar' }))
+
+    expect(await screen.findByText('Esa respuesta ya es la vigente.')).toBeInTheDocument()
+    // La confirmación sigue abierta para reintentar o cancelar
+    expect(within(items[1]).getByRole('button', { name: 'Cancelar' })).toBeInTheDocument()
   })
 })

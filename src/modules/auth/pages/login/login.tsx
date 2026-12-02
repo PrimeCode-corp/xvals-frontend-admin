@@ -1,16 +1,12 @@
 import { zodResolver } from '@hookform/resolvers/zod'
-import { FlaskConical } from 'lucide-react'
 import { useForm } from 'react-hook-form'
 import { useLocation, useNavigate } from 'react-router'
 
-import { Callout } from '@/shared/components/callout'
 import { Button } from '@/shared/components/ui/button'
 import { Field, FieldError, FieldGroup, FieldLabel } from '@/shared/components/ui/field'
 import { Input } from '@/shared/components/ui/input'
-import { env } from '@/shared/constants/env'
 
 import { useLogin } from '../../hooks/useLogin'
-import { MOCK_CREDENTIALS } from '../../services/auth.mock'
 import { type LoginFormValues, loginFormSchema } from '../../types/auth.schemas'
 import { getRedirectPath } from '../../utils/redirect'
 import { loginStyles as styles } from './login.styles'
@@ -44,14 +40,6 @@ export function LoginPage() {
         <h1 className={styles.title}>Iniciar sesión</h1>
         <p className={styles.subtitle}>Ingresa tus credenciales para continuar.</p>
       </header>
-
-      {env.VITE_AUTH_MOCK && (
-        <Callout tone="warning" icon={FlaskConical} title="Login de prueba">
-          El backend aún no tiene login. Entra con usuario{' '}
-          <code className={styles.code}>{MOCK_CREDENTIALS.username}</code> y contraseña{' '}
-          <code className={styles.code}>{MOCK_CREDENTIALS.password}</code>.
-        </Callout>
-      )}
 
       <form noValidate onSubmit={handleSubmit(onSubmit)}>
         <FieldGroup>

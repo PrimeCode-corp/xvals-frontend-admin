@@ -68,6 +68,13 @@ export const participantSchema = z
      * no se le envían invitaciones (sí "Pedir datos faltantes"). Lo decide el backend.
      */
     invitacion_bloqueada: z.boolean().nullish(),
+    /**
+     * Historial de respuestas (fuente de verdad del estado): id de la respuesta vigente (`null`
+     * sin vigente), si hay una anterior a la que revertir y cuántas respuestas tiene en total.
+     */
+    respuesta_vigente_id: z.number().nullish(),
+    puede_revertir: z.boolean().nullish(),
+    total_respuestas: z.number().nullish(),
   })
   // Si el backend aún no envía `pases_totales`, se calcula: titular + pases extra.
   .transform((p) => ({
@@ -373,6 +380,32 @@ export const requestMissingDataResultSchema = z.object({
     .nullish(),
 })
 
+// Historial de respuestas (GET /invitados/:id/respuestas/)
+
+/** Una respuesta del invitado. Alergias y mensaje llegan en `null` si están inactivos en Ajustes. */
+export const participantResponseSchema = z.object({
+  id: z.number(),
+  asistencia: z.enum(['si', 'no']),
+  edad: z.number().nullish(),
+  alergias: z.string().nullish(),
+  mensaje: z.string().nullish(),
+  /** `on`: autoriza el titular; `tutor`: su tutor (con nombre, DNI y parentesco); `''`: nadie. */
+  consentimiento: z.string().nullish(),
+  tutor_parentesco: z.string().nullish(),
+  tutor_nombre: z.string().nullish(),
+  tutor_dni: z.string().nullish(),
+  /** Canal con el que el invitado verificó su código. */
+  verificado_por: z.string().nullish(),
+  /** Canal por el que se le envió la confirmación y si llegó a enviarse. */
+  canal_confirmacion: z.string().nullish(),
+  confirmacion_enviada: z.boolean().nullish(),
+  creado_en: z.string(),
+  vigente: z.boolean(),
+})
+
+/** De la más reciente a la más antigua. */
+export const participantResponseListSchema = z.array(participantResponseSchema)
+
 // Requests
 
 /** Apellido materno y DNI no se envían si están inactivos en Ajustes (`omitInactiveFields`). */
@@ -388,6 +421,7 @@ export type DeliveryStatus = z.infer<typeof deliveryStatusSchema>
 export type LastDelivery = z.infer<typeof lastDeliverySchema>
 export type ParticipantPass = z.infer<typeof participantPassSchema>
 export type Participant = z.infer<typeof participantSchema>
+export type ParticipantResponse = z.infer<typeof participantResponseSchema>
 export type SendInvitationResult = z.infer<typeof sendInvitationResultSchema>
 export type DeleteManyResult = z.infer<typeof deleteManyResultSchema>
 export type CreateParticipantFormValues = z.infer<typeof createParticipantFormSchema>

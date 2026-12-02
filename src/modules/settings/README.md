@@ -25,7 +25,7 @@ Configuración general del evento: qué datos del participante existen (Activo) 
 - `alergias_activo/_obligatorio` y `mensaje_activo/_obligatorio` (palabras para la quinceañera); por defecto activas y opcionales (si un backend viejo no las manda, el schema usa esos valores).
 - Las responde siempre el invitado al confirmar: no se registran, editan ni importan, no cuentan como datos faltantes.
 - Activo: el formulario de confirmación hace la pregunta. Obligatorio: no se puede confirmar sin responderla.
-- En Ajustes van en un bloque aparte ("Preguntas del formulario de confirmación"). La primera fila es Edad, fija en "Siempre / Siempre" (sin interruptores ni clave en la configuración): el formulario del invitado siempre pide la fecha de nacimiento y la exige. `useResponseFields()` / `toResponseFields()` dan `{ alergias, mensaje }` con `{ active, required }`. Las usan la vista previa del participante (oculta las inactivas) y `invitation` (vía `configuracion` del token: oculta las inactivas y exige las obligatorias al confirmar).
+- En Ajustes van en un bloque aparte ("Preguntas del formulario de confirmación"). La primera fila es Edad, fija en "Siempre / Siempre" (sin interruptores ni clave en la configuración): el formulario del invitado siempre pide la edad (en número) y la exige. `useResponseFields()` / `toResponseFields()` dan `{ alergias, mensaje }` con `{ active, required }`. Las usan la vista previa del participante (oculta las inactivas) y `invitation` (vía `configuracion` del token: oculta las inactivas y exige las obligatorias al confirmar).
 
 ## Obligatorio = formulario del invitado
 

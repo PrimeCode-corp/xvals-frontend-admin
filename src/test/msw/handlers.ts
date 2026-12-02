@@ -3,7 +3,7 @@ import { http, HttpResponse } from 'msw/http'
 import type { LoginRequest, LoginResponse } from '@/modules/auth'
 import type { Delivery } from '@/modules/deliveries'
 import type { Invitation } from '@/modules/invitation'
-import type { Participant } from '@/modules/participants'
+import type { Participant, ParticipantResponse } from '@/modules/participants'
 import type { AppSettings } from '@/modules/settings'
 import type { SystemStatus } from '@/modules/system'
 import { env } from '@/shared/constants/env'
@@ -62,6 +62,10 @@ export const TEST_PARTICIPANTS: Participant[] = [
     ultimo_envio_correo: null,
     datos_faltantes: [],
     invitacion_bloqueada: false,
+    // Dos respuestas: la vigente (asistirá) y una anterior (no asistirá)
+    respuesta_vigente_id: 7,
+    puede_revertir: true,
+    total_respuestas: 2,
   },
   {
     id: 2,
@@ -101,6 +105,10 @@ export const TEST_PARTICIPANTS: Participant[] = [
     // Sin celular, pero no asistirá: la validación de datos faltantes no le aplica
     datos_faltantes: [],
     invitacion_bloqueada: false,
+    // Una sola respuesta, la vigente: no hay a cuál revertir
+    respuesta_vigente_id: 9,
+    puede_revertir: false,
+    total_respuestas: 1,
   },
 ]
 
@@ -218,6 +226,84 @@ export const updateParticipantHandler = http.patch(
     })
   },
 )
+
+// ---------- Historial de respuestas ----------
+
+export const TEST_RESPONSES: Record<number, ParticipantResponse[]> = {
+  1: [
+    {
+      id: 7,
+      asistencia: 'si',
+      edad: 16,
+      alergias: 'Maní',
+      mensaje: '¡Felicidades!',
+      consentimiento: 'tutor',
+      tutor_parentesco: 'Madre',
+      tutor_nombre: 'Rosa Torres',
+      tutor_dni: '40404040',
+      verificado_por: 'whatsapp',
+      canal_confirmacion: 'correo',
+      confirmacion_enviada: true,
+      creado_en: '2026-11-20T18:30:00Z',
+      vigente: true,
+    },
+    {
+      id: 6,
+      asistencia: 'no',
+      edad: 16,
+      alergias: '',
+      mensaje: 'No podré ir',
+      consentimiento: 'on',
+      tutor_parentesco: '',
+      tutor_nombre: '',
+      tutor_dni: '',
+      verificado_por: 'correo',
+      canal_confirmacion: null,
+      confirmacion_enviada: null,
+      creado_en: '2026-11-18T09:00:00Z',
+      vigente: false,
+    },
+  ],
+}
+
+export const participantResponsesHandler = http.get(
+  apiUrl('/invitados/:id/respuestas/'),
+  ({ params }) => HttpResponse.json(TEST_RESPONSES[Number(params.id)] ?? []),
+)
+
+/** Limpiar, revertir y restaurar responden con el invitado (aquí, el de la lista tal cual). */
+const respondWithParticipant = ({ params }: { params: Record<string, unknown> }) => {
+  const current = TEST_PARTICIPANTS.find((p) => String(p.id) === params.id)
+  return current
+    ? HttpResponse.json(current)
+    : HttpResponse.json({ detail: 'No encontrado.' }, { status: 404 })
+}
+
+export const clearResponseHandler = http.post(
+  apiUrl('/invitados/:id/limpiar-respuesta/'),
+  respondWithParticipant,
+)
+
+export const revertResponseHandler = http.post(
+  apiUrl('/invitados/:id/revertir-respuesta/'),
+  respondWithParticipant,
+)
+
+export const restoreResponseHandler = http.post(
+  apiUrl('/invitados/:id/respuestas/:rid/restaurar/'),
+  respondWithParticipant,
+)
+
+/** 409 del backend con su motivo y el texto para el usuario. Úsalo con `server.use(...)`. */
+export function responseConflictHandler(
+  action: 'limpiar-respuesta' | 'revertir-respuesta' | 'respuestas/:rid/restaurar',
+  motivo: string,
+  error: string,
+) {
+  return http.post(apiUrl(`/invitados/:id/${action}/`), () =>
+    HttpResponse.json({ motivo, error }, { status: 409 }),
+  )
+}
 
 /** Error de validación de DRF por campo. Úsalo con `server.use(...)`. */
 export const createParticipantInvalidPhoneHandler = http.post(apiUrl('/invitados/'), () =>
@@ -444,4 +530,8 @@ export const handlers = [
   settingsHandler,
   updateSettingsHandler,
   requestMissingDataHandler,
+  participantResponsesHandler,
+  clearResponseHandler,
+  revertResponseHandler,
+  restoreResponseHandler,
 ]

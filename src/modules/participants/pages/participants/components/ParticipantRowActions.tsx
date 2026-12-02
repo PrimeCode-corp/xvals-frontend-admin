@@ -1,4 +1,16 @@
-import { CircleCheck, CircleX, Ellipsis, Eye, Pencil, Send, Trash2, Undo2 } from 'lucide-react'
+import {
+  CircleCheck,
+  CircleX,
+  Ellipsis,
+  Eraser,
+  Eye,
+  History,
+  Pencil,
+  RotateCcw,
+  Send,
+  Trash2,
+  Undo2,
+} from 'lucide-react'
 
 import { Button } from '@/shared/components/ui/button'
 import {
@@ -22,6 +34,12 @@ export interface IParticipantActions {
   onChangeStatus: (participant: Participant, status: EditableParticipantStatus) => void
   /** Pide al invitado sus datos faltantes (solo si tiene `datos_faltantes`). */
   onRequestData: (participant: Participant) => void
+  /** Deja al invitado sin respuesta vigente (pide confirmación). */
+  onClearResponse: (participant: Participant) => void
+  /** Vuelve a la respuesta anterior a la vigente. */
+  onRevertResponse: (participant: Participant) => void
+  /** Abre el historial de respuestas. */
+  onShowHistory: (participant: Participant) => void
   onSendWhatsApp: (participant: Participant) => void
   onSendEmail: (participant: Participant) => void
   /** Id del participante con un envío en curso por cada canal. */
@@ -41,7 +59,14 @@ export function ParticipantRowActions({
   onDelete,
   onChangeStatus,
   onRequestData,
+  onClearResponse,
+  onRevertResponse,
+  onShowHistory,
 }: IParticipantRowActionsProps) {
+  const canClear = p.respuesta_vigente_id != null
+  const canRevert = Boolean(p.puede_revertir)
+  const hasHistory = (p.total_respuestas ?? 0) > 0
+
   return (
     <div className={styles.rowActions}>
       <Button
@@ -115,8 +140,28 @@ export function ParticipantRowActions({
             </DropdownMenuItem>
           )}
           {p.estado !== 'pendiente' && (
-            <DropdownMenuItem onClick={() => onChangeStatus(p, 'pendiente')}>
+            <DropdownMenuItem
+              title='Cambia solo el estado. Para dejarlo como si no hubiera respondido, usa "Limpiar respuesta".'
+              onClick={() => onChangeStatus(p, 'pendiente')}
+            >
               <Undo2 /> Revertir a pendiente
+            </DropdownMenuItem>
+          )}
+          {/* Historial de respuestas: la vigente decide el estado del invitado */}
+          {(canClear || canRevert || hasHistory) && <DropdownMenuSeparator />}
+          {canRevert && (
+            <DropdownMenuItem onClick={() => onRevertResponse(p)}>
+              <RotateCcw /> Revertir respuesta
+            </DropdownMenuItem>
+          )}
+          {hasHistory && (
+            <DropdownMenuItem onClick={() => onShowHistory(p)}>
+              <History /> Historial de respuestas
+            </DropdownMenuItem>
+          )}
+          {canClear && (
+            <DropdownMenuItem variant="destructive" onClick={() => onClearResponse(p)}>
+              <Eraser /> Limpiar respuesta
             </DropdownMenuItem>
           )}
         </DropdownMenuContent>
