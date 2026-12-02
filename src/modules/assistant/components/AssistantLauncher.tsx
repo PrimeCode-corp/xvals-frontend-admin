@@ -12,7 +12,7 @@ import { AssistantChat } from './AssistantChat'
 import { assistantLauncherStyles as styles } from './AssistantLauncher.styles'
 
 /**
- * Botón flotante que abre el chat del asistente.
+ * Pestaña en el borde superior del header que abre el chat del asistente (debajo).
  * El chat queda montado (oculto) al cerrarlo para conservar la conversación.
  */
 export function AssistantLauncher() {
@@ -22,9 +22,6 @@ export function AssistantLauncher() {
 
   return (
     <div className={styles.root}>
-      <div hidden={!isOpen}>
-        <AssistantChat floating onClose={close} />
-      </div>
       <Button
         className={styles.button}
         onClick={toggle}
@@ -34,6 +31,9 @@ export function AssistantLauncher() {
       >
         {isOpen ? <X /> : <Bot />}
       </Button>
+      <div hidden={!isOpen}>
+        <AssistantChat floating onClose={close} />
+      </div>
     </div>
   )
 }

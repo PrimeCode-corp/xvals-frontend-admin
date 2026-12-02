@@ -1,8 +1,9 @@
 import { cn } from '@/shared/utils/cn'
 
 export const assistantLauncherStyles = {
-  root: cn('fixed right-4 bottom-4 z-40 flex flex-col items-end gap-3 md:right-6 md:bottom-6'),
+  // Pestaña que cuelga del borde superior del header, centrada; el chat se abre debajo.
+  root: cn('absolute top-0 left-1/2 z-40 flex -translate-x-1/2 flex-col items-center gap-2'),
   button: cn(
-    'size-14 rounded-full bg-ciruela text-marfil shadow-[0_10px_24px_-8px_rgb(74_29_63/0.7)] hover:bg-vino [&_svg]:size-6',
+    'h-10 w-24 rounded-t-none rounded-b-full bg-ciruela pb-1 text-marfil shadow-[0_8px_18px_-8px_rgb(74_29_63/0.7)] hover:bg-vino [&_svg]:size-5',
   ),
 } as const

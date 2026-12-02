@@ -70,7 +70,7 @@ export const appTopbarStyles = {
     'sticky top-0 z-30 flex h-16 items-center gap-3 border-b bg-marfil/86 px-3 backdrop-blur-[10px] lg:px-8',
   ),
   menuButton: cn('text-muted-foreground md:hidden'),
-  breadcrumb: cn('min-w-0 text-[13px] text-muted-foreground'),
+  breadcrumb: cn('min-w-0 text-[13px] text-muted-foreground max-md:max-w-[calc(50%-6rem)]'),
   breadcrumbList: cn('gap-1.5 text-[13px] sm:gap-1.5'),
   current: cn('truncate font-medium text-foreground'),
   right: cn('ml-auto flex items-center gap-2'),

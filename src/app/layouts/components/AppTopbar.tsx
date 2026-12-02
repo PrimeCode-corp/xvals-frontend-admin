@@ -1,6 +1,7 @@
 import { Menu, RefreshCw } from 'lucide-react'
 import { useLocation } from 'react-router'
 
+import { AssistantLauncher } from '@/modules/assistant'
 import { useSystemStatus } from '@/modules/system'
 import {
   Breadcrumb,
@@ -16,7 +17,7 @@ import { appTopbarStyles as styles } from '../MainLayout.styles'
 import { findCurrentNav } from '../navigation'
 import { StatusDot } from './StatusDot'
 
-/** Barra superior: menú (móvil), miga de pan y estado de la API. */
+/** Barra superior: menú (móvil), miga de pan, asistente (pestaña central) y estado de la API. */
 export function AppTopbar() {
   const { pathname } = useLocation()
   const { toggleSidebar } = useSidebar()
@@ -46,6 +47,8 @@ export function AppTopbar() {
           </BreadcrumbList>
         </Breadcrumb>
       )}
+
+      <AssistantLauncher />
 
       <div className={styles.right}>
         <span
