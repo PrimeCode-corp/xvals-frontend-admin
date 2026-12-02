@@ -121,5 +121,15 @@ export const participantsStyles = {
   requestNote: cn('mt-3 text-[13px] text-muted-foreground'),
   requestSummary: cn('flex flex-col gap-3'),
   requestFailures: cn('mt-1 flex list-disc flex-col gap-1 pl-5'),
+  // Historial de respuestas
+  historyStatus: cn('flex items-center gap-2 text-[13px] text-muted-foreground'),
+  historyList: cn('flex max-h-[60vh] flex-col gap-3 overflow-y-auto'),
+  historyItem: cn('flex flex-col gap-2.5 rounded-[10px] border p-3'),
+  historyHead: cn('flex flex-wrap items-center gap-2'),
+  historyAction: cn('ml-auto'),
+  historyConfirm: cn(
+    'flex flex-wrap items-center gap-2 rounded-lg border border-warning-border bg-warning-bg px-3 py-2 text-[13px] text-foreground',
+  ),
+  historyWide: cn('col-span-2'),
   srOnly: cn('sr-only'),
 } as const

@@ -17,11 +17,6 @@ const envSchema = z.object({
           : `debe ser una URL http(s) válida o una ruta que empiece con "/", y se recibió "${String(issue.input)}"`,
     }),
   /**
-   * Emula el login en el navegador (usuario `test`, contraseña `test`) mientras el backend no
-   * tenga `POST /auth/login`. Nunca la actives en producción.
-   */
-  VITE_AUTH_MOCK: z.stringbool({ error: 'debe ser "true" o "false"' }).optional().default(false),
-  /**
    * Dominio público de la invitación (sin barra final). Los enlaces de los invitados son
    * `{VITE_INVITACION_URL}/i/<token>`: el mismo que usa el backend en WhatsApp y correo.
    */

@@ -45,6 +45,7 @@ export type {
   DeliveryStatus,
   LastDelivery,
   ParticipantPass,
+  ParticipantResponse,
   CreateParticipantFormValues,
   EditParticipantFormValues,
 } from './types/participants.schemas'

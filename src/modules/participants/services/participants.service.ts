@@ -14,6 +14,8 @@ import {
   importResultSchema,
   type Participant,
   participantListSchema,
+  type ParticipantResponse,
+  participantResponseListSchema,
   participantSchema,
   type SendInvitationResult,
   sendInvitationResultSchema,
@@ -110,6 +112,35 @@ export const participantsService = {
       timeout: 300_000,
     })
     return requestMissingDataResultSchema.parse(data)
+  },
+
+  /** Historial de respuestas del invitado, de la más reciente a la más antigua. */
+  async responses(id: number): Promise<ParticipantResponse[]> {
+    const { data } = await apiClient.get<unknown>(`/invitados/${id}/respuestas/`)
+    return participantResponseListSchema.parse(data)
+  },
+
+  /**
+   * Deja al invitado sin respuesta vigente (vuelve a pendiente). Sus datos de registro se
+   * conservan y la respuesta queda en el historial.
+   */
+  async clearResponse(id: number): Promise<Participant> {
+    const { data } = await apiClient.post<unknown>(`/invitados/${id}/limpiar-respuesta/`)
+    return participantSchema.parse(data)
+  },
+
+  /** La vigente pasa a ser la respuesta anterior (recién limpiado: la más reciente). */
+  async revertResponse(id: number): Promise<Participant> {
+    const { data } = await apiClient.post<unknown>(`/invitados/${id}/revertir-respuesta/`)
+    return participantSchema.parse(data)
+  },
+
+  /** Esa respuesta del historial pasa a ser la vigente. */
+  async restoreResponse(id: number, responseId: number): Promise<Participant> {
+    const { data } = await apiClient.post<unknown>(
+      `/invitados/${id}/respuestas/${responseId}/restaurar/`,
+    )
+    return participantSchema.parse(data)
   },
 
   async sendWhatsApp(id: number): Promise<SendInvitationResult> {

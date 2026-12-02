@@ -6,9 +6,13 @@ describe('parseEnv', () => {
   it('acepta una URL http(s) válida', () => {
     expect(parseEnv({ VITE_API_URL: 'https://api.example.com' })).toEqual({
       VITE_API_URL: 'https://api.example.com',
-      VITE_AUTH_MOCK: false,
       VITE_INVITACION_URL: 'https://www.xvals.net',
     })
+  })
+
+  it('ignora variables que ya no usa (p. ej. VITE_AUTH_MOCK de un .env antiguo)', () => {
+    const result = parseEnv({ VITE_API_URL: '/api', VITE_AUTH_MOCK: 'true' })
+    expect(result).not.toHaveProperty('VITE_AUTH_MOCK')
   })
 
   it('usa el dominio de la invitación indicado', () => {
@@ -21,15 +25,6 @@ describe('parseEnv', () => {
 
   it('acepta una ruta del mismo origen (proxy de Vite)', () => {
     expect(parseEnv({ VITE_API_URL: '/api' }).VITE_API_URL).toBe('/api')
-  })
-
-  it('VITE_AUTH_MOCK acepta "true"/"false" y rechaza otros valores', () => {
-    const url = 'https://api.example.com'
-    expect(parseEnv({ VITE_API_URL: url, VITE_AUTH_MOCK: 'true' }).VITE_AUTH_MOCK).toBe(true)
-    expect(parseEnv({ VITE_API_URL: url, VITE_AUTH_MOCK: 'false' }).VITE_AUTH_MOCK).toBe(false)
-    expect(() => parseEnv({ VITE_API_URL: url, VITE_AUTH_MOCK: 'quizá' })).toThrow(
-      /VITE_AUTH_MOCK: debe ser "true" o "false"/,
-    )
   })
 
   it('falla con una URL inválida e indica qué variable falla', () => {

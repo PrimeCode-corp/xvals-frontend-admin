@@ -250,12 +250,12 @@ function FieldsSettingsForm({ settings }: { settings: AppSettings }) {
           <span className={styles.switchCell}>Activo</span>
           <span className={styles.switchCell}>Obligatorio</span>
         </div>
-        {/* La edad no se configura: el formulario siempre pide la fecha de nacimiento y la exige */}
+        {/* La edad no se configura: el formulario siempre la pide (en número) y la exige */}
         <div className={styles.fieldRow}>
           <div className={styles.fieldText}>
             <span className={styles.fieldTitle}>Edad</span>
             <span className={styles.fieldDescription}>
-              Se calcula con la fecha de nacimiento del invitado.
+              El invitado escribe su edad al confirmar.
             </span>
           </div>
           <span className={styles.alwaysActive}>Siempre</span>

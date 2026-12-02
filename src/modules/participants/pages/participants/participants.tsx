@@ -17,6 +17,7 @@ import { copyToClipboard } from '@/shared/utils/clipboard'
 import { PARTICIPANT_STATUS } from '../../constants/participants.status'
 import { useExportParticipants } from '../../hooks/useExportParticipants'
 import { useParticipants } from '../../hooks/useParticipants'
+import { useRevertResponse } from '../../hooks/useRevertResponse'
 import { useSendParticipantEmail } from '../../hooks/useSendParticipantEmail'
 import { useSendParticipantWhatsApp } from '../../hooks/useSendParticipantWhatsApp'
 import { useUpdateParticipant } from '../../hooks/useUpdateParticipant'
@@ -26,6 +27,7 @@ import {
 } from '../../stores/participants.store'
 import type { EditableParticipantStatus, Participant } from '../../types/participants.schemas'
 import { hasMissingData, summarizeParticipants } from '../../utils/participants-stats'
+import { ClearResponseDialog } from './components/ClearResponseDialog'
 import { CreateParticipantDialog } from './components/CreateParticipantDialog'
 import { DeleteParticipantDialog } from './components/DeleteParticipantDialog'
 import { DeleteParticipantsDialog } from './components/DeleteParticipantsDialog'
@@ -37,6 +39,7 @@ import {
   type IRequestMissingDataTarget,
   RequestMissingDataDialog,
 } from './components/RequestMissingDataDialog'
+import { ResponseHistoryDialog } from './components/ResponseHistoryDialog'
 import { participantsStyles as styles } from './participants.styles'
 
 export function ParticipantsPage() {
@@ -78,6 +81,11 @@ export function ParticipantsPage() {
   // Se guarda el id: la vista previa muestra siempre los datos más recientes de la lista.
   const [previewId, setPreviewId] = useState<number | null>(null)
   const preview = participants.find((p) => p.id === previewId) ?? null
+  const [clearing, setClearing] = useState<Participant | null>(null)
+  // Igual que la vista previa: el historial sigue al participante actualizado de la lista
+  const [historyId, setHistoryId] = useState<number | null>(null)
+  const historyParticipant = participants.find((p) => p.id === historyId) ?? null
+  const revertResponse = useRevertResponse()
 
   const summary = summarizeParticipants(participants)
 
@@ -178,6 +186,9 @@ export function ParticipantsPage() {
         onDelete={setDeleting}
         onCopyLink={copyLink}
         onChangeStatus={changeStatus}
+        onClearResponse={setClearing}
+        onRevertResponse={(p) => revertResponse.mutate(p)}
+        onShowHistory={(p) => setHistoryId(p.id)}
         onSendWhatsApp={(p) => sendWhatsApp.mutate(p)}
         onSendEmail={(p) => sendEmail.mutate(p)}
         sendingWhatsAppId={sendingWhatsAppId}
@@ -189,6 +200,8 @@ export function ParticipantsPage() {
       <RequestMissingDataDialog target={requestTarget} onClose={() => setRequestTarget(null)} />
       <EditParticipantDialog participant={editing} onClose={() => setEditing(null)} />
       <DeleteParticipantDialog participant={deleting} onClose={() => setDeleting(null)} />
+      <ClearResponseDialog participant={clearing} onClose={() => setClearing(null)} />
+      <ResponseHistoryDialog participant={historyParticipant} onClose={() => setHistoryId(null)} />
       <DeleteParticipantsDialog
         open={deleteSelectedOpen}
         ids={selectedIds}
