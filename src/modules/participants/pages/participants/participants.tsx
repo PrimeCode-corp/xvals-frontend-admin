@@ -1,19 +1,9 @@
-import {
-  Clock,
-  FileSpreadsheet,
-  FileUp,
-  Loader2,
-  Send,
-  UserCheck,
-  UserPlus,
-  Users,
-} from 'lucide-react'
+import { FileSpreadsheet, FileUp, Loader2, UserPlus, Users } from 'lucide-react'
 import { useState } from 'react'
 import { toast } from 'sonner'
 
 import { buildInvitationUrl } from '@/modules/invitation'
 import { PageHeader } from '@/shared/components/page-header'
-import { StatCard } from '@/shared/components/stat-card'
 import { Button } from '@/shared/components/ui/button'
 import { copyToClipboard } from '@/shared/utils/clipboard'
 
@@ -116,37 +106,6 @@ export function ParticipantsPage() {
           </>
         }
       />
-
-      <div className={styles.stats}>
-        <StatCard
-          icon={Users}
-          label="Participantes"
-          value={summary.total}
-          hint={`${summary.totalPasses} pases asignados`}
-          tone="primary"
-        />
-        <StatCard
-          icon={UserCheck}
-          label="Confirmados"
-          value={summary.counts.confirmado}
-          hint={`${summary.confirmedPasses} pases confirmados`}
-          tone="success"
-        />
-        <StatCard
-          icon={Clock}
-          label="Pendientes"
-          value={summary.counts.pendiente}
-          hint="Por confirmar o responder"
-          tone="warning"
-        />
-        <StatCard
-          icon={Send}
-          label="Invitaciones enviadas"
-          value={summary.sentWhatsApp}
-          hint={`WhatsApp · ${summary.sentEmail} por correo`}
-          tone="whatsapp"
-        />
-      </div>
 
       <ParticipantsTable
         participants={participants}

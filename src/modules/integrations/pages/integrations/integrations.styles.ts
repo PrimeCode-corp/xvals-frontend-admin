@@ -7,7 +7,7 @@ export const integrationsStyles = {
   row: cn('grid items-start gap-5 min-[1100px]:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]'),
   cardHeader: cn('border-b pb-4'),
   cardTitle: cn(''),
-  formGrid: cn('grid gap-x-[18px] gap-y-4 sm:grid-cols-2'),
+  formGrid: cn('grid grid-cols-1 gap-x-[18px] gap-y-4 sm:grid-cols-2'),
   span2: cn('sm:col-span-2'),
   mono: cn('font-mono text-[13px]'),
   loading: cn('flex items-center gap-2 text-muted-foreground'),
@@ -19,7 +19,7 @@ export const integrationsStyles = {
   ),
   kvTerm: cn('text-muted-foreground'),
   // Modo de envío (Sandbox / Producción)
-  modeGroup: cn('grid gap-3 sm:grid-cols-2'),
+  modeGroup: cn('grid grid-cols-1 gap-3 sm:grid-cols-2'),
   modeOption: cn(
     'flex cursor-pointer items-start gap-3 rounded-xl border-[1.5px] bg-card p-3.5 text-left transition-colors hover:border-input has-data-checked:border-primary has-data-checked:bg-accent has-data-checked:ring-3 has-data-checked:ring-primary/16',
   ),

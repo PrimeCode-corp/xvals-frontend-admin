@@ -1,5 +1,6 @@
-import { Inbox, Mail, MessageCircle, RefreshCw, Search, Trash2, UserPlus, X } from 'lucide-react'
+import { Inbox, Link, RefreshCw, Search, Trash2, UserPlus, X } from 'lucide-react'
 
+import { buildInvitationUrl } from '@/modules/invitation'
 import { EmptyState } from '@/shared/components/empty-state'
 import { InitialsAvatar } from '@/shared/components/initials-avatar'
 import { SegmentedControl } from '@/shared/components/segmented-control'
@@ -9,7 +10,6 @@ import { Button } from '@/shared/components/ui/button'
 import { Card } from '@/shared/components/ui/card'
 import { Checkbox } from '@/shared/components/ui/checkbox'
 import { InputGroup, InputGroupAddon, InputGroupInput } from '@/shared/components/ui/input-group'
-import { Progress } from '@/shared/components/ui/progress'
 import {
   Table,
   TableBody,
@@ -21,7 +21,6 @@ import {
 import { formatDateTime } from '@/shared/utils/format-date'
 import { paginate } from '@/shared/utils/paginate'
 
-import { DeliveryStatusBadge } from '../../../components/DeliveryStatusBadge'
 import { ParticipantStatusBadge } from '../../../components/ParticipantStatusBadge'
 import { PARTICIPANTS_PAGE_SIZE } from '../../../constants/participants.status'
 import {
@@ -35,11 +34,12 @@ import {
 } from '../../../stores/participants.store'
 import type { Participant } from '../../../types/participants.schemas'
 import {
-  confirmedPasses,
+  confirmedExtraPasses,
   filterParticipants,
   type ParticipantFilter,
 } from '../../../utils/participants-stats'
 import { participantsStyles as styles } from '../participants.styles'
+import { ParticipantDeliveries } from './ParticipantDeliveries'
 import { type IParticipantActions, ParticipantRowActions } from './ParticipantRowActions'
 
 const COLUMNS = 7
@@ -131,7 +131,7 @@ export function ParticipantsTable({
         </div>
       </div>
 
-      <Table>
+      <Table className={styles.table}>
         <TableHeader>
           <TableRow>
             <TableHead className={styles.selectCell}>
@@ -145,7 +145,7 @@ export function ParticipantsTable({
             </TableHead>
             <TableHead>Invitado</TableHead>
             <TableHead>Contacto</TableHead>
-            <TableHead>Pases</TableHead>
+            <TableHead title="Pases extra">Pases +</TableHead>
             <TableHead>Confirmación</TableHead>
             <TableHead>Envíos</TableHead>
             <TableHead className={styles.actionsCell}>Acciones</TableHead>
@@ -216,7 +216,7 @@ function ParticipantRow({
   selected,
   onSelectedChange,
 }: IParticipantRowProps) {
-  const confirmed = confirmedPasses(p)
+  const confirmed = confirmedExtraPasses(p)
 
   return (
     <TableRow data-state={selected ? 'selected' : undefined}>
@@ -229,7 +229,28 @@ function ParticipantRow({
       </TableCell>
       <TableCell>
         <div className={styles.person}>
-          <InitialsAvatar name={p.nombre_completo} />
+          <div className={styles.avatarWrap}>
+            <InitialsAvatar name={p.nombre_completo} />
+            <Button
+              variant="ghost"
+              size="icon-xs"
+              className={styles.copyLinkButton}
+              title="Copiar enlace de invitación (Ctrl + clic: abrir en otra pestaña)"
+              aria-label={`Copiar enlace de invitación de ${p.nombre_completo}`}
+              onClick={(event) => {
+                // Ctrl/Cmd + clic abre la página del invitado en otra pestaña y la enfoca.
+                // Fuera del evento, el navegador no aplica el Ctrl (que la abriría en segundo plano).
+                if (event.ctrlKey || event.metaKey) {
+                  const url = buildInvitationUrl(p.token)
+                  setTimeout(() => window.open(url, '_blank', 'noopener,noreferrer'))
+                } else {
+                  actions.onCopyLink(p)
+                }
+              }}
+            >
+              <Link />
+            </Button>
+          </div>
           <div className={styles.personText}>
             <div className={styles.title}>{p.nombre_completo}</div>
             <div className={styles.sub}>
@@ -249,15 +270,12 @@ function ParticipantRow({
         </div>
       </TableCell>
       <TableCell className={styles.passes}>
-        <div className={styles.passesNumbers}>
-          {confirmed} <span className={styles.passesTotal}>/ {p.pases_totales}</span>
+        <div
+          className={styles.passesNumbers}
+          title={`${confirmed} de ${p.pases_asignados} pases extra confirmados`}
+        >
+          {confirmed} / <span className={styles.passesTotal}>{p.pases_asignados}</span>
         </div>
-        <Progress
-          className={styles.meter}
-          value={confirmed}
-          max={p.pases_totales}
-          aria-label={`${confirmed} de ${p.pases_totales} pases confirmados`}
-        />
       </TableCell>
       <TableCell>
         <div className={styles.stack}>
@@ -266,24 +284,7 @@ function ParticipantRow({
         </div>
       </TableCell>
       <TableCell>
-        <div className={styles.stack}>
-          <span className={styles.channelLine} title="WhatsApp">
-            <MessageCircle />
-            <DeliveryStatusBadge
-              status={p.ultimo_envio?.estado}
-              size="sm"
-              title={p.ultimo_envio?.error_detalle || p.ultimo_envio?.proveedor_id || undefined}
-            />
-          </span>
-          <span className={styles.channelLine} title="Correo">
-            <Mail />
-            <DeliveryStatusBadge
-              status={p.ultimo_envio_correo?.estado}
-              size="sm"
-              title={p.ultimo_envio_correo?.error_detalle || undefined}
-            />
-          </span>
-        </div>
+        <ParticipantDeliveries participant={p} {...actions} />
       </TableCell>
       <TableCell className={styles.actionsCell}>
         <ParticipantRowActions participant={p} {...actions} />

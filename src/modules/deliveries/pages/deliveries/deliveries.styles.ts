@@ -7,7 +7,7 @@ export const deliveriesStyles = {
   cardTitle: cn(''),
   stack: cn('flex flex-col gap-4'),
   // Selector de canal
-  channelGroup: cn('grid gap-3 sm:grid-cols-2'),
+  channelGroup: cn('grid grid-cols-1 gap-3 sm:grid-cols-2'),
   channelOption: cn(
     'flex cursor-pointer items-start gap-3 rounded-xl border-[1.5px] bg-card p-3.5 text-left transition-colors hover:border-input has-data-checked:border-primary has-data-checked:bg-accent has-data-checked:ring-3 has-data-checked:ring-primary/16',
   ),

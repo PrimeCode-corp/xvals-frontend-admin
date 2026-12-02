@@ -7,6 +7,11 @@ export function confirmedPasses(participant: Participant): number {
   return participant.estado === 'confirmado' ? (participant.pases_confirmados ?? 0) : 0
 }
 
+/** Pases extra confirmados: los confirmados sin contar el del titular. */
+export function confirmedExtraPasses(participant: Participant): number {
+  return Math.max(0, confirmedPasses(participant) - 1)
+}
+
 export interface IParticipantsSummary {
   total: number
   counts: Record<ParticipantFilter, number>
