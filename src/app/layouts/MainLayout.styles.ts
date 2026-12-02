@@ -22,8 +22,9 @@ export const appSidebarStyles = {
     'text-[10px] font-medium tracking-[0.22em] whitespace-nowrap text-rosa uppercase group-data-[collapsible=icon]:hidden',
   ),
   appIcon: cn('hidden size-10 group-data-[collapsible=icon]:block'),
+  // overscroll-contain: al llegar al final del menú, la rueda no sigue desplazando la página
   content: cn(
-    'px-1.5 group-data-[collapsible=icon]:px-1 group-data-[collapsible=icon]:[&>[data-slot=sidebar-group]~[data-slot=sidebar-group]]:mt-2 group-data-[collapsible=icon]:[&>[data-slot=sidebar-group]~[data-slot=sidebar-group]]:border-t group-data-[collapsible=icon]:[&>[data-slot=sidebar-group]~[data-slot=sidebar-group]]:border-sidebar-border',
+    'overscroll-contain px-1.5 group-data-[collapsible=icon]:px-1 group-data-[collapsible=icon]:[&>[data-slot=sidebar-group]~[data-slot=sidebar-group]]:mt-2 group-data-[collapsible=icon]:[&>[data-slot=sidebar-group]~[data-slot=sidebar-group]]:border-t group-data-[collapsible=icon]:[&>[data-slot=sidebar-group]~[data-slot=sidebar-group]]:border-sidebar-border',
   ),
   event: cn(
     'mx-2 mt-4 mb-1 flex items-center gap-2.5 rounded-xl border border-sidebar-border bg-marfil/6 p-3 group-data-[collapsible=icon]:hidden',

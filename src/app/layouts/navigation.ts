@@ -5,6 +5,7 @@ import {
   MessagesSquare,
   Plug,
   Send,
+  Settings,
   Users,
 } from 'lucide-react'
 
@@ -14,6 +15,7 @@ import { DASHBOARD_ROUTES } from '@/modules/dashboard'
 import { DELIVERIES_ROUTES } from '@/modules/deliveries'
 import { INTEGRATIONS_ROUTES } from '@/modules/integrations'
 import { PARTICIPANTS_ROUTES } from '@/modules/participants'
+import { SETTINGS_ROUTES } from '@/modules/settings'
 
 export interface INavItem {
   to: string
@@ -48,6 +50,7 @@ export const NAV_GROUPS: INavGroup[] = [
   {
     label: 'Configuración',
     items: [
+      { to: SETTINGS_ROUTES.PAGE, label: 'Ajustes', icon: Settings },
       { to: INTEGRATIONS_ROUTES.PAGE, label: 'Integraciones', icon: Plug },
       { to: API_REFERENCE_ROUTES.PAGE, label: 'Referencia API', icon: BookOpen },
     ],

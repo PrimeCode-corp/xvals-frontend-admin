@@ -1,11 +1,28 @@
-import { Inbox, Link, RefreshCw, Search, Trash2, UserPlus, X } from 'lucide-react'
+import {
+  Inbox,
+  Link,
+  Lock,
+  RefreshCw,
+  Search,
+  Send,
+  Trash2,
+  TriangleAlert,
+  UserPlus,
+  X,
+} from 'lucide-react'
 
 import { buildInvitationUrl } from '@/modules/invitation'
+import {
+  formatFieldNames,
+  type ParticipantFieldsConfig,
+  useParticipantFields,
+} from '@/modules/settings'
 import { EmptyState } from '@/shared/components/empty-state'
 import { InitialsAvatar } from '@/shared/components/initials-avatar'
 import { SegmentedControl } from '@/shared/components/segmented-control'
 import { TablePagination } from '@/shared/components/table-pagination'
 import { TableSkeletonRows } from '@/shared/components/table-skeleton-rows'
+import { ToneBadge } from '@/shared/components/tone-badge'
 import { Button } from '@/shared/components/ui/button'
 import { Card } from '@/shared/components/ui/card'
 import { Checkbox } from '@/shared/components/ui/checkbox'
@@ -25,17 +42,21 @@ import { ParticipantStatusBadge } from '../../../components/ParticipantStatusBad
 import { PARTICIPANTS_PAGE_SIZE } from '../../../constants/participants.status'
 import {
   selectFilter,
+  selectOnlyIncomplete,
   selectPage,
   selectSearch,
   selectSetFilter,
+  selectSetOnlyIncomplete,
   selectSetPage,
   selectSetSearch,
   useParticipantsFiltersStore,
 } from '../../../stores/participants.store'
 import type { Participant } from '../../../types/participants.schemas'
+import { BLOCKED_INVITATION_HINT } from '../../../utils/blocked-invitation'
 import {
   confirmedExtraPasses,
   filterParticipants,
+  hasMissingData,
   type ParticipantFilter,
 } from '../../../utils/participants-stats'
 import { participantsStyles as styles } from '../participants.styles'
@@ -51,6 +72,8 @@ interface IParticipantsTableProps extends IParticipantActions {
   isFetching: boolean
   onRefresh: () => void
   onCreate: () => void
+  /** Abre "Pedir datos faltantes" (selección o todos). */
+  onRequestMissingData: () => void
   /** Ids seleccionados para eliminar en bloque. */
   selectedIds: ReadonlySet<number>
   onSelectionChange: (ids: number[], selected: boolean) => void
@@ -66,20 +89,25 @@ export function ParticipantsTable({
   isFetching,
   onRefresh,
   onCreate,
+  onRequestMissingData,
   selectedIds,
   onSelectionChange,
   onClearSelection,
   onDeleteSelected,
   ...actions
 }: IParticipantsTableProps) {
+  const fields = useParticipantFields()
   const search = useParticipantsFiltersStore(selectSearch)
   const filter = useParticipantsFiltersStore(selectFilter)
   const page = useParticipantsFiltersStore(selectPage)
   const setSearch = useParticipantsFiltersStore(selectSetSearch)
   const setFilter = useParticipantsFiltersStore(selectSetFilter)
   const setPage = useParticipantsFiltersStore(selectSetPage)
+  const onlyIncomplete = useParticipantsFiltersStore(selectOnlyIncomplete)
+  const setOnlyIncomplete = useParticipantsFiltersStore(selectSetOnlyIncomplete)
 
-  const filtered = filterParticipants(participants, filter, search)
+  const incompleteCount = participants.filter(hasMissingData).length
+  const filtered = filterParticipants(participants, filter, search, onlyIncomplete)
   const pagination = paginate(filtered, page, PARTICIPANTS_PAGE_SIZE)
   const pageIds = pagination.items.map((p) => p.id)
   const selectedOnPage = pageIds.filter((id) => selectedIds.has(id)).length
@@ -94,7 +122,7 @@ export function ParticipantsTable({
           </InputGroupAddon>
           <InputGroupInput
             type="search"
-            placeholder="Buscar por nombre, teléfono, correo o DNI"
+            placeholder={searchPlaceholder(fields)}
             aria-label="Buscar participantes"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
@@ -111,6 +139,24 @@ export function ParticipantsTable({
             { value: 'rechazado', label: 'No asistirán', count: counts.rechazado },
           ]}
         />
+        {(incompleteCount > 0 || onlyIncomplete) && (
+          <Button
+            variant={onlyIncomplete ? 'secondary' : 'outline'}
+            size="sm"
+            className={styles.incompleteToggle}
+            aria-pressed={onlyIncomplete}
+            title="Participantes a los que les falta un dato que hoy es obligatorio"
+            onClick={() => setOnlyIncomplete(!onlyIncomplete)}
+          >
+            <TriangleAlert /> Datos incompletos
+            <span className={styles.incompleteCount}>{incompleteCount}</span>
+          </Button>
+        )}
+        {onlyIncomplete && incompleteCount > 0 && (
+          <Button size="sm" onClick={onRequestMissingData}>
+            <Send /> Pedir datos faltantes
+          </Button>
+        )}
         <div className={styles.toolbarEnd}>
           {selectedIds.size > 0 && (
             <>
@@ -183,6 +229,7 @@ export function ParticipantsTable({
                 key={p.id}
                 participant={p}
                 actions={actions}
+                fields={fields}
                 selected={selectedIds.has(p.id)}
                 onSelectedChange={(checked) => onSelectionChange([p.id], checked)}
               />
@@ -203,9 +250,20 @@ export function ParticipantsTable({
   )
 }
 
+/** Buscador: solo menciona los campos activos. */
+function searchPlaceholder(fields: ParticipantFieldsConfig) {
+  // Correo y celular siempre están activos; el DNI se puede desactivar
+  const parts = ['nombre', 'teléfono', 'correo']
+  if (fields.dni.active) parts.push('DNI')
+  const last = parts.pop()
+  return `Buscar por ${parts.length ? `${parts.join(', ')} o ${last}` : last}`
+}
+
 interface IParticipantRowProps {
   participant: Participant
   actions: IParticipantActions
+  /** Ajustes: los campos inactivos no se muestran. */
+  fields: ParticipantFieldsConfig
   selected: boolean
   onSelectedChange: (selected: boolean) => void
 }
@@ -213,16 +271,20 @@ interface IParticipantRowProps {
 function ParticipantRow({
   participant: p,
   actions,
+  fields,
   selected,
   onSelectedChange,
 }: IParticipantRowProps) {
   const confirmed = confirmedExtraPasses(p)
+  // Notas o DNI bajo el nombre. Sin solicitar DNI y sin notas, no se muestra nada.
+  const subtitle =
+    p.notas_internas || (fields.dni.active ? (p.dni ? `DNI ${p.dni}` : 'Sin notas') : null)
 
   return (
     <TableRow data-state={selected ? 'selected' : undefined}>
       <TableCell className={styles.selectCell}>
         <Checkbox
-          aria-label={`Seleccionar a ${p.nombre_completo}`}
+          aria-label={`Seleccionar a ${p.nombre_visible}`}
           checked={selected}
           onCheckedChange={onSelectedChange}
         />
@@ -236,7 +298,7 @@ function ParticipantRow({
               size="icon-xs"
               className={styles.copyLinkButton}
               title="Copiar enlace de invitación (Ctrl + clic: abrir en otra pestaña)"
-              aria-label={`Copiar enlace de invitación de ${p.nombre_completo}`}
+              aria-label={`Copiar enlace de invitación de ${p.nombre_visible}`}
               onClick={(event) => {
                 // Ctrl/Cmd + clic abre la página del invitado en otra pestaña y la enfoca.
                 // Fuera del evento, el navegador no aplica el Ctrl (que la abriría en segundo plano).
@@ -252,10 +314,25 @@ function ParticipantRow({
             </Button>
           </div>
           <div className={styles.personText}>
-            <div className={styles.title}>{p.nombre_completo}</div>
-            <div className={styles.sub}>
-              {p.notas_internas || (p.dni ? `DNI ${p.dni}` : 'Sin notas')}
+            <div className={styles.title}>
+              {p.nombre_visible}
+              {hasMissingData(p) && (
+                <span className={styles.missingBadge}>
+                  <ToneBadge
+                    tone="warning"
+                    size="sm"
+                    icon={p.invitacion_bloqueada ? Lock : TriangleAlert}
+                    title={p.invitacion_bloqueada ? BLOCKED_INVITATION_HINT : undefined}
+                  >
+                    Faltan datos: {formatFieldNames(p.datos_faltantes)}
+                    {p.invitacion_bloqueada && (
+                      <span className={styles.srOnly}>. {BLOCKED_INVITATION_HINT}</span>
+                    )}
+                  </ToneBadge>
+                </span>
+              )}
             </div>
+            {subtitle && <div className={styles.sub}>{subtitle}</div>}
           </div>
         </div>
       </TableCell>

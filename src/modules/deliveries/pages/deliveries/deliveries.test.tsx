@@ -25,10 +25,19 @@ describe('DeliveriesPage', () => {
       '¿Enviar la invitación por WhatsApp solo a los pendientes (sin respuesta) entre los participantes, incluso a quienes ya la recibieron?',
     )
 
+    // Aviso previo: Bruno (pendiente) tiene la invitación bloqueada por datos incompletos
+    expect(
+      await screen.findByText(
+        '1 participante tiene la invitación bloqueada por datos incompletos y se omitirá.',
+      ),
+    ).toBeInTheDocument()
+
     await user.click(screen.getByRole('button', { name: 'Enviar' }))
 
     expect(await screen.findByText('1 envío(s) fallaron')).toBeInTheDocument()
     expect(screen.getByText(/Sin número/)).toBeInTheDocument()
+    expect(screen.getByText('3 omitidos sin celular.')).toBeInTheDocument()
+    expect(screen.getByText('1 omitido (datos incompletos).')).toBeInTheDocument()
   })
 
   it('el envío masivo refleja los filtros en el botón y en la confirmación', async () => {

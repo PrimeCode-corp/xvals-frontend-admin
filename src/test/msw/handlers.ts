@@ -4,6 +4,7 @@ import type { LoginRequest, LoginResponse } from '@/modules/auth'
 import type { Delivery } from '@/modules/deliveries'
 import type { Invitation } from '@/modules/invitation'
 import type { Participant } from '@/modules/participants'
+import type { AppSettings } from '@/modules/settings'
 import type { SystemStatus } from '@/modules/system'
 import { env } from '@/shared/constants/env'
 
@@ -49,6 +50,7 @@ export const TEST_PARTICIPANTS: Participant[] = [
     id: 1,
     token: 'tok-ana',
     nombre_completo: 'Ana Torres',
+    nombre_visible: 'Ana Torres',
     telefono: '+51987654321',
     correo: 'ana@example.com',
     pases_asignados: 1,
@@ -58,11 +60,17 @@ export const TEST_PARTICIPANTS: Participant[] = [
     respondido_en: '2026-11-20T18:30:00Z',
     ultimo_envio: { estado: 'leido' },
     ultimo_envio_correo: null,
+    datos_faltantes: [],
+    invitacion_bloqueada: false,
   },
   {
     id: 2,
     token: 'tok-bruno',
     nombre_completo: 'Bruno Díaz',
+    nombre_visible: 'Bruno Díaz',
+    nombres: 'Bruno',
+    ap_paterno: 'Díaz',
+    dni: '',
     telefono: '+51912345678',
     correo: '',
     pases_asignados: 0,
@@ -71,11 +79,16 @@ export const TEST_PARTICIPANTS: Participant[] = [
     estado: 'pendiente',
     ultimo_envio: null,
     ultimo_envio_correo: null,
+    // Fixture con invitación bloqueada (el panel solo lee estas claves, no las recalcula). El
+    // backend real solo marca así a quien ya confirmó con un obligatorio vacío.
+    datos_faltantes: ['dni'],
+    invitacion_bloqueada: true,
   },
   {
     id: 3,
     token: 'tok-carla',
     nombre_completo: 'Carla Ruiz',
+    nombre_visible: 'Carla Ruiz',
     telefono: '',
     correo: 'carla@example.com',
     pases_asignados: 2,
@@ -85,11 +98,45 @@ export const TEST_PARTICIPANTS: Participant[] = [
     respondido_en: '2026-11-21T10:00:00Z',
     ultimo_envio: { estado: 'fallido', error_detalle: 'Número inválido' },
     ultimo_envio_correo: { estado: 'enviado' },
+    // Sin celular, pero no asistirá: la validación de datos faltantes no le aplica
+    datos_faltantes: [],
+    invitacion_bloqueada: false,
   },
 ]
 
 export const participantsHandler = http.get(apiUrl('/invitados/'), () =>
   HttpResponse.json(TEST_PARTICIPANTS),
+)
+
+/**
+ * Un pendiente registrado solo con su celular (sin nombre: lo completa al confirmar). El
+ * backend no le reporta faltantes mientras no responda; Ana (confirmada) sí tiene uno.
+ */
+export const NAMELESS_PENDING_PARTICIPANT: Participant = {
+  id: 4,
+  token: 'tok-sin-nombre',
+  nombre_completo: '',
+  nombre_visible: 'Sin nombre · +51987654000',
+  nombres: '',
+  telefono: '+51987654000',
+  correo: '',
+  pases_asignados: 0,
+  pases_totales: 1,
+  pases_confirmados: 0,
+  estado: 'pendiente',
+  ultimo_envio: null,
+  ultimo_envio_correo: null,
+  datos_faltantes: [],
+  invitacion_bloqueada: false,
+}
+
+export const namelessParticipantsHandler = http.get(apiUrl('/invitados/'), () =>
+  HttpResponse.json([
+    { ...TEST_PARTICIPANTS[0], datos_faltantes: ['dni'], invitacion_bloqueada: true },
+    { ...TEST_PARTICIPANTS[1], datos_faltantes: [], invitacion_bloqueada: false },
+    TEST_PARTICIPANTS[2],
+    NAMELESS_PENDING_PARTICIPANT,
+  ]),
 )
 
 export const createParticipantHandler = http.post(apiUrl('/invitados/'), async ({ request }) => {
@@ -98,14 +145,79 @@ export const createParticipantHandler = http.post(apiUrl('/invitados/'), async (
     id: 99,
     token: 'tok-new',
     nombre_completo: [body.nombres, body.ap_paterno, body.ap_materno].filter(Boolean).join(' '),
+    nombre_visible: [body.nombres, body.ap_paterno, body.ap_materno].filter(Boolean).join(' '),
     telefono: body.telefono,
     correo: body.correo,
     pases_asignados: body.pases_asignados ?? 0,
     pases_totales: (body.pases_asignados ?? 0) + 1,
+    datos_faltantes: [],
+    invitacion_bloqueada: false,
     estado: 'pendiente',
   }
   return HttpResponse.json(created, { status: 201 })
 })
+
+const REQUEST_MISSING_DATA_RESULT = {
+  total_procesados: 1,
+  enviados_exitosos: 1,
+  fallidos: 0,
+  omitidos_sin_contacto: 0,
+  omitidos_sin_responder: 0,
+  omitidos_no_asistiran: 0,
+  canal: 'auto',
+  detalles: [
+    {
+      invitado_id: 2,
+      nombre: 'Bruno Díaz',
+      canal: 'whatsapp',
+      faltantes: ['dni'],
+      resultado: { success: true },
+    },
+  ],
+}
+
+export const requestMissingDataHandler = http.post(apiUrl('/invitados/pedir-datos/'), () =>
+  HttpResponse.json(REQUEST_MISSING_DATA_RESULT),
+)
+
+/** La selección incluía a quienes aún no responden. Úsalo con `server.use(...)`. */
+export const requestMissingDataWithPendingHandler = http.post(
+  apiUrl('/invitados/pedir-datos/'),
+  () => HttpResponse.json({ ...REQUEST_MISSING_DATA_RESULT, omitidos_sin_responder: 3 }),
+)
+
+/** La selección incluía a quienes no asistirán: el backend los omite. Úsalo con `server.use(...)`. */
+export const requestMissingDataWithNotAttendingHandler = http.post(
+  apiUrl('/invitados/pedir-datos/'),
+  () => HttpResponse.json({ ...REQUEST_MISSING_DATA_RESULT, omitidos_no_asistiran: 2 }),
+)
+
+/** Envío individual a un participante con la invitación bloqueada. Úsalo con `server.use(...)`. */
+export const sendWhatsAppBlockedHandler = http.post(apiUrl('/invitados/:id/enviar-waba/'), () =>
+  HttpResponse.json(
+    {
+      motivo: 'datos_incompletos',
+      error: 'La invitación está bloqueada por datos incompletos.',
+      datos_faltantes: ['dni'],
+    },
+    { status: 409 },
+  ),
+)
+
+export const updateParticipantHandler = http.patch(
+  apiUrl('/invitados/:id/'),
+  async ({ params, request }) => {
+    const current = TEST_PARTICIPANTS.find((p) => String(p.id) === params.id)
+    if (!current) return HttpResponse.json({ detail: 'No encontrado.' }, { status: 404 })
+    const body = (await request.json()) as Partial<Participant>
+    return HttpResponse.json({
+      ...current,
+      ...body,
+      datos_faltantes: [],
+      invitacion_bloqueada: false,
+    })
+  },
+)
 
 /** Error de validación de DRF por campo. Úsalo con `server.use(...)`. */
 export const createParticipantInvalidPhoneHandler = http.post(apiUrl('/invitados/'), () =>
@@ -219,6 +331,8 @@ export const massSendWhatsAppHandler = http.post(apiUrl('/invitados/enviar-masiv
     total_procesados: 2,
     enviados_exitosos: 1,
     fallidos: 1,
+    omitidos_sin_dato: 3,
+    omitidos_datos_incompletos: 1,
     detalles: [
       { invitado_id: 2, nombre: 'Bruno Díaz', resultado: { success: true } },
       { invitado_id: 3, nombre: 'Carla Ruiz', resultado: { success: false, error: 'Sin número' } },
@@ -234,6 +348,11 @@ export const TEST_INVITATION: Invitation = {
   pases_totales: 2,
   pases_confirmados: 0,
   estado: 'pendiente',
+  solicitar_dni: true,
+  preguntas: {
+    alergias: { active: true, required: false },
+    mensaje: { active: true, required: false },
+  },
   evento: {
     nombre_quinceanera: 'Amanda',
     fecha: '2026-12-21',
@@ -274,12 +393,47 @@ export const assistantHandler = http.post(apiUrl('/chat/'), async ({ request }) 
 /** El backend no responde: el asistente lo avisa dentro del chat. Úsalo con `server.use(...)`. */
 export const assistantErrorHandler = http.post(apiUrl('/chat/'), () => HttpResponse.error())
 
+// ---------- Configuración ----------
+
+/** Valores por defecto del backend: todo activo y obligatorio, salvo el apellido materno. */
+export const TEST_SETTINGS: AppSettings = {
+  dni_activo: true,
+  dni_obligatorio: true,
+  ap_materno_activo: true,
+  ap_materno_obligatorio: false,
+  alergias_activo: true,
+  alergias_obligatorio: false,
+  mensaje_activo: true,
+  mensaje_obligatorio: false,
+  actualizado_en: '2026-11-30T12:00:00Z',
+}
+
+/** Configuración con cambios. Úsalo con `server.use(...)`. */
+export function settingsHandlerWith(changes: Partial<AppSettings> & Record<string, unknown>) {
+  return http.get(apiUrl('/configuracion/'), () =>
+    HttpResponse.json({ ...TEST_SETTINGS, ...changes }),
+  )
+}
+
+export const settingsHandler = http.get(apiUrl('/configuracion/'), () =>
+  HttpResponse.json(TEST_SETTINGS),
+)
+
+export const updateSettingsHandler = http.patch(apiUrl('/configuracion/'), async ({ request }) => {
+  const settings = { ...TEST_SETTINGS, ...((await request.json()) as Partial<AppSettings>) }
+  return HttpResponse.json(settings)
+})
+
+/** Configuración sin DNI. Úsalo con `server.use(...)`. */
+export const settingsWithoutDniHandler = settingsHandlerWith({ dni_activo: false })
+
 /** Handlers por defecto: el camino feliz. Los casos de error se sobrescriben por test. */
 export const handlers = [
   loginSuccessHandler,
   statusHandler,
   participantsHandler,
   createParticipantHandler,
+  updateParticipantHandler,
   importParticipantsHandler,
   deleteParticipantsHandler,
   deliveriesHandler,
@@ -287,4 +441,7 @@ export const handlers = [
   invitationHandler,
   respondInvitationHandler,
   assistantHandler,
+  settingsHandler,
+  updateSettingsHandler,
+  requestMissingDataHandler,
 ]

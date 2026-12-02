@@ -1,7 +1,11 @@
 import { screen } from '@testing-library/react'
+import { http, HttpResponse } from 'msw/http'
 import { Route, Routes } from 'react-router'
 import { describe, expect, it } from 'vitest'
 
+import { env } from '@/shared/constants/env'
+import { TEST_INVITATION } from '@/test/msw/handlers'
+import { server } from '@/test/msw/server'
 import { renderWithProviders } from '@/test/render'
 
 import { InvitationPage } from './invitation'
@@ -20,6 +24,66 @@ describe('InvitationPage', () => {
     renderInvitation('no-existe')
 
     expect(await screen.findByText('Invitación no encontrada')).toBeInTheDocument()
+  })
+
+  it('pide el DNI de los acompañantes solo si el panel lo solicita', async () => {
+    renderInvitation('tok-ana')
+    await screen.findByRole('heading', { name: '¡Hola, Ana Torres!' })
+    expect(screen.getByLabelText('DNI')).toBeInTheDocument()
+  })
+
+  it('sin solicitar DNI, no lo pide a los acompañantes', async () => {
+    server.use(
+      http.get(`${env.VITE_API_URL}/invitados/token/:token/`, () =>
+        HttpResponse.json({ ...TEST_INVITATION, solicitar_dni: false }),
+      ),
+    )
+    renderInvitation('tok-ana')
+    await screen.findByRole('heading', { name: '¡Hola, Ana Torres!' })
+    expect(screen.getByText(/Acompañante 1/)).toBeInTheDocument()
+    expect(screen.queryByLabelText('DNI')).not.toBeInTheDocument()
+  })
+
+  it('respeta las preguntas de Ajustes: alergias inactiva y mensaje obligatorio', async () => {
+    server.use(
+      http.get(`${env.VITE_API_URL}/invitados/token/:token/`, () =>
+        HttpResponse.json({
+          ...TEST_INVITATION,
+          configuracion: { alergias_activo: false, mensaje_obligatorio: true },
+        }),
+      ),
+    )
+    const { user } = renderInvitation('tok-ana')
+    await screen.findByRole('heading', { name: '¡Hola, Ana Torres!' })
+
+    // Alergias no se pregunta; el mensaje lleva asterisco y se exige al confirmar
+    expect(screen.queryByLabelText(/Alergias, restricciones/)).not.toBeInTheDocument()
+    expect(
+      screen.getByLabelText('Mensaje o buenos deseos para la quinceañera *'),
+    ).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Confirmar asistencia' }))
+    expect(
+      await screen.findByText('Escribe unas palabras para la quinceañera.'),
+    ).toBeInTheDocument()
+  })
+
+  it('con DNI inactivo y alergias obligatoria: sin DNI de acompañantes y exige alergias', async () => {
+    server.use(
+      http.get(`${env.VITE_API_URL}/invitados/token/:token/`, () =>
+        HttpResponse.json({
+          ...TEST_INVITATION,
+          configuracion: { dni_activo: false, alergias_obligatorio: true },
+        }),
+      ),
+    )
+    const { user } = renderInvitation('tok-ana')
+    await screen.findByRole('heading', { name: '¡Hola, Ana Torres!' })
+
+    expect(screen.getByText(/Acompañante 1/)).toBeInTheDocument()
+    expect(screen.queryByLabelText('DNI')).not.toBeInTheDocument()
+    expect(screen.getByLabelText(/Alergias, restricciones.*\*/)).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Confirmar asistencia' }))
+    expect(await screen.findByText(/Cuéntanos si tienes alergias/)).toBeInTheDocument()
   })
 
   it('confirmar sin completar los datos muestra los errores', async () => {

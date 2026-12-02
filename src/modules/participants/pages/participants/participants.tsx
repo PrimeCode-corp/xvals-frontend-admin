@@ -1,10 +1,17 @@
-import { FileSpreadsheet, FileUp, Loader2, UserPlus, Users } from 'lucide-react'
-import { useState } from 'react'
+import { ChevronDown, FileSpreadsheet, FileUp, Loader2, UserPlus, Users } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import { useSearchParams } from 'react-router'
 import { toast } from 'sonner'
 
 import { buildInvitationUrl } from '@/modules/invitation'
 import { PageHeader } from '@/shared/components/page-header'
 import { Button } from '@/shared/components/ui/button'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/shared/components/ui/dropdown-menu'
 import { copyToClipboard } from '@/shared/utils/clipboard'
 
 import { PARTICIPANT_STATUS } from '../../constants/participants.status'
@@ -13,8 +20,12 @@ import { useParticipants } from '../../hooks/useParticipants'
 import { useSendParticipantEmail } from '../../hooks/useSendParticipantEmail'
 import { useSendParticipantWhatsApp } from '../../hooks/useSendParticipantWhatsApp'
 import { useUpdateParticipant } from '../../hooks/useUpdateParticipant'
+import {
+  selectSetOnlyIncomplete,
+  useParticipantsFiltersStore,
+} from '../../stores/participants.store'
 import type { EditableParticipantStatus, Participant } from '../../types/participants.schemas'
-import { summarizeParticipants } from '../../utils/participants-stats'
+import { hasMissingData, summarizeParticipants } from '../../utils/participants-stats'
 import { CreateParticipantDialog } from './components/CreateParticipantDialog'
 import { DeleteParticipantDialog } from './components/DeleteParticipantDialog'
 import { DeleteParticipantsDialog } from './components/DeleteParticipantsDialog'
@@ -22,6 +33,10 @@ import { EditParticipantDialog } from './components/EditParticipantDialog'
 import { ImportParticipantsDialog } from './components/ImportParticipantsDialog'
 import { InvitationPreviewDialog } from './components/InvitationPreviewDialog'
 import { ParticipantsTable } from './components/ParticipantsTable'
+import {
+  type IRequestMissingDataTarget,
+  RequestMissingDataDialog,
+} from './components/RequestMissingDataDialog'
 import { participantsStyles as styles } from './participants.styles'
 
 export function ParticipantsPage() {
@@ -30,11 +45,21 @@ export function ParticipantsPage() {
   const sendWhatsApp = useSendParticipantWhatsApp()
   const sendEmail = useSendParticipantEmail()
   const exportExcel = useExportParticipants()
+  const setOnlyIncomplete = useParticipantsFiltersStore(selectSetOnlyIncomplete)
+  const [searchParams, setSearchParams] = useSearchParams()
+
+  // Enlace desde Ajustes (`?incompletos=1`): activa el filtro y limpia la URL
+  useEffect(() => {
+    if (searchParams.get('incompletos') !== '1') return
+    setOnlyIncomplete(true)
+    setSearchParams({}, { replace: true })
+  }, [searchParams, setSearchParams, setOnlyIncomplete])
 
   const [createOpen, setCreateOpen] = useState(false)
   const [importOpen, setImportOpen] = useState(false)
   const [selected, setSelected] = useState<ReadonlySet<number>>(new Set())
   const [deleteSelectedOpen, setDeleteSelectedOpen] = useState(false)
+  const [requestTarget, setRequestTarget] = useState<IRequestMissingDataTarget | null>(null)
   // Solo cuenta lo que sigue en la lista (p. ej. tras eliminar o refrescar)
   const selectedIds = participants.filter((p) => selected.has(p.id)).map((p) => p.id)
 
@@ -72,10 +97,21 @@ export function ParticipantsPage() {
       {
         onSuccess: () =>
           toast.success(
-            `${p.nombre_completo}: estado cambiado a "${PARTICIPANT_STATUS[estado].label}"`,
+            `${p.nombre_visible}: estado cambiado a "${PARTICIPANT_STATUS[estado].label}"`,
           ),
       },
     )
+  }
+
+  /** Con selección: los seleccionados que tienen datos faltantes. Sin selección: todos. */
+  const requestMissingData = () => {
+    const incomplete = participants.filter((p) => hasMissingData(p) && p.estado !== 'cancelado')
+    if (selectedIds.length > 0) {
+      const ids = incomplete.filter((p) => selected.has(p.id)).map((p) => p.id)
+      setRequestTarget({ ids, count: ids.length })
+    } else {
+      setRequestTarget({ count: incomplete.length })
+    }
   }
 
   const sendingWhatsAppId = sendWhatsApp.isPending ? (sendWhatsApp.variables?.id ?? null) : null
@@ -89,14 +125,31 @@ export function ParticipantsPage() {
         description="Registra invitados, revisa sus confirmaciones y envíales la invitación por WhatsApp o correo."
         actions={
           <>
-            <Button
-              variant="outline"
-              onClick={() => exportExcel.mutate()}
-              disabled={exportExcel.isPending || participants.length === 0}
-            >
-              {exportExcel.isPending ? <Loader2 className="animate-spin" /> : <FileSpreadsheet />}
-              {exportExcel.isPending ? 'Generando…' : 'Exportar Excel'}
-            </Button>
+            <DropdownMenu>
+              <DropdownMenuTrigger
+                render={
+                  <Button
+                    variant="outline"
+                    disabled={exportExcel.isPending || participants.length === 0}
+                  />
+                }
+              >
+                {exportExcel.isPending ? <Loader2 className="animate-spin" /> : <FileSpreadsheet />}
+                {exportExcel.isPending ? 'Generando…' : 'Exportar Excel'}
+                <ChevronDown />
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                <DropdownMenuItem onClick={() => exportExcel.mutate(false)}>
+                  Todos los participantes
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                  disabled={!participants.some(hasMissingData)}
+                  onClick={() => exportExcel.mutate(true)}
+                >
+                  Solo con datos faltantes
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
             <Button variant="outline" onClick={() => setImportOpen(true)}>
               <FileUp /> Importar Excel
             </Button>
@@ -118,6 +171,8 @@ export function ParticipantsPage() {
         onClearSelection={clearSelection}
         onDeleteSelected={() => setDeleteSelectedOpen(true)}
         onCreate={() => setCreateOpen(true)}
+        onRequestMissingData={requestMissingData}
+        onRequestData={(p) => setRequestTarget({ ids: [p.id], count: 1 })}
         onPreview={(p) => setPreviewId(p.id)}
         onEdit={setEditing}
         onDelete={setDeleting}
@@ -131,6 +186,7 @@ export function ParticipantsPage() {
 
       <CreateParticipantDialog open={createOpen} onOpenChange={setCreateOpen} />
       <ImportParticipantsDialog open={importOpen} onOpenChange={setImportOpen} />
+      <RequestMissingDataDialog target={requestTarget} onClose={() => setRequestTarget(null)} />
       <EditParticipantDialog participant={editing} onClose={() => setEditing(null)} />
       <DeleteParticipantDialog participant={deleting} onClose={() => setDeleting(null)} />
       <DeleteParticipantsDialog

@@ -4,6 +4,7 @@ import { toast } from 'sonner'
 import { participantsKeys } from '../constants/participants.keys'
 import { participantsService } from '../services/participants.service'
 import type { Participant } from '../types/participants.schemas'
+import { sendErrorMessage } from '../utils/blocked-invitation'
 import { useInvalidateParticipants } from './useInvalidateParticipants'
 
 /** Envía la invitación por correo (Mailtrap) a un invitado. */
@@ -15,8 +16,13 @@ export function useSendParticipantEmail() {
     mutationFn: (participant: Participant) => participantsService.sendEmail(participant.id),
     onSuccess: (result, participant) => {
       toast.success(
-        `Correo enviado a ${participant.nombre_completo}${result.sandbox ? ' (Mailtrap Sandbox)' : ''}`,
+        `Correo enviado a ${participant.nombre_visible}${result.sandbox ? ' (Mailtrap Sandbox)' : ''}`,
       )
+    },
+    // Error propio: si la invitación está bloqueada (409), explica qué falta y cómo desbloquearla
+    meta: { skipErrorToast: true },
+    onError: (error, participant) => {
+      toast.error(sendErrorMessage(error, participant.nombre_visible))
     },
     // El intento queda registrado aunque falle: se refresca igual.
     onSettled: () => invalidate(),
