@@ -126,7 +126,7 @@ export function ChatConversation({ participant }: { participant: Participant }) 
               <Smartphone /> {participant.telefono || 'Sin número'}
             </span>
             <span className={styles.metaItem}>
-              <Ticket /> {participant.pases_asignados} pase(s)
+              <Ticket /> {participant.pases_totales} pase(s)
             </span>
             <ParticipantStatusBadge status={participant.estado} size="sm" />
           </div>

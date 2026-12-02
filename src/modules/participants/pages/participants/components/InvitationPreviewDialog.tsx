@@ -143,7 +143,7 @@ function WhatsAppPreview({ participant }: { participant: Participant }) {
                 a celebrar este momento especial.
               </span>
               <span>
-                Pases asignados: <strong>{participant.pases_asignados}</strong>
+                Pases: <strong>{participant.pases_totales}</strong>
               </span>
               <span>
                 Confirma aquí:
@@ -185,7 +185,8 @@ function ConfirmationDetails({ participant, onCopyLink }: IConfirmationDetailsPr
         <div className={styles.detailItem}>
           <span className={styles.detailLabel}>Pases</span>
           <span className={styles.detailValue}>
-            {confirmedPasses(participant)} confirmados de {participant.pases_asignados}
+            {confirmedPasses(participant)} confirmados de {participant.pases_totales} (1 +{' '}
+            {participant.pases_asignados} extra)
           </span>
         </div>
         <div className={styles.detailItem}>

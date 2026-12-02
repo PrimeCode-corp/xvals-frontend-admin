@@ -107,17 +107,17 @@ export function InvitationResponseForm({ token, invitation }: IInvitationRespons
         </div>
       )}
 
-      {invitation.pases_asignados > 1 && (
+      {invitation.pases_totales > 1 && (
         <Controller
           control={control}
           name="pases"
           render={({ field }) => (
             <div className={styles.passesGroup} role="group" aria-labelledby="pases_label">
               <span id="pases_label" className={styles.passesLabel}>
-                ¿Cuántos de tus {invitation.pases_asignados} pases utilizarás?
+                ¿Cuántos de tus {invitation.pases_totales} pases utilizarás?
               </span>
               <div className={styles.passesRow}>
-                {Array.from({ length: invitation.pases_asignados }, (_, i) => i + 1).map((n) => (
+                {Array.from({ length: invitation.pases_totales }, (_, i) => i + 1).map((n) => (
                   <Button
                     key={n}
                     type="button"

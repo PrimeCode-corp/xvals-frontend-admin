@@ -4,9 +4,10 @@ import type { FieldErrors, UseFormRegister } from 'react-hook-form'
 import { Field, FieldDescription, FieldError, FieldLabel } from '@/shared/components/ui/field'
 import { Input } from '@/shared/components/ui/input'
 
-import type {
-  CreateParticipantFormValues,
-  EditParticipantFormValues,
+import {
+  type CreateParticipantFormValues,
+  type EditParticipantFormValues,
+  MAX_EXTRA_PASSES,
 } from '../../../types/participants.schemas'
 import { participantsStyles as styles } from '../participants.styles'
 
@@ -22,6 +23,11 @@ function keepDigits(event: FormEvent<HTMLInputElement>) {
   input.value = input.value.replace(/\D/g, '').slice(0, 8)
 }
 
+/** Pases extra: vacío equivale a 0 (el campo no es obligatorio). */
+function toExtraPasses(value: unknown): number {
+  return value === '' || value === null || value === undefined ? 0 : Number(value)
+}
+
 interface ICommonFieldsProps {
   idPrefix: string
   register: UseFormRegister<CommonValues>
@@ -29,7 +35,7 @@ interface ICommonFieldsProps {
 }
 
 /**
- * Nombres, apellidos, celular, correo, DNI y pases asignados.
+ * Nombres, apellidos, celular, correo, DNI y pases extra.
  * Obligatorios: nombres, apellido paterno, DNI, correo y celular.
  */
 export function ParticipantCommonFields({ idPrefix, register, errors }: ICommonFieldsProps) {
@@ -113,16 +119,18 @@ export function ParticipantCommonFields({ idPrefix, register, errors }: ICommonF
       </Field>
 
       <Field data-invalid={!!errors.pases_asignados}>
-        <FieldLabel htmlFor={`${idPrefix}_pases`}>Pases asignados *</FieldLabel>
+        <FieldLabel htmlFor={`${idPrefix}_pases`}>Pases extra</FieldLabel>
         <Input
           id={`${idPrefix}_pases`}
           type="number"
-          min={1}
-          max={20}
+          min={0}
+          max={MAX_EXTRA_PASSES}
           aria-invalid={!!errors.pases_asignados}
-          {...register('pases_asignados', { valueAsNumber: true })}
+          {...register('pases_asignados', { setValueAs: toExtraPasses })}
         />
-        <FieldDescription>Titular + acompañantes (1 a 20)</FieldDescription>
+        <FieldDescription>
+          El invitado ya tiene su pase; aquí van los adicionales (0 a {MAX_EXTRA_PASSES})
+        </FieldDescription>
         <FieldError errors={[errors.pases_asignados]} />
       </Field>
     </>

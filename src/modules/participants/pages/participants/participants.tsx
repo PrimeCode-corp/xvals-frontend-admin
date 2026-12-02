@@ -75,7 +75,7 @@ export function ParticipantsPage() {
   const changeStatus = (p: Participant, estado: EditableParticipantStatus) => {
     const payload = {
       estado,
-      pases_confirmados: estado === 'confirmado' ? p.pases_confirmados || p.pases_asignados : 0,
+      pases_confirmados: estado === 'confirmado' ? p.pases_confirmados || p.pases_totales : 0,
     }
     update.mutate(
       { id: p.id, payload },

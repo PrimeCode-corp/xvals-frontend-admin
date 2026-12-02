@@ -24,7 +24,7 @@ const DEFAULT_VALUES: CreateParticipantFormValues = {
   telefono: '',
   correo: '',
   dni: '',
-  pases_asignados: 1,
+  pases_asignados: 0,
   notas_internas: '',
 }
 

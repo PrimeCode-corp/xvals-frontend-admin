@@ -25,29 +25,35 @@ export const participantPassSchema = z.object({
   edad: z.number().nullish(),
 })
 
-export const participantSchema = z.object({
-  id: z.number(),
-  token: z.string(),
-  nombre_completo: z.string(),
-  nombres: z.string().nullish(),
-  ap_paterno: z.string().nullish(),
-  ap_materno: z.string().nullish(),
-  telefono: z.string().nullish(),
-  correo: z.string().nullish(),
-  dni: z.string().nullish(),
-  pases_asignados: z.number(),
-  pases_confirmados: z.number().nullish(),
-  estado: participantStatusSchema,
-  notas_internas: z.string().nullish(),
-  respondido_en: z.string().nullish(),
-  ultimo_envio: lastDeliverySchema.nullish(),
-  ultimo_envio_correo: lastDeliverySchema.nullish(),
-  restricciones_alimentarias: z.string().nullish(),
-  consentimiento: z.boolean().nullish(),
-  consentimiento_en: z.string().nullish(),
-  mensaje_para_quinceanera: z.string().nullish(),
-  pases: z.array(participantPassSchema).nullish(),
-})
+export const participantSchema = z
+  .object({
+    id: z.number(),
+    token: z.string(),
+    nombre_completo: z.string(),
+    nombres: z.string().nullish(),
+    ap_paterno: z.string().nullish(),
+    ap_materno: z.string().nullish(),
+    telefono: z.string().nullish(),
+    correo: z.string().nullish(),
+    dni: z.string().nullish(),
+    /** Pases extra (acompañantes). El titular ya tiene su propio pase. */
+    pases_asignados: z.number(),
+    /** Solo lectura: 1 (titular) + pases extra. */
+    pases_totales: z.number().nullish(),
+    pases_confirmados: z.number().nullish(),
+    estado: participantStatusSchema,
+    notas_internas: z.string().nullish(),
+    respondido_en: z.string().nullish(),
+    ultimo_envio: lastDeliverySchema.nullish(),
+    ultimo_envio_correo: lastDeliverySchema.nullish(),
+    restricciones_alimentarias: z.string().nullish(),
+    consentimiento: z.boolean().nullish(),
+    consentimiento_en: z.string().nullish(),
+    mensaje_para_quinceanera: z.string().nullish(),
+    pases: z.array(participantPassSchema).nullish(),
+  })
+  // Si el backend aún no envía `pases_totales`, se calcula: titular + pases extra.
+  .transform((p) => ({ ...p, pases_totales: p.pases_totales ?? p.pases_asignados + 1 }))
 
 export const participantListSchema = z.array(participantSchema)
 
@@ -79,11 +85,13 @@ const dniSchema = z
   .trim()
   .min(1, 'El DNI es obligatorio')
   .regex(/^[0-9]{8}$/, 'El DNI debe tener 8 dígitos')
+/** Pases extra (acompañantes): registrar al invitado ya le da su pase. */
+export const MAX_EXTRA_PASSES = 19
 const pasesAsignadosSchema = z
   .number({ error: 'Ingresa un número' })
   .int('Debe ser un número entero')
-  .min(1, 'Mínimo 1 pase')
-  .max(20, 'Máximo 20 pases')
+  .min(0, 'No puede ser negativo')
+  .max(MAX_EXTRA_PASSES, `Máximo ${MAX_EXTRA_PASSES} pases extra`)
 
 export const createParticipantFormSchema = z.object({
   nombres: nombresSchema,
@@ -115,8 +123,9 @@ export const editParticipantFormSchema = z
       .min(0, 'No puede ser negativo'),
     notas_internas: z.string(),
   })
-  .refine((data) => data.pases_confirmados <= data.pases_asignados, {
-    error: 'No puede superar los pases asignados',
+  // Total = titular + pases extra
+  .refine((data) => data.pases_confirmados <= data.pases_asignados + 1, {
+    error: 'No puede superar los pases totales (titular + extra)',
     path: ['pases_confirmados'],
   })
 
