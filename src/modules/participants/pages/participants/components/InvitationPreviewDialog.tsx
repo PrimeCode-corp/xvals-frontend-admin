@@ -55,7 +55,6 @@ export function InvitationPreviewDialog({
   sendingEmail,
 }: IInvitationPreviewDialogProps) {
   const [mode, setMode] = useState<PreviewMode>('whatsapp')
-  const fields = useParticipantFields()
 
   return (
     <Dialog
@@ -93,13 +92,9 @@ export function InvitationPreviewDialog({
             <DialogFooter className={styles.dialogFooter}>
               <Button
                 variant="outline"
-                disabled={!fields.correo.active || !participant.correo || sendingEmail}
+                disabled={!participant.correo || sendingEmail}
                 title={
-                  !fields.correo.active
-                    ? 'El correo está desactivado en Ajustes'
-                    : participant.correo
-                      ? `Enviar a ${participant.correo}`
-                      : 'Sin correo registrado'
+                  participant.correo ? `Enviar a ${participant.correo}` : 'Sin correo registrado'
                 }
                 onClick={() => onSendEmail(participant)}
               >
@@ -107,10 +102,7 @@ export function InvitationPreviewDialog({
               </Button>
               <Button
                 variant="whatsapp"
-                disabled={!fields.telefono.active || !participant.telefono || sendingWhatsApp}
-                title={
-                  !fields.telefono.active ? 'El celular está desactivado en Ajustes' : undefined
-                }
+                disabled={!participant.telefono || sendingWhatsApp}
                 onClick={() => onSendWhatsApp(participant)}
               >
                 {sendingWhatsApp ? <Spinner /> : <MessageCircle />} Enviar por WhatsApp
@@ -199,14 +191,12 @@ function ConfirmationDetails({ participant, onCopyLink }: IConfirmationDetailsPr
             {participant.pases_asignados} extra)
           </span>
         </div>
-        {fields.telefono.active && (
-          <div className={styles.detailItem}>
-            <span className={styles.detailLabel}>
-              <Smartphone /> Teléfono
-            </span>
-            <span className={styles.detailValue}>{participant.telefono || '—'}</span>
-          </div>
-        )}
+        <div className={styles.detailItem}>
+          <span className={styles.detailLabel}>
+            <Smartphone /> Teléfono
+          </span>
+          <span className={styles.detailValue}>{participant.telefono || '—'}</span>
+        </div>
         <div className={styles.detailItem}>
           <span className={styles.detailLabel}>Respondió</span>
           <span className={styles.detailValue}>

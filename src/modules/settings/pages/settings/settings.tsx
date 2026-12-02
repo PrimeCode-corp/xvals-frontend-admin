@@ -29,6 +29,7 @@ import {
 } from '../../types/settings.schemas'
 import {
   CONFIGURABLE_FIELDS,
+  isToggleableField,
   PARTICIPANT_FIELD_NAMES,
   toFieldsSettingsFormValues,
 } from '../../utils/participant-fields'
@@ -158,26 +159,32 @@ function FieldsSettingsForm({ settings }: { settings: AppSettings }) {
         </div>
         {CONFIGURABLE_FIELDS.map((field) => {
           const label = FIELD_LABELS[field]
-          const active = values[`${field}_activo`] ?? false
+          // Correo y celular siempre están activos: solo se elige si son obligatorios
+          const toggleable = isToggleableField(field)
+          const active = toggleable ? (values[`${field}_activo`] ?? false) : true
           return (
             <div key={field} className={styles.fieldRow}>
               <div className={styles.fieldText}>
                 <span className={styles.fieldTitle}>{label.title}</span>
                 <span className={styles.fieldDescription}>{label.description}</span>
               </div>
-              <Controller
-                control={control}
-                name={`${field}_activo`}
-                render={({ field: { value, onChange } }) => (
-                  <span className={styles.switchCell}>
-                    <Switch
-                      aria-label={`${label.title}: activo`}
-                      checked={value}
-                      onCheckedChange={onChange}
-                    />
-                  </span>
-                )}
-              />
+              {toggleable ? (
+                <Controller
+                  control={control}
+                  name={`${field}_activo`}
+                  render={({ field: { value, onChange } }) => (
+                    <span className={styles.switchCell}>
+                      <Switch
+                        aria-label={`${label.title}: activo`}
+                        checked={value}
+                        onCheckedChange={onChange}
+                      />
+                    </span>
+                  )}
+                />
+              ) : (
+                <span className={styles.alwaysActive}>Siempre</span>
+              )}
               <Controller
                 control={control}
                 name={`${field}_obligatorio`}
@@ -208,9 +215,9 @@ function FieldsSettingsForm({ settings }: { settings: AppSettings }) {
       <Alert className={styles.note}>
         <Info />
         <AlertDescription>
-          Al desactivar un campo, sus datos ya registrados se ocultan pero no se borran. Si lo
-          vuelves a activar, aparecen de nuevo. El correo o el celular (al menos uno) debe estar
-          activo y ser obligatorio.
+          Al desactivar el DNI o el apellido materno, sus datos ya registrados se ocultan pero no se
+          borran. Si lo vuelves a activar, aparecen de nuevo. El correo y el celular siempre se
+          piden, y al menos uno debe ser obligatorio.
         </AlertDescription>
       </Alert>
 

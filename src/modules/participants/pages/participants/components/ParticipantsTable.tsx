@@ -232,9 +232,8 @@ export function ParticipantsTable({
 
 /** Buscador: solo menciona los campos activos. */
 function searchPlaceholder(fields: ParticipantFieldsConfig) {
-  const parts = ['nombre']
-  if (fields.telefono.active) parts.push('teléfono')
-  if (fields.correo.active) parts.push('correo')
+  // Correo y celular siempre están activos; el DNI se puede desactivar
+  const parts = ['nombre', 'teléfono', 'correo']
   if (fields.dni.active) parts.push('DNI')
   const last = parts.pop()
   return `Buscar por ${parts.length ? `${parts.join(', ')} o ${last}` : last}`
@@ -311,13 +310,12 @@ function ParticipantRow({
       </TableCell>
       <TableCell>
         <div className={styles.stack}>
-          {fields.telefono.active &&
-            (p.telefono ? (
-              <span className={styles.mono}>{p.telefono}</span>
-            ) : (
-              <span className={styles.muted}>Sin teléfono</span>
-            ))}
-          {fields.correo.active && <span className={styles.sub}>{p.correo || 'Sin correo'}</span>}
+          {p.telefono ? (
+            <span className={styles.mono}>{p.telefono}</span>
+          ) : (
+            <span className={styles.muted}>Sin teléfono</span>
+          )}
+          <span className={styles.sub}>{p.correo || 'Sin correo'}</span>
         </div>
       </TableCell>
       <TableCell className={styles.passes}>
@@ -335,7 +333,7 @@ function ParticipantRow({
         </div>
       </TableCell>
       <TableCell>
-        <ParticipantDeliveries participant={p} fields={fields} {...actions} />
+        <ParticipantDeliveries participant={p} {...actions} />
       </TableCell>
       <TableCell className={styles.actionsCell}>
         <ParticipantRowActions participant={p} {...actions} />

@@ -52,17 +52,18 @@ describe('SettingsPage', () => {
     )
   })
 
-  it('exige que el correo o el celular sea activo y obligatorio', async () => {
+  it('correo y celular no se desactivan, y al menos uno debe ser obligatorio', async () => {
     const { user } = await renderSettings()
 
-    await user.click(screen.getByRole('switch', { name: 'Correo electrónico: activo' }))
+    expect(
+      screen.queryByRole('switch', { name: 'Correo electrónico: activo' }),
+    ).not.toBeInTheDocument()
+    await user.click(screen.getByRole('switch', { name: 'Correo electrónico: obligatorio' }))
     await user.click(screen.getByRole('switch', { name: 'Celular / WhatsApp: obligatorio' }))
     await user.click(screen.getByRole('button', { name: 'Guardar cambios' }))
 
     expect(
-      await screen.findByText(
-        'El correo o el celular (al menos uno) debe estar activo y ser obligatorio.',
-      ),
+      await screen.findByText('El correo o el celular (al menos uno) debe ser obligatorio.'),
     ).toBeInTheDocument()
   })
 })

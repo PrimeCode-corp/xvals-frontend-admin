@@ -290,9 +290,7 @@ export const TEST_SETTINGS: AppSettings = {
   dni_obligatorio: true,
   ap_materno_activo: true,
   ap_materno_obligatorio: false,
-  correo_activo: true,
   correo_obligatorio: true,
-  telefono_activo: true,
   telefono_obligatorio: true,
   actualizado_en: '2026-11-30T12:00:00Z',
 }
@@ -310,12 +308,10 @@ export const settingsHandler = http.get(apiUrl('/configuracion/'), () =>
 
 export const updateSettingsHandler = http.patch(apiUrl('/configuracion/'), async ({ request }) => {
   const settings = { ...TEST_SETTINGS, ...((await request.json()) as Partial<AppSettings>) }
-  const contact =
-    (settings.correo_activo && settings.correo_obligatorio) ||
-    (settings.telefono_activo && settings.telefono_obligatorio)
-  if (!contact) {
+  // Correo y celular siempre están activos: al menos uno debe ser obligatorio
+  if (!settings.correo_obligatorio && !settings.telefono_obligatorio) {
     return HttpResponse.json(
-      { contacto: ['El correo o el celular (al menos uno) debe estar activo y ser obligatorio.'] },
+      { contacto: ['El correo o el celular (al menos uno) debe ser obligatorio.'] },
       { status: 400 },
     )
   }

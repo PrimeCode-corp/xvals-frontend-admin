@@ -14,7 +14,9 @@ export {
   CONFIGURABLE_FIELDS,
   DEFAULT_PARTICIPANT_FIELDS,
   PARTICIPANT_FIELD_NAMES,
+  TOGGLEABLE_FIELDS,
   formatFieldNames,
+  isToggleableField,
   toParticipantFields,
 } from './utils/participant-fields'
 
@@ -22,6 +24,7 @@ export {
 export {
   appSettingsSchema,
   configurableFieldSchema,
+  toggleableFieldSchema,
   fieldsSettingsFormSchema,
   CONTACT_RULE_MESSAGE,
 } from './types/settings.schemas'
@@ -31,5 +34,6 @@ export type {
   FieldsSettingsFormValues,
   IFieldConfig,
   ParticipantFieldsConfig,
+  ToggleableField,
   UpdateAppSettingsRequest,
 } from './types/settings.schemas'

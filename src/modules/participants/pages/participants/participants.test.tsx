@@ -96,17 +96,6 @@ describe('ParticipantsPage', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
   })
 
-  it('con el celular inactivo en Ajustes, el formulario no lo muestra', async () => {
-    server.use(settingsHandlerWith({ telefono_activo: false }))
-    const { user } = await renderPage()
-
-    await user.click(screen.getAllByRole('button', { name: 'Nuevo participante' })[0])
-    await waitFor(() =>
-      expect(screen.queryByLabelText('Celular / WhatsApp *')).not.toBeInTheDocument(),
-    )
-    expect(screen.getByLabelText('Correo electrónico *')).toBeInTheDocument()
-  })
-
   it('sin solicitar DNI, el formulario no lo muestra ni lo exige', async () => {
     server.use(settingsWithoutDniHandler)
     const { user } = await renderPage()

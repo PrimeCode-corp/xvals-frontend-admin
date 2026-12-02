@@ -15,6 +15,7 @@ export const settingsStyles = {
   fieldTitle: cn('font-semibold text-foreground'),
   fieldDescription: cn('text-[13px] text-muted-foreground'),
   switchCell: cn('flex justify-center'),
+  alwaysActive: cn('text-center text-[12px] text-muted-foreground'),
   fixedNote: cn('text-[13px] text-muted-foreground'),
   note: cn('mt-4'),
   missingRow: cn('flex flex-wrap items-center justify-between gap-3'),

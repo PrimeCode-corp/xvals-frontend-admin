@@ -3,6 +3,7 @@ import type {
   ConfigurableField,
   FieldsSettingsFormValues,
   ParticipantFieldsConfig,
+  ToggleableField,
 } from '../types/settings.schemas'
 
 /** Valores por defecto del backend: todo activo y obligatorio, salvo el apellido materno. */
@@ -20,17 +21,24 @@ export const CONFIGURABLE_FIELDS: readonly ConfigurableField[] = [
   'telefono',
 ]
 
+/** Campos con interruptor "Activo" (correo y celular siempre están activos). */
+export const TOGGLEABLE_FIELDS: readonly ToggleableField[] = ['dni', 'ap_materno']
+
+export function isToggleableField(field: ConfigurableField): field is ToggleableField {
+  return (TOGGLEABLE_FIELDS as readonly string[]).includes(field)
+}
+
 /** Activo/obligatorio efectivo de cada campo (inactivo ⇒ no obligatorio). */
 export function toParticipantFields(settings: AppSettings): ParticipantFieldsConfig {
-  const field = (name: ConfigurableField) => {
+  const toggleable = (name: ToggleableField) => {
     const active = settings[`${name}_activo`]
     return { active, required: active && settings[`${name}_obligatorio`] }
   }
   return {
-    dni: field('dni'),
-    ap_materno: field('ap_materno'),
-    correo: field('correo'),
-    telefono: field('telefono'),
+    dni: toggleable('dni'),
+    ap_materno: toggleable('ap_materno'),
+    correo: { active: true, required: settings.correo_obligatorio },
+    telefono: { active: true, required: settings.telefono_obligatorio },
   }
 }
 
@@ -41,9 +49,7 @@ export function toFieldsSettingsFormValues(settings: AppSettings): FieldsSetting
     dni_obligatorio: settings.dni_obligatorio,
     ap_materno_activo: settings.ap_materno_activo,
     ap_materno_obligatorio: settings.ap_materno_obligatorio,
-    correo_activo: settings.correo_activo,
     correo_obligatorio: settings.correo_obligatorio,
-    telefono_activo: settings.telefono_activo,
     telefono_obligatorio: settings.telefono_obligatorio,
   }
 }
