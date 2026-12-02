@@ -18,15 +18,14 @@ export const participantsStyles = {
   personText: cn('min-w-0'),
   title: cn('font-semibold text-foreground'),
   sub: cn('mt-px max-w-[260px] truncate text-xs text-muted-foreground'),
-  stack: cn('flex flex-col items-start gap-1.5'),
-  // Teléfono y correo, con la misma separación que nombre y DNI
-  contact: cn('flex flex-col items-start'),
+  // Contenido apilado de las celdas: misma separación que nombre y DNI (el `mt-px` de `sub`)
+  stack: cn('flex flex-col items-start'),
   mono: cn('font-mono text-[12.5px] text-foreground'),
   muted: cn('text-faint'),
   passes: cn('min-w-24'),
-  passesNumbers: cn('font-semibold text-foreground tabular-nums'),
-  passesTotal: cn('font-medium text-faint'),
-  meter: cn('mt-1.5 w-20 rounded-[4px] [&_[data-slot=progress-indicator]]:bg-success-solid'),
+  // Destaca la cantidad de pases extra; los confirmados van atenuados
+  passesNumbers: cn('font-medium text-faint tabular-nums'),
+  passesTotal: cn('font-semibold text-foreground'),
   channelLine: cn('inline-flex items-center gap-1'),
   actionsCell: cn('text-right'),
   rowActions: cn('inline-flex items-center justify-end gap-0.5'),

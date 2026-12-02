@@ -9,7 +9,6 @@ import { Button } from '@/shared/components/ui/button'
 import { Card } from '@/shared/components/ui/card'
 import { Checkbox } from '@/shared/components/ui/checkbox'
 import { InputGroup, InputGroupAddon, InputGroupInput } from '@/shared/components/ui/input-group'
-import { Progress } from '@/shared/components/ui/progress'
 import {
   Table,
   TableBody,
@@ -145,7 +144,7 @@ export function ParticipantsTable({
             </TableHead>
             <TableHead>Invitado</TableHead>
             <TableHead>Contacto</TableHead>
-            <TableHead>Pases extra</TableHead>
+            <TableHead title="Pases extra">Pases +</TableHead>
             <TableHead>Confirmación</TableHead>
             <TableHead>Envíos</TableHead>
             <TableHead className={styles.actionsCell}>Acciones</TableHead>
@@ -239,7 +238,7 @@ function ParticipantRow({
         </div>
       </TableCell>
       <TableCell>
-        <div className={styles.contact}>
+        <div className={styles.stack}>
           {p.telefono ? (
             <span className={styles.mono}>{p.telefono}</span>
           ) : (
@@ -249,15 +248,12 @@ function ParticipantRow({
         </div>
       </TableCell>
       <TableCell className={styles.passes}>
-        <div className={styles.passesNumbers}>
-          {confirmed} <span className={styles.passesTotal}>/ {p.pases_asignados}</span>
+        <div
+          className={styles.passesNumbers}
+          title={`${confirmed} de ${p.pases_asignados} pases extra confirmados`}
+        >
+          {confirmed} / <span className={styles.passesTotal}>{p.pases_asignados}</span>
         </div>
-        <Progress
-          className={styles.meter}
-          value={confirmed}
-          max={p.pases_asignados || 1}
-          aria-label={`${confirmed} de ${p.pases_asignados} pases extra confirmados`}
-        />
       </TableCell>
       <TableCell>
         <div className={styles.stack}>
