@@ -3,7 +3,7 @@ import { useState } from 'react'
 
 import { DEFAULT_WABA_TEMPLATE, useWabaConfig } from '@/modules/integrations'
 import { buildInvitationUrl } from '@/modules/invitation'
-import { useRequireDni } from '@/modules/settings'
+import { useParticipantFields } from '@/modules/settings'
 import { Callout } from '@/shared/components/callout'
 import { SegmentedControl } from '@/shared/components/segmented-control'
 import { ToneBadge } from '@/shared/components/tone-badge'
@@ -55,6 +55,7 @@ export function InvitationPreviewDialog({
   sendingEmail,
 }: IInvitationPreviewDialogProps) {
   const [mode, setMode] = useState<PreviewMode>('whatsapp')
+  const fields = useParticipantFields()
 
   return (
     <Dialog
@@ -92,9 +93,13 @@ export function InvitationPreviewDialog({
             <DialogFooter className={styles.dialogFooter}>
               <Button
                 variant="outline"
-                disabled={!participant.correo || sendingEmail}
+                disabled={!fields.correo.active || !participant.correo || sendingEmail}
                 title={
-                  participant.correo ? `Enviar a ${participant.correo}` : 'Sin correo registrado'
+                  !fields.correo.active
+                    ? 'El correo está desactivado en Ajustes'
+                    : participant.correo
+                      ? `Enviar a ${participant.correo}`
+                      : 'Sin correo registrado'
                 }
                 onClick={() => onSendEmail(participant)}
               >
@@ -102,7 +107,10 @@ export function InvitationPreviewDialog({
               </Button>
               <Button
                 variant="whatsapp"
-                disabled={!participant.telefono || sendingWhatsApp}
+                disabled={!fields.telefono.active || !participant.telefono || sendingWhatsApp}
+                title={
+                  !fields.telefono.active ? 'El celular está desactivado en Ajustes' : undefined
+                }
                 onClick={() => onSendWhatsApp(participant)}
               >
                 {sendingWhatsApp ? <Spinner /> : <MessageCircle />} Enviar por WhatsApp
@@ -173,7 +181,7 @@ interface IConfirmationDetailsProps {
 
 function ConfirmationDetails({ participant, onCopyLink }: IConfirmationDetailsProps) {
   const url = buildInvitationUrl(participant.token)
-  const requireDni = useRequireDni()
+  const fields = useParticipantFields()
 
   return (
     <>
@@ -191,12 +199,14 @@ function ConfirmationDetails({ participant, onCopyLink }: IConfirmationDetailsPr
             {participant.pases_asignados} extra)
           </span>
         </div>
-        <div className={styles.detailItem}>
-          <span className={styles.detailLabel}>
-            <Smartphone /> Teléfono
-          </span>
-          <span className={styles.detailValue}>{participant.telefono || '—'}</span>
-        </div>
+        {fields.telefono.active && (
+          <div className={styles.detailItem}>
+            <span className={styles.detailLabel}>
+              <Smartphone /> Teléfono
+            </span>
+            <span className={styles.detailValue}>{participant.telefono || '—'}</span>
+          </div>
+        )}
         <div className={styles.detailItem}>
           <span className={styles.detailLabel}>Respondió</span>
           <span className={styles.detailValue}>
@@ -237,7 +247,7 @@ function ConfirmationDetails({ participant, onCopyLink }: IConfirmationDetailsPr
               <TableRow>
                 <TableHead>Pase</TableHead>
                 <TableHead>Nombre</TableHead>
-                {requireDni && <TableHead>DNI</TableHead>}
+                {fields.dni.active && <TableHead>DNI</TableHead>}
                 <TableHead>Nacimiento</TableHead>
                 <TableHead>Edad</TableHead>
               </TableRow>
@@ -256,7 +266,9 @@ function ConfirmationDetails({ participant, onCopyLink }: IConfirmationDetailsPr
                   <TableCell className={styles.title}>
                     {pase.nombre_completo || <span className={styles.muted}>Sin nombre</span>}
                   </TableCell>
-                  {requireDni && <TableCell className={styles.mono}>{pase.dni || '—'}</TableCell>}
+                  {fields.dni.active && (
+                    <TableCell className={styles.mono}>{pase.dni || '—'}</TableCell>
+                  )}
                   <TableCell>{pase.fecha_nacimiento || '—'}</TableCell>
                   <TableCell>{pase.edad ?? '—'}</TableCell>
                 </TableRow>

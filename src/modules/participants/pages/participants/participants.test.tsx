@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 
 import {
   createParticipantInvalidPhoneHandler,
+  settingsHandlerWith,
   settingsWithoutDniHandler,
 } from '@/test/msw/handlers'
 import { server } from '@/test/msw/server'
@@ -49,9 +50,9 @@ describe('ParticipantsPage', () => {
     expect(await screen.findByText('Los nombres son obligatorios')).toBeInTheDocument()
     expect(screen.getByText('El apellido paterno es obligatorio')).toBeInTheDocument()
     expect(screen.getByText('El DNI es obligatorio')).toBeInTheDocument()
-    // Correo y celular: basta uno, el error se marca en ambos
-    expect(screen.getAllByText('Ingresa el correo o el celular (al menos uno).')).toHaveLength(2)
-    expect(screen.getByLabelText('Correo electrónico')).toHaveAttribute('aria-invalid', 'true')
+    // Por defecto, correo y celular son obligatorios
+    expect(screen.getByText('El correo es obligatorio')).toBeInTheDocument()
+    expect(screen.getByText('El celular es obligatorio')).toBeInTheDocument()
     expect(screen.getByLabelText('Nombres *')).toHaveAttribute('aria-invalid', 'true')
     // El apellido materno es opcional
     expect(screen.getByLabelText('Apellido materno')).not.toHaveAttribute('aria-invalid', 'true')
@@ -64,21 +65,35 @@ describe('ParticipantsPage', () => {
     await user.click(screen.getAllByRole('button', { name: 'Nuevo participante' })[0])
     await user.type(screen.getByLabelText('Nombres *'), 'Diego')
     await user.type(screen.getByLabelText('Apellido paterno *'), 'Paz')
-    await user.type(screen.getByLabelText('Celular / WhatsApp'), celular)
-    await user.type(screen.getByLabelText('Correo electrónico'), 'diego@correo.com')
+    await user.type(screen.getByLabelText('Celular / WhatsApp *'), celular)
+    await user.type(screen.getByLabelText('Correo electrónico *'), 'diego@correo.com')
   }
 
-  it('acepta solo el celular, sin correo', async () => {
+  it('con el correo opcional en Ajustes, registra solo con el celular', async () => {
+    server.use(settingsHandlerWith({ correo_obligatorio: false }))
     const { user } = await renderPage()
 
     await user.click(screen.getAllByRole('button', { name: 'Nuevo participante' })[0])
+    // Sin asterisco: el correo no es obligatorio
+    expect(await screen.findByLabelText('Correo electrónico')).toBeInTheDocument()
     await user.type(screen.getByLabelText('Nombres *'), 'Elsa')
     await user.type(screen.getByLabelText('Apellido paterno *'), 'Ríos')
-    await user.type(screen.getByLabelText('Celular / WhatsApp'), '987000222')
+    await user.type(screen.getByLabelText('Celular / WhatsApp *'), '987000222')
     await user.type(screen.getByLabelText('DNI *'), '87654321')
     await user.click(screen.getByRole('button', { name: 'Registrar' }))
 
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+  })
+
+  it('con el celular inactivo en Ajustes, el formulario no lo muestra', async () => {
+    server.use(settingsHandlerWith({ telefono_activo: false }))
+    const { user } = await renderPage()
+
+    await user.click(screen.getAllByRole('button', { name: 'Nuevo participante' })[0])
+    await waitFor(() =>
+      expect(screen.queryByLabelText('Celular / WhatsApp *')).not.toBeInTheDocument(),
+    )
+    expect(screen.getByLabelText('Correo electrónico *')).toBeInTheDocument()
   })
 
   it('sin solicitar DNI, el formulario no lo muestra ni lo exige', async () => {
@@ -208,6 +223,6 @@ describe('ParticipantsPage', () => {
     await user.click(screen.getByRole('button', { name: 'Registrar' }))
 
     expect(await screen.findByText('Número de celular no válido.')).toBeInTheDocument()
-    expect(screen.getByLabelText('Celular / WhatsApp')).toHaveAttribute('aria-invalid', 'true')
+    expect(screen.getByLabelText('Celular / WhatsApp *')).toHaveAttribute('aria-invalid', 'true')
   })
 })

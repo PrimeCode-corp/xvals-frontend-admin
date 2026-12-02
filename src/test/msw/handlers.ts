@@ -279,9 +279,24 @@ export const assistantErrorHandler = http.post(apiUrl('/chat/'), () => HttpRespo
 
 // ---------- Configuración ----------
 
+/** Valores por defecto del backend: todo activo y obligatorio, salvo el apellido materno. */
 export const TEST_SETTINGS: AppSettings = {
-  solicitar_dni: true,
+  dni_activo: true,
+  dni_obligatorio: true,
+  ap_materno_activo: true,
+  ap_materno_obligatorio: false,
+  correo_activo: true,
+  correo_obligatorio: true,
+  telefono_activo: true,
+  telefono_obligatorio: true,
   actualizado_en: '2026-11-30T12:00:00Z',
+}
+
+/** Configuración con cambios. Úsalo con `server.use(...)`. */
+export function settingsHandlerWith(changes: Partial<AppSettings>) {
+  return http.get(apiUrl('/configuracion/'), () =>
+    HttpResponse.json({ ...TEST_SETTINGS, ...changes }),
+  )
 }
 
 export const settingsHandler = http.get(apiUrl('/configuracion/'), () =>
@@ -289,14 +304,21 @@ export const settingsHandler = http.get(apiUrl('/configuracion/'), () =>
 )
 
 export const updateSettingsHandler = http.patch(apiUrl('/configuracion/'), async ({ request }) => {
-  const body = (await request.json()) as Partial<AppSettings>
-  return HttpResponse.json({ ...TEST_SETTINGS, ...body })
+  const settings = { ...TEST_SETTINGS, ...((await request.json()) as Partial<AppSettings>) }
+  const contact =
+    (settings.correo_activo && settings.correo_obligatorio) ||
+    (settings.telefono_activo && settings.telefono_obligatorio)
+  if (!contact) {
+    return HttpResponse.json(
+      { contacto: ['El correo o el celular (al menos uno) debe estar activo y ser obligatorio.'] },
+      { status: 400 },
+    )
+  }
+  return HttpResponse.json(settings)
 })
 
-/** Configuración sin solicitar DNI. Úsalo con `server.use(...)`. */
-export const settingsWithoutDniHandler = http.get(apiUrl('/configuracion/'), () =>
-  HttpResponse.json({ ...TEST_SETTINGS, solicitar_dni: false }),
-)
+/** Configuración sin DNI. Úsalo con `server.use(...)`. */
+export const settingsWithoutDniHandler = settingsHandlerWith({ dni_activo: false })
 
 /** Handlers por defecto: el camino feliz. Los casos de error se sobrescriben por test. */
 export const handlers = [

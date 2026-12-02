@@ -3,7 +3,7 @@ import { CircleCheck, UserRoundPen } from 'lucide-react'
 import { useForm } from 'react-hook-form'
 import { toast } from 'sonner'
 
-import { useRequireDni } from '@/modules/settings'
+import { useParticipantFields } from '@/modules/settings'
 import { getFieldErrors } from '@/shared/api-client'
 import { Button } from '@/shared/components/ui/button'
 import { Dialog, DialogClose, DialogContent, DialogFooter } from '@/shared/components/ui/dialog'
@@ -22,8 +22,7 @@ import { EDITABLE_STATUS_OPTIONS } from '../../../constants/participants.status'
 import { useUpdateParticipant } from '../../../hooks/useUpdateParticipant'
 import {
   type EditParticipantFormValues,
-  editParticipantFormSchema,
-  editParticipantFormSchemaWithoutDni,
+  getEditParticipantFormSchema,
   type Participant,
 } from '../../../types/participants.schemas'
 import { participantsStyles as styles } from '../participants.styles'
@@ -70,7 +69,7 @@ interface IEditParticipantFormProps {
 
 function EditParticipantForm({ participant, onDone }: IEditParticipantFormProps) {
   const update = useUpdateParticipant()
-  const requireDni = useRequireDni()
+  const fields = useParticipantFields()
 
   const {
     register,
@@ -78,9 +77,8 @@ function EditParticipantForm({ participant, onDone }: IEditParticipantFormProps)
     setError,
     formState: { errors },
   } = useForm<EditParticipantFormValues>({
-    resolver: zodResolver(
-      requireDni ? editParticipantFormSchema : editParticipantFormSchemaWithoutDni,
-    ),
+    // Schema según los campos activos/obligatorios de Ajustes (memoizado por configuración)
+    resolver: zodResolver(getEditParticipantFormSchema(fields)),
     defaultValues: toFormValues(participant),
   })
 
@@ -114,7 +112,7 @@ function EditParticipantForm({ participant, onDone }: IEditParticipantFormProps)
             idPrefix="edit"
             register={register}
             errors={errors}
-            requireDni={requireDni}
+            fields={fields}
           />
 
           <Field data-invalid={!!errors.estado}>

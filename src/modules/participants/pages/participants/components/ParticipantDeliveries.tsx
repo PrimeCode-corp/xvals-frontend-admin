@@ -1,5 +1,6 @@
 import { Mail, MessageCircle } from 'lucide-react'
 
+import type { ParticipantFieldsConfig } from '@/modules/settings'
 import { Button } from '@/shared/components/ui/button'
 import { Spinner } from '@/shared/components/ui/spinner'
 import { cn } from '@/shared/utils/cn'
@@ -12,11 +13,16 @@ import type { IParticipantActions } from './ParticipantRowActions'
 type IParticipantDeliveriesProps = Pick<
   IParticipantActions,
   'onSendWhatsApp' | 'onSendEmail' | 'sendingWhatsAppId' | 'sendingEmailId'
-> & { participant: Participant }
+> & {
+  participant: Participant
+  /** Ajustes: si el celular o el correo están inactivos, su canal queda deshabilitado. */
+  fields: ParticipantFieldsConfig
+}
 
 /** Columna "Envíos": el ícono de cada canal envía la invitación y el badge muestra su estado. */
 export function ParticipantDeliveries({
   participant: p,
+  fields,
   onSendWhatsApp,
   onSendEmail,
   sendingWhatsAppId,
@@ -24,6 +30,16 @@ export function ParticipantDeliveries({
 }: IParticipantDeliveriesProps) {
   const sendingWhatsApp = sendingWhatsAppId === p.id
   const sendingEmail = sendingEmailId === p.id
+  const whatsappTitle = !fields.telefono.active
+    ? 'El celular está desactivado en Ajustes'
+    : p.telefono
+      ? 'Enviar invitación por WhatsApp'
+      : 'Sin teléfono registrado'
+  const emailTitle = !fields.correo.active
+    ? 'El correo está desactivado en Ajustes'
+    : p.correo
+      ? `Enviar invitación a ${p.correo}`
+      : 'Sin correo registrado'
 
   return (
     <div className={styles.channels}>
@@ -32,9 +48,9 @@ export function ParticipantDeliveries({
           variant="ghost"
           size="icon-xs"
           className={cn(styles.iconButton, styles.whatsappButton)}
-          title={p.telefono ? 'Enviar invitación por WhatsApp' : 'Sin teléfono registrado'}
+          title={whatsappTitle}
           aria-label={`Enviar invitación por WhatsApp a ${p.nombre_completo}`}
-          disabled={!p.telefono || sendingWhatsApp}
+          disabled={!fields.telefono.active || !p.telefono || sendingWhatsApp}
           onClick={() => onSendWhatsApp(p)}
         >
           {sendingWhatsApp ? <Spinner /> : <MessageCircle />}
@@ -51,9 +67,9 @@ export function ParticipantDeliveries({
           variant="ghost"
           size="icon-xs"
           className={cn(styles.iconButton, styles.primaryButton)}
-          title={p.correo ? `Enviar invitación a ${p.correo}` : 'Sin correo registrado'}
+          title={emailTitle}
           aria-label={`Enviar invitación por correo a ${p.nombre_completo}`}
-          disabled={!p.correo || sendingEmail}
+          disabled={!fields.correo.active || !p.correo || sendingEmail}
           onClick={() => onSendEmail(p)}
         >
           {sendingEmail ? <Spinner /> : <Mail />}

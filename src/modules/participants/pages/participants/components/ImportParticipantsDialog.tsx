@@ -3,7 +3,7 @@ import { CircleAlert, CircleCheck, FileUp, Trash2, Upload } from 'lucide-react'
 import { useState } from 'react'
 import { useFieldArray, useForm } from 'react-hook-form'
 
-import { useRequireDni } from '@/modules/settings'
+import { type ParticipantFieldsConfig, useParticipantFields } from '@/modules/settings'
 import { Alert, AlertDescription, AlertTitle } from '@/shared/components/ui/alert'
 import { Button } from '@/shared/components/ui/button'
 import { Dialog, DialogClose, DialogContent, DialogFooter } from '@/shared/components/ui/dialog'
@@ -21,8 +21,7 @@ import {
 import { useImportParticipants } from '../../../hooks/useImportParticipants'
 import {
   type ImportFixFormValues,
-  importFixFormSchema,
-  importFixFormSchemaWithoutDni,
+  getImportFixFormSchema,
   type ImportResult,
 } from '../../../types/participants.schemas'
 import { participantsStyles as styles } from '../participants.styles'
@@ -38,6 +37,20 @@ const COLUMNS: { field: RowField; label: string; inputMode?: 'numeric' | 'email'
   { field: 'correo', label: 'Correo', inputMode: 'email' },
   { field: 'telefono', label: 'Teléfono', inputMode: 'tel' },
 ]
+
+/** Columnas del Excel según Ajustes: obligatorias, opcionales; las inactivas no van. */
+function importColumnsHelp(fields: ParticipantFieldsConfig): string {
+  const column = (name: string, field: keyof ParticipantFieldsConfig) =>
+    fields[field].active ? [fields[field].required ? name : `${name} (opcional)`] : []
+  return [
+    ...column('DNI', 'dni'),
+    'NOMBRE',
+    'APELLIDO PATERNO',
+    ...column('APELLIDO MATERNO', 'ap_materno'),
+    ...column('CORREO', 'correo'),
+    ...column('TELEFONO', 'telefono'),
+  ].join(', ')
+}
 
 interface ISummary {
   total: number
@@ -56,9 +69,11 @@ interface IImportParticipantsDialogProps {
  */
 export function ImportParticipantsDialog({ open, onOpenChange }: IImportParticipantsDialogProps) {
   const importMutation = useImportParticipants()
-  const requireDni = useRequireDni()
-  // Sin solicitar DNI, la columna no se muestra (el backend la ignora si viene en el Excel)
-  const columns = requireDni ? COLUMNS : COLUMNS.filter((c) => c.field !== 'dni')
+  const fieldsConfig = useParticipantFields()
+  // Solo las columnas de campos activos (el backend ignora las inactivas si vienen en el Excel)
+  const columns = COLUMNS.filter(
+    (c) => !(c.field in fieldsConfig) || fieldsConfig[c.field as keyof typeof fieldsConfig].active,
+  )
   const [file, setFile] = useState<File | null>(null)
   const [summary, setSummary] = useState<ISummary | null>(null)
   // Errores generales de una fila (no ligados a un campo), por índice en la vista previa
@@ -72,7 +87,7 @@ export function ImportParticipantsDialog({ open, onOpenChange }: IImportParticip
     setError,
     formState: { errors },
   } = useForm<ImportFixFormValues>({
-    resolver: zodResolver(requireDni ? importFixFormSchema : importFixFormSchemaWithoutDni),
+    resolver: zodResolver(getImportFixFormSchema(fieldsConfig)),
     defaultValues: { filas: [] },
   })
   const { fields, remove } = useFieldArray({ control, name: 'filas' })
@@ -84,6 +99,7 @@ export function ImportParticipantsDialog({ open, onOpenChange }: IImportParticip
         fila,
         ...datos,
         dni: datos.dni ?? '',
+        ap_materno: datos.ap_materno ?? '',
         correo: datos.correo ?? '',
         telefono: datos.telefono ?? '',
       })),
@@ -159,7 +175,7 @@ export function ImportParticipantsDialog({ open, onOpenChange }: IImportParticip
         <DialogHeading
           icon={FileUp}
           title="Importar participantes"
-          description={`Usa el mismo formato del Excel exportado: ${requireDni ? 'DNI, ' : ''}NOMBRE, APELLIDO PATERNO, APELLIDO MATERNO (opcional), CORREO y TELEFONO (opcionales, pero cada fila necesita al menos uno).`}
+          description={`Usa el mismo formato del Excel exportado: ${importColumnsHelp(fieldsConfig)}.`}
         />
 
         {!summary ? (
@@ -173,10 +189,8 @@ export function ImportParticipantsDialog({ open, onOpenChange }: IImportParticip
               />
               <p className={styles.importHint}>
                 Las filas correctas se registran directo. Las que tengan errores o datos faltantes
-                podrás corregirlas aquí mismo.{' '}
-                {requireDni
-                  ? 'Los DNI ya registrados se omiten.'
-                  : 'Los participantes ya registrados (mismo nombre y correo o celular) se omiten.'}
+                podrás corregirlas aquí mismo. Los participantes ya registrados (mismo DNI, o mismo
+                nombre y correo o celular) se omiten.
               </p>
             </div>
             <DialogFooter className={styles.dialogFooter}>
@@ -286,7 +300,8 @@ export function ImportParticipantsDialog({ open, onOpenChange }: IImportParticip
                 <ul>
                   {summary.omitidos.map((o) => (
                     <li key={o.fila}>
-                      Fila {o.fila} · {requireDni && o.datos.dni ? `DNI ${o.datos.dni} · ` : ''}
+                      Fila {o.fila} ·{' '}
+                      {fieldsConfig.dni.active && o.datos.dni ? `DNI ${o.datos.dni} · ` : ''}
                       {o.datos.nombres} {o.datos.ap_paterno}
                     </li>
                   ))}

@@ -2,6 +2,8 @@ import { useQuery } from '@tanstack/react-query'
 
 import { settingsKeys } from '../constants/settings.keys'
 import { settingsService } from '../services/settings.service'
+import type { ParticipantFieldsConfig } from '../types/settings.schemas'
+import { DEFAULT_PARTICIPANT_FIELDS, toParticipantFields } from '../utils/participant-fields'
 
 /** Configuración general del evento (`GET /configuracion/`). */
 export function useAppSettings() {
@@ -13,10 +15,10 @@ export function useAppSettings() {
 }
 
 /**
- * Si el panel pide el DNI de los participantes. Mientras carga (o si falla) vale `true`,
- * que es el comportamiento por defecto del backend.
+ * Qué campos del participante están activos y cuáles son obligatorios (DNI, apellido materno,
+ * correo y celular). Mientras carga (o si falla) usa los valores por defecto del backend.
  */
-export function useRequireDni(): boolean {
+export function useParticipantFields(): ParticipantFieldsConfig {
   const { data } = useAppSettings()
-  return data?.solicitar_dni ?? true
+  return data ? toParticipantFields(data) : DEFAULT_PARTICIPANT_FIELDS
 }

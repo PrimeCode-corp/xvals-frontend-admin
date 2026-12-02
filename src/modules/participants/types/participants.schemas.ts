@@ -1,5 +1,11 @@
 import { z } from 'zod'
 
+import {
+  DEFAULT_PARTICIPANT_FIELDS,
+  type IFieldConfig,
+  type ParticipantFieldsConfig,
+} from '@/modules/settings'
+
 // Estados
 
 export const participantStatusSchema = z.enum(['pendiente', 'confirmado', 'rechazado', 'cancelado'])
@@ -69,52 +75,53 @@ export const deleteManyResultSchema = z.object({ eliminados: z.number() })
 
 // Formularios
 
-// Obligatorios: nombres, apellido paterno, correo o celular (al menos uno) y, si se solicita,
-// el DNI (el materno es opcional). Cada formulario tiene dos variantes: con y sin DNI.
+// Siempre obligatorios: nombres y apellido paterno. DNI, apellido materno, correo y celular se
+// configuran en Ajustes (activo/obligatorio): los schemas se arman según esa configuración.
 const nombresSchema = z.string().trim().min(1, 'Los nombres son obligatorios').max(60)
 const apPaternoSchema = z.string().trim().min(1, 'El apellido paterno es obligatorio').max(40)
-const apMaternoSchema = z.string().trim().max(40)
 const emailFormat = z.email()
-/** Opcional por separado: vacío o un correo válido. */
-const correoSchema = z
-  .string()
-  .trim()
-  .refine((value) => value === '' || emailFormat.safeParse(value).success, {
+const DNI_REGEX = /^[0-9]{8}$/
+
+/** Un campo inactivo no se valida: se oculta y el backend lo ignora. */
+const inactiveFieldSchema = z.string()
+
+function dniFieldSchema({ active, required }: IFieldConfig) {
+  if (!active) return inactiveFieldSchema
+  const base = z.string().trim()
+  if (required) {
+    return base.min(1, 'El DNI es obligatorio').regex(DNI_REGEX, 'El DNI debe tener 8 dígitos')
+  }
+  return base.refine((value) => value === '' || DNI_REGEX.test(value), {
+    error: 'El DNI debe tener 8 dígitos',
+  })
+}
+
+function apMaternoFieldSchema({ active, required }: IFieldConfig) {
+  if (!active) return inactiveFieldSchema
+  const base = z.string().trim().max(40)
+  return required ? base.min(1, 'El apellido materno es obligatorio') : base
+}
+
+function correoFieldSchema({ active, required }: IFieldConfig) {
+  if (!active) return inactiveFieldSchema
+  const base = z.string().trim()
+  if (required) {
+    return base
+      .min(1, 'El correo es obligatorio')
+      .pipe(z.email({ error: 'Ingresa un correo válido' }))
+  }
+  return base.refine((value) => value === '' || emailFormat.safeParse(value).success, {
     error: 'Ingresa un correo válido',
   })
-/** Opcional por separado. El backend lo normaliza a E.164 (+51…). */
-const telefonoSchema = z.string().trim()
-
-export const CONTACT_REQUIRED_MESSAGE = 'Ingresa el correo o el celular (al menos uno).'
-
-/** Correo o celular: al menos uno con dato. */
-function hasContact(data: unknown): boolean {
-  const { correo, telefono } = data as { correo?: unknown; telefono?: unknown }
-  const filled = (value: unknown) => typeof value === 'string' && value.trim() !== ''
-  return filled(correo) || filled(telefono)
 }
 
-/**
- * Exige correo o celular y marca el error en ambos campos. `when` hace que se valide aunque
- * otros campos tengan errores, para mostrarlo junto con el resto.
- */
-function requireContact<T extends z.ZodType>(schema: T) {
-  const options = (path: 'correo' | 'telefono') => ({
-    error: CONTACT_REQUIRED_MESSAGE,
-    path: [path],
-    when: () => true,
-  })
-  return schema.refine(hasContact, options('correo')).refine(hasContact, options('telefono'))
+/** El backend lo normaliza a E.164 (+51…). */
+function telefonoFieldSchema({ active, required }: IFieldConfig) {
+  if (!active) return inactiveFieldSchema
+  const base = z.string().trim()
+  return required ? base.min(1, 'El celular es obligatorio') : base
 }
-/** DNI del titular: lo carga el anfitrión (la invitación ya no lo pide). */
-const dniSchema = z
-  .string()
-  .trim()
-  .min(1, 'El DNI es obligatorio')
-  .regex(/^[0-9]{8}$/, 'El DNI debe tener 8 dígitos')
-/** Sin solicitar DNI (ajuste `solicitar_dni = false`): el campo se oculta y el backend lo ignora. */
-const dniNotRequestedSchema = z.string()
-type DniSchema = typeof dniSchema | typeof dniNotRequestedSchema
+
 /** Pases extra (acompañantes): registrar al invitado ya le da su pase. */
 export const MAX_EXTRA_PASSES = 19
 const pasesAsignadosSchema = z
@@ -123,66 +130,76 @@ const pasesAsignadosSchema = z
   .min(0, 'No puede ser negativo')
   .max(MAX_EXTRA_PASSES, `Máximo ${MAX_EXTRA_PASSES} pases extra`)
 
-const buildCreateParticipantFormSchema = (dni: DniSchema) =>
-  requireContact(
-    z.object({
-      nombres: nombresSchema,
-      ap_paterno: apPaternoSchema,
-      ap_materno: apMaternoSchema,
-      telefono: telefonoSchema,
-      correo: correoSchema,
-      dni,
-      pases_asignados: pasesAsignadosSchema,
-      notas_internas: z.string(),
-    }),
-  )
+/** Datos personales configurables, según los campos activos y obligatorios. */
+function personFields(fields: ParticipantFieldsConfig) {
+  return {
+    nombres: nombresSchema,
+    ap_paterno: apPaternoSchema,
+    ap_materno: apMaternoFieldSchema(fields.ap_materno),
+    telefono: telefonoFieldSchema(fields.telefono),
+    correo: correoFieldSchema(fields.correo),
+    dni: dniFieldSchema(fields.dni),
+  }
+}
 
-export const createParticipantFormSchema = buildCreateParticipantFormSchema(dniSchema)
-export const createParticipantFormSchemaWithoutDni =
-  buildCreateParticipantFormSchema(dniNotRequestedSchema)
+/** Un schema por configuración: se arma una sola vez y se reutiliza entre renders. */
+function memoByFields<T>(build: (fields: ParticipantFieldsConfig) => T) {
+  const cache = new Map<string, T>()
+  return (fields: ParticipantFieldsConfig): T => {
+    const key = JSON.stringify(fields)
+    let schema = cache.get(key)
+    if (!schema) {
+      schema = build(fields)
+      cache.set(key, schema)
+    }
+    return schema
+  }
+}
+
+export const getCreateParticipantFormSchema = memoByFields((fields) =>
+  z.object({
+    ...personFields(fields),
+    pases_asignados: pasesAsignadosSchema,
+    notas_internas: z.string(),
+  }),
+)
 
 /** Estados que se pueden asignar desde el panel. */
 export const editableParticipantStatusSchema = participantStatusSchema.exclude(['cancelado'])
 
-const buildEditParticipantFormSchema = (dni: DniSchema) =>
-  requireContact(
-    z
-      .object({
-        nombres: nombresSchema,
-        ap_paterno: apPaternoSchema,
-        ap_materno: apMaternoSchema,
-        telefono: telefonoSchema,
-        correo: correoSchema,
-        dni,
-        pases_asignados: pasesAsignadosSchema,
-        estado: editableParticipantStatusSchema,
-        pases_confirmados: z
-          .number({ error: 'Ingresa un número' })
-          .int()
-          .min(0, 'No puede ser negativo'),
-        notas_internas: z.string(),
-      })
-      // Total = titular + pases extra
-      .refine((data) => data.pases_confirmados <= data.pases_asignados + 1, {
-        error: 'No puede superar los pases totales (titular + extra)',
-        path: ['pases_confirmados'],
-      }),
-  )
+export const getEditParticipantFormSchema = memoByFields((fields) =>
+  z
+    .object({
+      ...personFields(fields),
+      pases_asignados: pasesAsignadosSchema,
+      estado: editableParticipantStatusSchema,
+      pases_confirmados: z
+        .number({ error: 'Ingresa un número' })
+        .int()
+        .min(0, 'No puede ser negativo'),
+      notas_internas: z.string(),
+    })
+    // Total = titular + pases extra
+    .refine((data) => data.pases_confirmados <= data.pases_asignados + 1, {
+      error: 'No puede superar los pases totales (titular + extra)',
+      path: ['pases_confirmados'],
+    }),
+)
 
-export const editParticipantFormSchema = buildEditParticipantFormSchema(dniSchema)
-export const editParticipantFormSchemaWithoutDni =
-  buildEditParticipantFormSchema(dniNotRequestedSchema)
+/** Con la configuración por defecto (todo activo; obligatorio salvo el apellido materno). */
+export const createParticipantFormSchema = getCreateParticipantFormSchema(
+  DEFAULT_PARTICIPANT_FIELDS,
+)
+export const editParticipantFormSchema = getEditParticipantFormSchema(DEFAULT_PARTICIPANT_FIELDS)
 
 // Importación desde Excel (mismo formato que la exportación)
 
-/** Datos de una fila del Excel, como los devuelve el backend. */
+/** Datos de una fila del Excel, como los devuelve el backend (los campos inactivos, en `null`). */
 export const importRowDataSchema = z.object({
-  /** Falta (o llega en `null`) si no se solicita el DNI. */
   dni: z.string().nullish(),
   nombres: z.string(),
   ap_paterno: z.string(),
-  ap_materno: z.string(),
-  /** Pueden venir vacíos (basta uno de los dos). */
+  ap_materno: z.string().nullish(),
   correo: z.string().nullish(),
   telefono: z.string().nullish(),
 })
@@ -191,7 +208,7 @@ export const importResultSchema = z.object({
   total: z.number(),
   importados: z.number(),
   ids_importados: z.array(z.number()),
-  /** Ya registrados (mismo DNI, o mismo nombre y correo si no se solicita el DNI): no se duplican. */
+  /** Ya registrados (mismo DNI, o mismo nombre y correo o celular): no se duplican. */
   omitidos: z.array(z.object({ fila: z.number(), datos: importRowDataSchema, motivo: z.string() })),
   /** Filas que no se importaron, con el error de cada campo (o `general`) para corregirlas. */
   errores: z.array(
@@ -204,25 +221,13 @@ export const importResultSchema = z.object({
 })
 
 /** Corrección de las filas que no se importaron: las mismas reglas que el registro manual. */
-const buildImportFixFormSchema = (dni: DniSchema) =>
+export const getImportFixFormSchema = memoByFields((fields) =>
   z.object({
-    filas: z.array(
-      requireContact(
-        z.object({
-          fila: z.number(),
-          dni,
-          nombres: nombresSchema,
-          ap_paterno: apPaternoSchema,
-          ap_materno: apMaternoSchema,
-          correo: correoSchema,
-          telefono: telefonoSchema,
-        }),
-      ),
-    ),
-  })
+    filas: z.array(z.object({ fila: z.number(), ...personFields(fields) })),
+  }),
+)
 
-export const importFixFormSchema = buildImportFixFormSchema(dniSchema)
-export const importFixFormSchemaWithoutDni = buildImportFixFormSchema(dniNotRequestedSchema)
+export const importFixFormSchema = getImportFixFormSchema(DEFAULT_PARTICIPANT_FIELDS)
 
 // Requests
 

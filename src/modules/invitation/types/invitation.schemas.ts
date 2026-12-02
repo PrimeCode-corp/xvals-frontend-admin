@@ -1,5 +1,7 @@
 import { z } from 'zod'
 
+import { appSettingsSchema } from '@/modules/settings'
+
 import { calculateAge } from '../utils/age'
 
 export const DNI_REGEX = /^[0-9]{8}$/
@@ -40,7 +42,9 @@ export const invitationSchema = z
     consentimiento: z.boolean().nullish(),
     acompanantes: z.array(companionSchema).nullish(),
     evento: invitationEventSchema.nullish(),
-    /** Ajuste del panel: si es `false`, no se pide el DNI de los acompañantes (viene en `null`). */
+    /** Configuración de campos del panel (la misma de `GET /configuracion/`). */
+    configuracion: appSettingsSchema.nullish(),
+    /** Alias antiguo de `configuracion.dni_activo`. */
     solicitar_dni: z.boolean().nullish(),
   })
   // Si el backend aún no envía `pases_totales`, se calcula: titular + pases extra.
@@ -48,7 +52,8 @@ export const invitationSchema = z
   .transform((i) => ({
     ...i,
     pases_totales: i.pases_totales ?? i.pases_asignados + 1,
-    solicitar_dni: i.solicitar_dni ?? true,
+    /** Si se pide el DNI de los acompañantes (`null` en las respuestas si está inactivo). */
+    solicitar_dni: i.configuracion?.dni_activo ?? i.solicitar_dni ?? true,
   }))
 
 // Respuesta de POST /invitados/token/:token/

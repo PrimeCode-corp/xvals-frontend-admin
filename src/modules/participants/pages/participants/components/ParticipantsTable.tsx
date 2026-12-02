@@ -1,7 +1,7 @@
 import { Inbox, Link, RefreshCw, Search, Trash2, UserPlus, X } from 'lucide-react'
 
 import { buildInvitationUrl } from '@/modules/invitation'
-import { useRequireDni } from '@/modules/settings'
+import { type ParticipantFieldsConfig, useParticipantFields } from '@/modules/settings'
 import { EmptyState } from '@/shared/components/empty-state'
 import { InitialsAvatar } from '@/shared/components/initials-avatar'
 import { SegmentedControl } from '@/shared/components/segmented-control'
@@ -73,7 +73,7 @@ export function ParticipantsTable({
   onDeleteSelected,
   ...actions
 }: IParticipantsTableProps) {
-  const requireDni = useRequireDni()
+  const fields = useParticipantFields()
   const search = useParticipantsFiltersStore(selectSearch)
   const filter = useParticipantsFiltersStore(selectFilter)
   const page = useParticipantsFiltersStore(selectPage)
@@ -96,7 +96,7 @@ export function ParticipantsTable({
           </InputGroupAddon>
           <InputGroupInput
             type="search"
-            placeholder={`Buscar por nombre, teléfono, correo${requireDni ? ' o DNI' : ''}`}
+            placeholder={searchPlaceholder(fields)}
             aria-label="Buscar participantes"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
@@ -185,7 +185,7 @@ export function ParticipantsTable({
                 key={p.id}
                 participant={p}
                 actions={actions}
-                requireDni={requireDni}
+                fields={fields}
                 selected={selectedIds.has(p.id)}
                 onSelectedChange={(checked) => onSelectionChange([p.id], checked)}
               />
@@ -206,11 +206,21 @@ export function ParticipantsTable({
   )
 }
 
+/** Buscador: solo menciona los campos activos. */
+function searchPlaceholder(fields: ParticipantFieldsConfig) {
+  const parts = ['nombre']
+  if (fields.telefono.active) parts.push('teléfono')
+  if (fields.correo.active) parts.push('correo')
+  if (fields.dni.active) parts.push('DNI')
+  const last = parts.pop()
+  return `Buscar por ${parts.length ? `${parts.join(', ')} o ${last}` : last}`
+}
+
 interface IParticipantRowProps {
   participant: Participant
   actions: IParticipantActions
-  /** Ajuste "Solicitar DNI": si es `false`, el DNI no se muestra. */
-  requireDni: boolean
+  /** Ajustes: los campos inactivos no se muestran. */
+  fields: ParticipantFieldsConfig
   selected: boolean
   onSelectedChange: (selected: boolean) => void
 }
@@ -218,13 +228,14 @@ interface IParticipantRowProps {
 function ParticipantRow({
   participant: p,
   actions,
-  requireDni,
+  fields,
   selected,
   onSelectedChange,
 }: IParticipantRowProps) {
   const confirmed = confirmedExtraPasses(p)
   // Notas o DNI bajo el nombre. Sin solicitar DNI y sin notas, no se muestra nada.
-  const subtitle = p.notas_internas || (requireDni ? (p.dni ? `DNI ${p.dni}` : 'Sin notas') : null)
+  const subtitle =
+    p.notas_internas || (fields.dni.active ? (p.dni ? `DNI ${p.dni}` : 'Sin notas') : null)
 
   return (
     <TableRow data-state={selected ? 'selected' : undefined}>
@@ -267,12 +278,13 @@ function ParticipantRow({
       </TableCell>
       <TableCell>
         <div className={styles.stack}>
-          {p.telefono ? (
-            <span className={styles.mono}>{p.telefono}</span>
-          ) : (
-            <span className={styles.muted}>Sin teléfono</span>
-          )}
-          <span className={styles.sub}>{p.correo || 'Sin correo'}</span>
+          {fields.telefono.active &&
+            (p.telefono ? (
+              <span className={styles.mono}>{p.telefono}</span>
+            ) : (
+              <span className={styles.muted}>Sin teléfono</span>
+            ))}
+          {fields.correo.active && <span className={styles.sub}>{p.correo || 'Sin correo'}</span>}
         </div>
       </TableCell>
       <TableCell className={styles.passes}>
@@ -290,7 +302,7 @@ function ParticipantRow({
         </div>
       </TableCell>
       <TableCell>
-        <ParticipantDeliveries participant={p} {...actions} />
+        <ParticipantDeliveries participant={p} fields={fields} {...actions} />
       </TableCell>
       <TableCell className={styles.actionsCell}>
         <ParticipantRowActions participant={p} {...actions} />

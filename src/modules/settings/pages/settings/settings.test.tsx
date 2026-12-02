@@ -5,18 +5,49 @@ import { renderWithProviders } from '@/test/render'
 
 import { SettingsPage } from './settings'
 
+async function renderSettings() {
+  const utils = renderWithProviders(<SettingsPage />)
+  await screen.findByRole('switch', { name: 'DNI: activo' })
+  return utils
+}
+
 describe('SettingsPage', () => {
-  it('muestra "Solicitar DNI" activado y permite desactivarlo', async () => {
-    const { user } = renderWithProviders(<SettingsPage />)
+  it('muestra cada campo con sus interruptores "Activo" y "Obligatorio"', async () => {
+    await renderSettings()
 
-    const toggle = await screen.findByRole('switch', { name: 'Solicitar DNI' })
-    expect(toggle).toBeChecked()
+    expect(screen.getByRole('switch', { name: 'DNI: activo' })).toBeChecked()
+    expect(screen.getByRole('switch', { name: 'DNI: obligatorio' })).toBeChecked()
+    expect(screen.getByRole('switch', { name: 'Apellido materno: obligatorio' })).not.toBeChecked()
     expect(screen.getByText(/se ocultan pero no se borran/)).toBeInTheDocument()
+  })
 
-    await user.click(toggle)
+  it('al desactivar un campo, su "Obligatorio" queda deshabilitado; y guarda', async () => {
+    const { user } = await renderSettings()
 
-    // Queda desactivado con lo que devuelve el backend, ya sin guardar
-    await waitFor(() => expect(toggle).toBeEnabled())
-    expect(toggle).not.toBeChecked()
+    await user.click(screen.getByRole('switch', { name: 'DNI: activo' }))
+    const required = screen.getByRole('switch', { name: 'DNI: obligatorio' })
+    expect(required).toHaveAttribute('data-disabled')
+    expect(required).not.toBeChecked()
+
+    await user.click(screen.getByRole('button', { name: 'Guardar cambios' }))
+    // Guardado: el formulario vuelve a estar sin cambios
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Guardar cambios' })).toBeDisabled(),
+    )
+    expect(screen.getByRole('switch', { name: 'DNI: activo' })).not.toBeChecked()
+  })
+
+  it('exige que el correo o el celular sea activo y obligatorio', async () => {
+    const { user } = await renderSettings()
+
+    await user.click(screen.getByRole('switch', { name: 'Correo electrónico: activo' }))
+    await user.click(screen.getByRole('switch', { name: 'Celular / WhatsApp: obligatorio' }))
+    await user.click(screen.getByRole('button', { name: 'Guardar cambios' }))
+
+    expect(
+      await screen.findByText(
+        'El correo o el celular (al menos uno) debe estar activo y ser obligatorio.',
+      ),
+    ).toBeInTheDocument()
   })
 })

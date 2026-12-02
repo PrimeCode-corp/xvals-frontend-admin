@@ -3,6 +3,7 @@ import { CircleAlert, CircleCheck, Mail, Rocket, TriangleAlert } from 'lucide-re
 import { useState } from 'react'
 import { Controller, useForm, useWatch } from 'react-hook-form'
 
+import { useParticipantFields } from '@/modules/settings'
 import { Callout } from '@/shared/components/callout'
 import { IconTile } from '@/shared/components/icon-tile'
 import {
@@ -59,6 +60,12 @@ export function MassSendCard() {
   })
   const channel = useWatch({ control, name: 'channel' })
   const audience = useWatch({ control, name: 'audience' })
+  // Ajustes: sin celular activo no hay WhatsApp; sin correo activo, no hay correo
+  const fields = useParticipantFields()
+  const channelActive: Record<DeliveryChannel, boolean> = {
+    whatsapp: fields.telefono.active,
+    correo: fields.correo.active,
+  }
 
   // Primero se confirma; el envío sale al aceptar el diálogo.
   const onSubmit = (values: MassSendFormValues) => setPendingValues(values)
@@ -104,7 +111,11 @@ export function MassSendCard() {
                   const config = DELIVERY_CHANNELS[key]
                   return (
                     <label key={key} className={styles.channelOption}>
-                      <RadioGroupItem value={key} className={styles.channelRadio} />
+                      <RadioGroupItem
+                        value={key}
+                        className={styles.channelRadio}
+                        disabled={!channelActive[key]}
+                      />
                       <IconTile
                         icon={config.icon}
                         tone={key === 'whatsapp' ? 'whatsapp' : 'primary'}
@@ -198,12 +209,20 @@ export function MassSendCard() {
             </Callout>
           )}
 
+          {!channelActive[channel] && (
+            <Callout tone="warning" icon={TriangleAlert}>
+              {channel === 'whatsapp'
+                ? 'El celular está desactivado en Ajustes: no se puede enviar por WhatsApp.'
+                : 'El correo está desactivado en Ajustes: no se puede enviar por correo.'}
+            </Callout>
+          )}
+
           <div className={styles.submitRow}>
             <Button
               type="submit"
               size="lg"
               variant={channel === 'whatsapp' ? 'whatsapp' : 'default'}
-              disabled={massSend.isPending}
+              disabled={massSend.isPending || !channelActive[channel]}
             >
               {massSend.isPending ? <Spinner /> : <Rocket />}
               {massSend.isPending

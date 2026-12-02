@@ -2,7 +2,7 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import { UserPlus } from 'lucide-react'
 import { useForm } from 'react-hook-form'
 
-import { useRequireDni } from '@/modules/settings'
+import { useParticipantFields } from '@/modules/settings'
 import { getFieldErrors } from '@/shared/api-client'
 import { Button } from '@/shared/components/ui/button'
 import { Dialog, DialogClose, DialogContent, DialogFooter } from '@/shared/components/ui/dialog'
@@ -12,8 +12,7 @@ import { Spinner } from '@/shared/components/ui/spinner'
 import { useCreateParticipant } from '../../../hooks/useCreateParticipant'
 import {
   type CreateParticipantFormValues,
-  createParticipantFormSchema,
-  createParticipantFormSchemaWithoutDni,
+  getCreateParticipantFormSchema,
 } from '../../../types/participants.schemas'
 import { participantsStyles as styles } from '../participants.styles'
 import { DialogHeading } from './DialogHeading'
@@ -40,7 +39,7 @@ interface ICreateParticipantDialogProps {
 /** Registro de un invitado nuevo. */
 export function CreateParticipantDialog({ open, onOpenChange }: ICreateParticipantDialogProps) {
   const create = useCreateParticipant()
-  const requireDni = useRequireDni()
+  const fields = useParticipantFields()
 
   const {
     register,
@@ -49,9 +48,8 @@ export function CreateParticipantDialog({ open, onOpenChange }: ICreateParticipa
     setError,
     formState: { errors },
   } = useForm<CreateParticipantFormValues>({
-    resolver: zodResolver(
-      requireDni ? createParticipantFormSchema : createParticipantFormSchemaWithoutDni,
-    ),
+    // Schema según los campos activos/obligatorios de Ajustes (memoizado por configuración)
+    resolver: zodResolver(getCreateParticipantFormSchema(fields)),
     defaultValues: DEFAULT_VALUES,
   })
 
@@ -84,7 +82,7 @@ export function CreateParticipantDialog({ open, onOpenChange }: ICreateParticipa
               idPrefix="new"
               register={register}
               errors={errors}
-              requireDni={requireDni}
+              fields={fields}
             />
             <ParticipantNotesField idPrefix="new" register={register} />
           </FieldGroup>

@@ -1,6 +1,7 @@
 import type { FormEvent } from 'react'
 import type { FieldErrors, UseFormRegister } from 'react-hook-form'
 
+import type { IFieldConfig, ParticipantFieldsConfig } from '@/modules/settings'
 import { Field, FieldDescription, FieldError, FieldLabel } from '@/shared/components/ui/field'
 import { Input } from '@/shared/components/ui/input'
 
@@ -28,23 +29,26 @@ function toExtraPasses(value: unknown): number {
   return value === '' || value === null || value === undefined ? 0 : Number(value)
 }
 
+/** Etiqueta con asterisco si el campo es obligatorio. */
+const label = (text: string, { required }: IFieldConfig) => (required ? `${text} *` : text)
+
 interface ICommonFieldsProps {
   idPrefix: string
   register: UseFormRegister<CommonValues>
   errors: FieldErrors<CommonValues>
-  /** Ajuste "Solicitar DNI": si es `false`, el campo no se muestra. */
-  requireDni: boolean
+  /** Ajustes: solo se muestran los campos activos, con asterisco si son obligatorios. */
+  fields: ParticipantFieldsConfig
 }
 
 /**
- * Nombres, apellidos, celular, correo, DNI y pases extra.
- * Obligatorios: nombres, apellido paterno, correo o celular (al menos uno) y el DNI (si se solicita).
+ * Nombres, apellidos, celular, correo, DNI y pases extra. Nombres y apellido paterno siempre son
+ * obligatorios; el resto, según Ajustes.
  */
 export function ParticipantCommonFields({
   idPrefix,
   register,
   errors,
-  requireDni,
+  fields,
 }: ICommonFieldsProps) {
   return (
     <>
@@ -71,49 +75,61 @@ export function ParticipantCommonFields({
         <FieldError errors={[errors.ap_paterno]} />
       </Field>
 
-      <Field data-invalid={!!errors.ap_materno}>
-        <FieldLabel htmlFor={`${idPrefix}_materno`}>Apellido materno</FieldLabel>
-        <Input
-          id={`${idPrefix}_materno`}
-          placeholder="Opcional"
-          aria-invalid={!!errors.ap_materno}
-          {...register('ap_materno')}
-        />
-        <FieldDescription>Si falta, el invitado lo completa al confirmar</FieldDescription>
-        <FieldError errors={[errors.ap_materno]} />
-      </Field>
+      {fields.ap_materno.active && (
+        <Field data-invalid={!!errors.ap_materno}>
+          <FieldLabel htmlFor={`${idPrefix}_materno`}>
+            {label('Apellido materno', fields.ap_materno)}
+          </FieldLabel>
+          <Input
+            id={`${idPrefix}_materno`}
+            placeholder={fields.ap_materno.required ? 'Ej. Torres' : 'Opcional'}
+            aria-invalid={!!errors.ap_materno}
+            {...register('ap_materno')}
+          />
+          {!fields.ap_materno.required && (
+            <FieldDescription>Si falta, el invitado lo completa al confirmar</FieldDescription>
+          )}
+          <FieldError errors={[errors.ap_materno]} />
+        </Field>
+      )}
 
-      <Field data-invalid={!!errors.telefono}>
-        <FieldLabel htmlFor={`${idPrefix}_tel`}>Celular / WhatsApp</FieldLabel>
-        <Input
-          id={`${idPrefix}_tel`}
-          placeholder="987654321"
-          inputMode="tel"
-          aria-invalid={!!errors.telefono}
-          {...register('telefono')}
-        />
-        <FieldDescription>
-          Ingresa al menos uno: correo o celular. Se normaliza a +51…
-        </FieldDescription>
-        <FieldError errors={[errors.telefono]} />
-      </Field>
+      {fields.telefono.active && (
+        <Field data-invalid={!!errors.telefono}>
+          <FieldLabel htmlFor={`${idPrefix}_tel`}>
+            {label('Celular / WhatsApp', fields.telefono)}
+          </FieldLabel>
+          <Input
+            id={`${idPrefix}_tel`}
+            placeholder="987654321"
+            inputMode="tel"
+            aria-invalid={!!errors.telefono}
+            {...register('telefono')}
+          />
+          <FieldDescription>Se normaliza a formato E.164 (+51…)</FieldDescription>
+          <FieldError errors={[errors.telefono]} />
+        </Field>
+      )}
 
-      <Field data-invalid={!!errors.correo}>
-        <FieldLabel htmlFor={`${idPrefix}_correo`}>Correo electrónico</FieldLabel>
-        <Input
-          id={`${idPrefix}_correo`}
-          type="email"
-          placeholder="ejemplo@correo.com"
-          aria-invalid={!!errors.correo}
-          {...register('correo')}
-        />
-        <FieldDescription>Ingresa al menos uno: correo o celular</FieldDescription>
-        <FieldError errors={[errors.correo]} />
-      </Field>
+      {fields.correo.active && (
+        <Field data-invalid={!!errors.correo}>
+          <FieldLabel htmlFor={`${idPrefix}_correo`}>
+            {label('Correo electrónico', fields.correo)}
+          </FieldLabel>
+          <Input
+            id={`${idPrefix}_correo`}
+            type="email"
+            placeholder="ejemplo@correo.com"
+            aria-invalid={!!errors.correo}
+            {...register('correo')}
+          />
+          <FieldDescription>Para la invitación y el código de verificación</FieldDescription>
+          <FieldError errors={[errors.correo]} />
+        </Field>
+      )}
 
-      {requireDni && (
+      {fields.dni.active && (
         <Field data-invalid={!!errors.dni}>
-          <FieldLabel htmlFor={`${idPrefix}_dni`}>DNI *</FieldLabel>
+          <FieldLabel htmlFor={`${idPrefix}_dni`}>{label('DNI', fields.dni)}</FieldLabel>
           <Input
             id={`${idPrefix}_dni`}
             inputMode="numeric"

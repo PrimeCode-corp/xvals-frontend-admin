@@ -2,13 +2,32 @@
 export { SettingsPage } from './pages/settings'
 
 // Hooks
-export { useAppSettings, useRequireDni } from './hooks/useAppSettings'
+export { useAppSettings, useParticipantFields } from './hooks/useAppSettings'
 export { useUpdateAppSettings } from './hooks/useUpdateAppSettings'
 
 // Constants
 export { settingsKeys } from './constants/settings.keys'
 export { SETTINGS_ROUTES } from './constants/settings.routes'
 
+// Utils
+export {
+  CONFIGURABLE_FIELDS,
+  DEFAULT_PARTICIPANT_FIELDS,
+  toParticipantFields,
+} from './utils/participant-fields'
+
 // Schemas y tipos
-export { appSettingsSchema } from './types/settings.schemas'
-export type { AppSettings, UpdateAppSettingsRequest } from './types/settings.schemas'
+export {
+  appSettingsSchema,
+  configurableFieldSchema,
+  fieldsSettingsFormSchema,
+  CONTACT_RULE_MESSAGE,
+} from './types/settings.schemas'
+export type {
+  AppSettings,
+  ConfigurableField,
+  FieldsSettingsFormValues,
+  IFieldConfig,
+  ParticipantFieldsConfig,
+  UpdateAppSettingsRequest,
+} from './types/settings.schemas'
