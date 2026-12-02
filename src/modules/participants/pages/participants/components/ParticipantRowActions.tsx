@@ -1,15 +1,17 @@
-import { CircleCheck, CircleX, Ellipsis, Eye, Pencil, Trash2, Undo2 } from 'lucide-react'
+import { CircleCheck, CircleX, Ellipsis, Eye, Pencil, Send, Trash2, Undo2 } from 'lucide-react'
 
 import { Button } from '@/shared/components/ui/button'
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/shared/components/ui/dropdown-menu'
 import { cn } from '@/shared/utils/cn'
 
 import type { EditableParticipantStatus, Participant } from '../../../types/participants.schemas'
+import { hasMissingData } from '../../../utils/participants-stats'
 import { participantsStyles as styles } from '../participants.styles'
 
 export interface IParticipantActions {
@@ -18,6 +20,8 @@ export interface IParticipantActions {
   onDelete: (participant: Participant) => void
   onCopyLink: (participant: Participant) => void
   onChangeStatus: (participant: Participant, status: EditableParticipantStatus) => void
+  /** Pide al invitado sus datos faltantes (solo si tiene `datos_faltantes`). */
+  onRequestData: (participant: Participant) => void
   onSendWhatsApp: (participant: Participant) => void
   onSendEmail: (participant: Participant) => void
   /** Id del participante con un envío en curso por cada canal. */
@@ -36,6 +40,7 @@ export function ParticipantRowActions({
   onEdit,
   onDelete,
   onChangeStatus,
+  onRequestData,
 }: IParticipantRowActionsProps) {
   return (
     <div className={styles.rowActions}>
@@ -85,6 +90,14 @@ export function ParticipantRowActions({
           <Ellipsis />
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
+          {hasMissingData(p) && (
+            <>
+              <DropdownMenuItem onClick={() => onRequestData(p)}>
+                <Send /> Pedir datos faltantes
+              </DropdownMenuItem>
+              <DropdownMenuSeparator />
+            </>
+          )}
           {p.estado !== 'confirmado' && (
             <DropdownMenuItem onClick={() => onChangeStatus(p, 'confirmado')}>
               <CircleCheck /> Marcar como confirmado

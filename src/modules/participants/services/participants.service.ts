@@ -8,6 +8,9 @@ import {
   type ImportFixRow,
   type ImportMode,
   type ImportResult,
+  type IRequestMissingDataRequest,
+  type RequestMissingDataResult,
+  requestMissingDataResultSchema,
   importResultSchema,
   type Participant,
   participantListSchema,
@@ -96,6 +99,17 @@ export const participantsService = {
       { timeout: 120_000 },
     )
     return importResultSchema.parse(data)
+  },
+
+  /**
+   * Pide a los invitados que completen sus datos faltantes (correo propio o la invitación por
+   * WhatsApp con el enlace a `/i/<token>/datos`). Síncrono, como el envío masivo.
+   */
+  async requestMissingData(payload: IRequestMissingDataRequest): Promise<RequestMissingDataResult> {
+    const { data } = await apiClient.post<unknown>('/invitados/pedir-datos/', payload, {
+      timeout: 300_000,
+    })
+    return requestMissingDataResultSchema.parse(data)
   },
 
   async sendWhatsApp(id: number): Promise<SendInvitationResult> {

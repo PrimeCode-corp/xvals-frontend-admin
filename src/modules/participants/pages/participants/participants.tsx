@@ -33,6 +33,10 @@ import { EditParticipantDialog } from './components/EditParticipantDialog'
 import { ImportParticipantsDialog } from './components/ImportParticipantsDialog'
 import { InvitationPreviewDialog } from './components/InvitationPreviewDialog'
 import { ParticipantsTable } from './components/ParticipantsTable'
+import {
+  type IRequestMissingDataTarget,
+  RequestMissingDataDialog,
+} from './components/RequestMissingDataDialog'
 import { participantsStyles as styles } from './participants.styles'
 
 export function ParticipantsPage() {
@@ -55,6 +59,7 @@ export function ParticipantsPage() {
   const [importOpen, setImportOpen] = useState(false)
   const [selected, setSelected] = useState<ReadonlySet<number>>(new Set())
   const [deleteSelectedOpen, setDeleteSelectedOpen] = useState(false)
+  const [requestTarget, setRequestTarget] = useState<IRequestMissingDataTarget | null>(null)
   // Solo cuenta lo que sigue en la lista (p. ej. tras eliminar o refrescar)
   const selectedIds = participants.filter((p) => selected.has(p.id)).map((p) => p.id)
 
@@ -96,6 +101,17 @@ export function ParticipantsPage() {
           ),
       },
     )
+  }
+
+  /** Con selección: los seleccionados que tienen datos faltantes. Sin selección: todos. */
+  const requestMissingData = () => {
+    const incomplete = participants.filter((p) => hasMissingData(p) && p.estado !== 'cancelado')
+    if (selectedIds.length > 0) {
+      const ids = incomplete.filter((p) => selected.has(p.id)).map((p) => p.id)
+      setRequestTarget({ ids, count: ids.length })
+    } else {
+      setRequestTarget({ count: incomplete.length })
+    }
   }
 
   const sendingWhatsAppId = sendWhatsApp.isPending ? (sendWhatsApp.variables?.id ?? null) : null
@@ -155,6 +171,8 @@ export function ParticipantsPage() {
         onClearSelection={clearSelection}
         onDeleteSelected={() => setDeleteSelectedOpen(true)}
         onCreate={() => setCreateOpen(true)}
+        onRequestMissingData={requestMissingData}
+        onRequestData={(p) => setRequestTarget({ ids: [p.id], count: 1 })}
         onPreview={(p) => setPreviewId(p.id)}
         onEdit={setEditing}
         onDelete={setDeleting}
@@ -168,6 +186,7 @@ export function ParticipantsPage() {
 
       <CreateParticipantDialog open={createOpen} onOpenChange={setCreateOpen} />
       <ImportParticipantsDialog open={importOpen} onOpenChange={setImportOpen} />
+      <RequestMissingDataDialog target={requestTarget} onClose={() => setRequestTarget(null)} />
       <EditParticipantDialog participant={editing} onClose={() => setEditing(null)} />
       <DeleteParticipantDialog participant={deleting} onClose={() => setDeleting(null)} />
       <DeleteParticipantsDialog

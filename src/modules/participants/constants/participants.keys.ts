@@ -10,4 +10,5 @@ export const participantsKeys = {
   sendEmail: () => [...participantsKeys.all, 'send-email'] as const,
   exportExcel: () => [...participantsKeys.all, 'export-excel'] as const,
   importExcel: () => [...participantsKeys.all, 'import-excel'] as const,
+  requestMissingData: () => [...participantsKeys.all, 'request-missing-data'] as const,
 } as const

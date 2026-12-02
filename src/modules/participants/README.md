@@ -16,6 +16,7 @@ Invitados del evento: registro, importación desde Excel, edición, cambio de es
 - Un envío con `{ success: false }` se trata como error (toast del `MutationCache`).
 - Los errores de validación de DRF (`{ campo: [msg] }`) se marcan en el formulario con `setError`.
 - **Datos faltantes:** `datos_faltantes` lista los campos obligatorios hoy que el participante tiene vacíos. La tabla los marca ("Faltan datos: celular") y el botón "Datos incompletos" filtra a esos participantes (en el cliente; también se activa con `?incompletos=1`, el enlace "Ver" de Ajustes). Al editar, esos campos muestran "Falta este dato". "Exportar Excel" permite bajar solo los incompletos (`/invitados/exportar/?incompletos=1`) y la importación tiene el modo "Completar datos faltantes" (`modo=completar`: solo llena campos vacíos de participantes existentes; el resumen muestra `completados` y `omitidos` con su motivo).
+- **Pedir datos faltantes** (`RequestMissingDataDialog`, `useRequestMissingData` → `POST /invitados/pedir-datos/ { invitado_ids?, canal }`): botón en la vista "Datos incompletos" (los seleccionados con datos faltantes o, sin selección, todos) y opción "Pedir datos faltantes" en el menú "⋯" de cada participante incompleto. Canal: automático (correo si lo tiene, si no WhatsApp), solo correo o solo WhatsApp (se reenvía la invitación con el enlace a completar datos). Muestra enviados, fallidos con su error y omitidos sin contacto.
 - **UI (Zustand):** `useParticipantsFiltersStore` guarda búsqueda, filtro de estado, "solo incompletos" y página.
 
 ## Dependencias

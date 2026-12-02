@@ -242,6 +242,32 @@ export const getImportFixFormSchema = memoByFields((fields) =>
 
 export const importFixFormSchema = getImportFixFormSchema(DEFAULT_PARTICIPANT_FIELDS)
 
+// Pedir datos faltantes (POST /invitados/pedir-datos/)
+
+/** `auto`: correo si lo tiene y, si no, WhatsApp. Con un canal fijo se omite a quien no tiene el dato. */
+export const requestDataChannelSchema = z.enum(['auto', 'correo', 'whatsapp'])
+
+export const requestMissingDataFormSchema = z.object({ canal: requestDataChannelSchema })
+
+export const requestMissingDataResultSchema = z.object({
+  total_procesados: z.number(),
+  enviados_exitosos: z.number(),
+  fallidos: z.number(),
+  omitidos_sin_contacto: z.number().nullish(),
+  canal: requestDataChannelSchema.nullish(),
+  detalles: z
+    .array(
+      z.object({
+        invitado_id: z.number(),
+        nombre: z.string(),
+        canal: z.string().nullish(),
+        faltantes: z.array(z.string()).nullish(),
+        resultado: z.object({ success: z.boolean(), error: z.string().nullish() }).nullish(),
+      }),
+    )
+    .nullish(),
+})
+
 // Requests
 
 export type CreateParticipantRequest = z.infer<typeof createParticipantFormSchema>
@@ -261,5 +287,13 @@ export type ImportRowData = z.infer<typeof importRowDataSchema>
 export type ImportResult = z.infer<typeof importResultSchema>
 export type ImportFixFormValues = z.infer<typeof importFixFormSchema>
 export type ImportFixRow = ImportFixFormValues['filas'][number]
+export type RequestDataChannel = z.infer<typeof requestDataChannelSchema>
+export type RequestMissingDataFormValues = z.infer<typeof requestMissingDataFormSchema>
+export type RequestMissingDataResult = z.infer<typeof requestMissingDataResultSchema>
+export interface IRequestMissingDataRequest {
+  /** Sin ids: todos los participantes con datos faltantes. */
+  invitado_ids?: number[]
+  canal: RequestDataChannel
+}
 /** `registrar`: crea los nuevos (por defecto). `completar`: solo llena campos vacíos de existentes. */
 export type ImportMode = 'registrar' | 'completar'

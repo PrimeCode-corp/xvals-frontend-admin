@@ -113,6 +113,25 @@ export const createParticipantHandler = http.post(apiUrl('/invitados/'), async (
   return HttpResponse.json(created, { status: 201 })
 })
 
+export const requestMissingDataHandler = http.post(apiUrl('/invitados/pedir-datos/'), () =>
+  HttpResponse.json({
+    total_procesados: 1,
+    enviados_exitosos: 1,
+    fallidos: 0,
+    omitidos_sin_contacto: 0,
+    canal: 'auto',
+    detalles: [
+      {
+        invitado_id: 3,
+        nombre: 'Carla Ruiz',
+        canal: 'correo',
+        faltantes: ['telefono'],
+        resultado: { success: true },
+      },
+    ],
+  }),
+)
+
 /** Error de validación de DRF por campo. Úsalo con `server.use(...)`. */
 export const createParticipantInvalidPhoneHandler = http.post(apiUrl('/invitados/'), () =>
   HttpResponse.json({ telefono: ['Número de celular no válido.'] }, { status: 400 }),
@@ -336,4 +355,5 @@ export const handlers = [
   assistantHandler,
   settingsHandler,
   updateSettingsHandler,
+  requestMissingDataHandler,
 ]

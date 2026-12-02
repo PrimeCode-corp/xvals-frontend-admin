@@ -1,4 +1,14 @@
-import { Inbox, Link, RefreshCw, Search, Trash2, TriangleAlert, UserPlus, X } from 'lucide-react'
+import {
+  Inbox,
+  Link,
+  RefreshCw,
+  Search,
+  Send,
+  Trash2,
+  TriangleAlert,
+  UserPlus,
+  X,
+} from 'lucide-react'
 
 import { buildInvitationUrl } from '@/modules/invitation'
 import {
@@ -60,6 +70,8 @@ interface IParticipantsTableProps extends IParticipantActions {
   isFetching: boolean
   onRefresh: () => void
   onCreate: () => void
+  /** Abre "Pedir datos faltantes" (selección o todos). */
+  onRequestMissingData: () => void
   /** Ids seleccionados para eliminar en bloque. */
   selectedIds: ReadonlySet<number>
   onSelectionChange: (ids: number[], selected: boolean) => void
@@ -75,6 +87,7 @@ export function ParticipantsTable({
   isFetching,
   onRefresh,
   onCreate,
+  onRequestMissingData,
   selectedIds,
   onSelectionChange,
   onClearSelection,
@@ -135,6 +148,11 @@ export function ParticipantsTable({
           >
             <TriangleAlert /> Datos incompletos
             <span className={styles.incompleteCount}>{incompleteCount}</span>
+          </Button>
+        )}
+        {onlyIncomplete && incompleteCount > 0 && (
+          <Button size="sm" onClick={onRequestMissingData}>
+            <Send /> Pedir datos faltantes
           </Button>
         )}
         <div className={styles.toolbarEnd}>

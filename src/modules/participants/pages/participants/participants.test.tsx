@@ -39,6 +39,22 @@ describe('ParticipantsPage', () => {
     await user.click(screen.getByRole('button', { name: /Datos incompletos/ }))
   })
 
+  it('pide los datos faltantes a los incompletos y muestra el resumen', async () => {
+    const { user } = await renderPage()
+
+    await user.click(screen.getByRole('button', { name: /Datos incompletos/ }))
+    await user.click(screen.getByRole('button', { name: 'Pedir datos faltantes' }))
+
+    const dialog = screen.getByRole('dialog')
+    expect(within(dialog).getByText(/Se enviará un mensaje a 1 participante/)).toBeInTheDocument()
+    await user.click(within(dialog).getByRole('button', { name: 'Enviar' }))
+
+    expect(await within(dialog).findByText('Enviados')).toBeInTheDocument()
+    expect(within(dialog).getByLabelText('Resumen del envío')).toHaveTextContent('1Enviados')
+    await user.click(within(dialog).getByRole('button', { name: 'Cerrar' }))
+    await user.click(screen.getByRole('button', { name: /Datos incompletos/ }))
+  })
+
   it('filtra por estado y por búsqueda', async () => {
     const { user } = await renderPage()
 

@@ -102,5 +102,15 @@ export const participantsStyles = {
   importOmitted: cn(
     'mt-4 text-[13px] text-muted-foreground [&_summary]:cursor-pointer [&_summary]:font-semibold [&_ul]:mt-2 [&_ul]:list-disc [&_ul]:pl-5',
   ),
+  // Pedir datos faltantes
+  requestChannels: cn('flex flex-col gap-2'),
+  requestChannel: cn(
+    'flex cursor-pointer items-start gap-3 rounded-lg border px-3 py-2.5 has-data-checked:border-primary has-data-checked:bg-accent',
+  ),
+  requestChannelIcon: cn('mt-0.5 size-4 shrink-0 text-muted-foreground'),
+  requestChannelText: cn('flex min-w-0 flex-col gap-0.5'),
+  requestNote: cn('mt-3 text-[13px] text-muted-foreground'),
+  requestSummary: cn('flex flex-col gap-3'),
+  requestFailures: cn('mt-1 flex list-disc flex-col gap-1 pl-5'),
   srOnly: cn('sr-only'),
 } as const
