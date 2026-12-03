@@ -96,7 +96,7 @@ export function ParticipantsPage() {
   const summary = summarizeParticipants(participants)
 
   const copyLink = async (p: Participant) => {
-    const url = buildInvitationUrl(p.token)
+    const url = buildInvitationUrl(p)
     const copied = await copyToClipboard(url)
     toast.info(copied ? 'Enlace de invitación copiado' : url)
   }
