@@ -318,7 +318,7 @@ function ParticipantRow({
                   // Ctrl/Cmd + clic abre la página del invitado en otra pestaña y la enfoca.
                   // Fuera del evento, el navegador no aplica el Ctrl (que la abriría en segundo plano).
                   if (event.ctrlKey || event.metaKey) {
-                    const url = buildInvitationUrl(p.token)
+                    const url = buildInvitationUrl(p)
                     setTimeout(() => window.open(url, '_blank', 'noopener,noreferrer'))
                   } else {
                     actions.onCopyLink(p)

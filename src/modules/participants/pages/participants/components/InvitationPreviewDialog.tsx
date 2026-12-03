@@ -171,7 +171,7 @@ function WhatsAppPreview({ participant }: { participant: Participant }) {
               <span>
                 Confirma aquí:
                 <br />
-                <code className={styles.waCode}>{buildInvitationUrl(participant.token)}</code>
+                <code className={styles.waCode}>{buildInvitationUrl(participant)}</code>
               </span>
             </div>
             <div className={styles.waTime}>12:00</div>
@@ -194,7 +194,7 @@ interface IConfirmationDetailsProps {
 }
 
 function ConfirmationDetails({ participant, onCopyLink }: IConfirmationDetailsProps) {
-  const url = buildInvitationUrl(participant.token)
+  const url = buildInvitationUrl(participant)
   const fields = useParticipantFields()
   // Preguntas de confirmación inactivas: no se muestran
   const questions = useResponseFields()

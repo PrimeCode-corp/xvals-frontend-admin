@@ -36,6 +36,8 @@ export const participantSchema = z
   .object({
     id: z.number(),
     token: z.string(),
+    /** Enlace público armado por el backend con su `INVITACION_BASE_URL` (fuente del dominio). */
+    enlace_invitacion: z.string().nullish(),
     nombre_completo: z.string(),
     nombres: z.string().nullish(),
     ap_paterno: z.string().nullish(),

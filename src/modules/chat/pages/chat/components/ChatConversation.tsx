@@ -111,7 +111,7 @@ export function ChatConversation({ participant }: { participant: Participant }) 
   }
 
   const copyLink = async () => {
-    const url = buildInvitationUrl(participant.token)
+    const url = buildInvitationUrl(participant)
     toast.info((await copyToClipboard(url)) ? 'Enlace de invitación copiado' : url)
   }
 
