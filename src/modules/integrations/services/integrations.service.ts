@@ -7,9 +7,9 @@ import {
   mailtrapTestResultSchema,
   saveWabaConfigResponseSchema,
   type SaveMailtrapConfigRequest,
+  type SaveWabaConfigRequest,
   type WabaConfig,
   wabaConfigSchema,
-  type WabaConfigFormValues,
   type WabaTestRequest,
   type WabaTestResult,
   wabaTestResultSchema,
@@ -28,7 +28,7 @@ export const integrationsService = {
     return wabaConfigSchema.parse(data)
   },
 
-  async saveWabaConfig(payload: WabaConfigFormValues): Promise<WabaConfig | null> {
+  async saveWabaConfig(payload: SaveWabaConfigRequest): Promise<WabaConfig | null> {
     const { data } = await apiClient.post<unknown>('/waba/config/', payload)
     return saveWabaConfigResponseSchema.parse(data).config ?? null
   },

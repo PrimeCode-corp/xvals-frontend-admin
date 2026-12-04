@@ -1046,6 +1046,57 @@ export const updateSettingsHandler = http.patch(apiUrl('/configuracion/'), async
 /** Configuración sin DNI. Úsalo con `server.use(...)`. */
 export const settingsWithoutDniHandler = settingsHandlerWith({ dni_activo: false })
 
+// ---------- Integrations: WhatsApp Business ----------
+
+export const TEST_WABA_TOKEN = 'EAAtoken-guardado-en-el-backend-1234'
+
+const maskWabaToken = (token: string) => (token ? `${token.slice(0, 6)}...${token.slice(-4)}` : '')
+
+/**
+ * `GET` y `POST /waba/config/` como el backend: el token se guarda pero nunca se devuelve (solo
+ * `has_token` y el enmascarado), y un POST sin `access_token` conserva el guardado. Úsalo con
+ * `server.use(...)`; `initialToken` vacío = panel sin token.
+ */
+export function wabaConfigHandlers(initialToken = TEST_WABA_TOKEN) {
+  let token = initialToken
+  let config: Record<string, unknown> = {
+    waba_id: '111',
+    phone_number_id: '222',
+    template_name: 'invitacion_quince',
+    language_code: 'es',
+    verificado: false,
+    ultimo_mensaje_prueba: '',
+  }
+  const body = () => ({
+    ...config,
+    has_token: Boolean(token),
+    access_token_masked: maskWabaToken(token),
+  })
+
+  return [
+    http.get(apiUrl('/waba/config/'), () => HttpResponse.json(body())),
+    http.post(apiUrl('/waba/config/'), async ({ request }) => {
+      const { access_token, ...rest } = (await request.json()) as Record<string, unknown>
+      config = { ...config, ...rest }
+      if (typeof access_token === 'string' && access_token) token = access_token
+      return HttpResponse.json({ message: 'Credenciales guardadas.', config: body() })
+    }),
+  ]
+}
+
+/** Prueba de conexión con Meta: el nombre verificado dice con qué token se probó. */
+export const testWabaHandler = http.post(apiUrl('/waba/test/'), async ({ request }) => {
+  const { access_token } = (await request.json()) as { access_token?: string }
+  return HttpResponse.json({
+    success: true,
+    data: {
+      verified_name: access_token ? 'Probado con el token nuevo' : 'Probado con el token guardado',
+      display_phone_number: '+51 999 888 777',
+      quality_rating: 'GREEN',
+    },
+  })
+})
+
 /** Handlers por defecto: el camino feliz. Los casos de error se sobrescriben por test. */
 export const handlers = [
   loginSuccessHandler,

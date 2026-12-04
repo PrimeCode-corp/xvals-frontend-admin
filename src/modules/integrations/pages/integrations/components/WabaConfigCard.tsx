@@ -51,11 +51,18 @@ import {
 } from '../../../types/integrations.schemas'
 import { integrationsStyles as styles } from '../integrations.styles'
 
-function toFormValues(config: WabaConfig | undefined): WabaConfigFormValues {
+/** Hay un token guardado. Un backend anterior no manda `has_token`: se deduce del enmascarado. */
+function hasSavedToken(config: WabaConfig | null | undefined): boolean {
+  return Boolean(config?.has_token ?? config?.access_token_masked)
+}
+
+/** El token nunca llega del backend: el campo siempre arranca vacío (vacío = conservar el guardado). */
+function toFormValues(config: WabaConfig | null | undefined): WabaConfigFormValues {
   return {
+    has_saved_token: hasSavedToken(config),
     waba_id: config?.waba_id ?? '',
     phone_number_id: config?.phone_number_id ?? '',
-    access_token: config?.access_token ?? '',
+    access_token: '',
     template_name: config?.template_name || DEFAULT_WABA_TEMPLATE.TEMPLATE_NAME,
     language_code: config?.language_code || DEFAULT_WABA_TEMPLATE.LANGUAGE_CODE,
   }
@@ -95,7 +102,7 @@ export function WabaConfigCard() {
           </div>
         ) : (
           // Se monta con los datos ya cargados: los defaultValues quedan completos desde el inicio.
-          <WabaConfigForm defaultValues={toFormValues(config)} test={test} />
+          <WabaConfigForm config={config} test={test} />
         )}
       </CardContent>
     </Card>
@@ -103,23 +110,25 @@ export function WabaConfigCard() {
 }
 
 interface IWabaConfigFormProps {
-  defaultValues: WabaConfigFormValues
+  config: WabaConfig | undefined
   test: ReturnType<typeof useTestWaba>
 }
 
-function WabaConfigForm({ defaultValues, test }: IWabaConfigFormProps) {
+function WabaConfigForm({ config, test }: IWabaConfigFormProps) {
   const save = useSaveWabaConfig()
   const [showToken, setShowToken] = useState(false)
+  const savedToken = hasSavedToken(config)
 
   const {
     register,
     handleSubmit,
     control,
     getValues,
+    reset,
     formState: { errors },
   } = useForm<WabaConfigFormValues>({
     resolver: zodResolver(wabaConfigFormSchema),
-    defaultValues,
+    defaultValues: toFormValues(config),
   })
 
   const [phoneNumberId, accessToken] = useWatch({
@@ -127,11 +136,24 @@ function WabaConfigForm({ defaultValues, test }: IWabaConfigFormProps) {
     name: ['phone_number_id', 'access_token'],
   })
 
-  const onSubmit = (values: WabaConfigFormValues) => save.mutate(values)
+  const onSubmit = ({ has_saved_token: _ignored, access_token, ...rest }: WabaConfigFormValues) => {
+    // El token solo viaja si se escribió uno nuevo: omitirlo conserva el guardado.
+    save.mutate(access_token ? { ...rest, access_token } : rest, {
+      onSuccess: (next) => {
+        // El token recién escrito no se queda en el formulario: ya está guardado y no se vuelve a mostrar.
+        reset(
+          next ? toFormValues(next) : { ...getValues(), access_token: '', has_saved_token: true },
+        )
+        setShowToken(false)
+      },
+    })
+  }
 
   const onTest = () => {
     const { phone_number_id, access_token } = getValues()
-    test.mutate({ phone_number_id, access_token })
+    const token = access_token.trim()
+    // Sin token nuevo, el backend prueba con el guardado.
+    test.mutate({ phone_number_id, ...(token ? { access_token: token } : {}) })
   }
 
   return (
@@ -164,7 +186,9 @@ function WabaConfigForm({ defaultValues, test }: IWabaConfigFormProps) {
         </Field>
 
         <Field data-invalid={!!errors.access_token} className={styles.span2}>
-          <FieldLabel htmlFor="access_token">Access token permanente *</FieldLabel>
+          <FieldLabel htmlFor="access_token">
+            Access token permanente{savedToken ? '' : ' *'}
+          </FieldLabel>
           <InputGroup>
             <InputGroupAddon>
               <KeyRound />
@@ -173,7 +197,7 @@ function WabaConfigForm({ defaultValues, test }: IWabaConfigFormProps) {
               id="access_token"
               type={showToken ? 'text' : 'password'}
               className={styles.mono}
-              placeholder="EAA…"
+              placeholder={savedToken ? '•••••••• (sin cambios)' : 'EAA…'}
               autoComplete="off"
               aria-invalid={!!errors.access_token}
               {...register('access_token')}
@@ -189,8 +213,25 @@ function WabaConfigForm({ defaultValues, test }: IWabaConfigFormProps) {
             </InputGroupAddon>
           </InputGroup>
           <FieldDescription>
-            Token de usuario del sistema con permiso{' '}
-            <code className={styles.code}>whatsapp_business_messaging</code>.
+            {savedToken ? (
+              <>
+                {config?.access_token_masked ? (
+                  <>
+                    Token guardado:{' '}
+                    <code className={styles.code}>{config.access_token_masked}</code>.
+                  </>
+                ) : (
+                  'Hay un token guardado.'
+                )}{' '}
+                Déjalo vacío para conservarlo; no se vuelve a mostrar completo.
+              </>
+            ) : (
+              <>
+                Token de usuario del sistema con permiso{' '}
+                <code className={styles.code}>whatsapp_business_messaging</code>. Se guarda en el
+                backend y no se vuelve a mostrar completo.
+              </>
+            )}
           </FieldDescription>
           <FieldError errors={[errors.access_token]} />
         </Field>
@@ -252,7 +293,7 @@ function WabaConfigForm({ defaultValues, test }: IWabaConfigFormProps) {
           type="button"
           variant="outline"
           onClick={onTest}
-          disabled={test.isPending || !phoneNumberId || !accessToken}
+          disabled={test.isPending || !phoneNumberId || !(accessToken || savedToken)}
         >
           {test.isPending ? <Spinner /> : <Zap />} Probar conexión
         </Button>

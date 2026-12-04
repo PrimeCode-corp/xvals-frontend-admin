@@ -2,10 +2,15 @@ import { z } from 'zod'
 
 // ---------- WhatsApp Business (Meta) ----------
 
+/**
+ * El access token es de solo escritura: el backend nunca lo devuelve, solo si hay uno guardado
+ * (`has_token`) y su versión enmascarada. Si un backend anterior aún lo manda, el schema lo descarta.
+ */
 export const wabaConfigSchema = z.object({
   waba_id: z.string().nullish(),
   phone_number_id: z.string().nullish(),
-  access_token: z.string().nullish(),
+  has_token: z.boolean().nullish(),
+  access_token_masked: z.string().nullish(),
   template_name: z.string().nullish(),
   language_code: z.string().nullish(),
   verificado: z.boolean().nullish(),
@@ -29,17 +34,31 @@ export const wabaTestResultSchema = z.object({
   code: z.union([z.string(), z.number()]).nullish(),
 })
 
-export const wabaConfigFormSchema = z.object({
-  waba_id: z.string().trim(),
-  phone_number_id: z.string().trim().min(1, 'El Phone Number ID es obligatorio'),
-  access_token: z.string().trim().min(1, 'El access token es obligatorio'),
-  template_name: z.string().trim(),
-  language_code: z.string().trim(),
-})
+export const wabaConfigFormSchema = z
+  .object({
+    /** Solo es obligatorio si el backend aún no tiene un token guardado. */
+    has_saved_token: z.boolean(),
+    waba_id: z.string().trim(),
+    phone_number_id: z.string().trim().min(1, 'El Phone Number ID es obligatorio'),
+    access_token: z.string().trim(),
+    template_name: z.string().trim(),
+    language_code: z.string().trim(),
+  })
+  .superRefine((data, ctx) => {
+    if (!data.has_saved_token && !data.access_token) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['access_token'],
+        message: 'El access token es obligatorio',
+        input: data.access_token,
+      })
+    }
+  })
 
-export const wabaTestRequestSchema = wabaConfigFormSchema.pick({
-  phone_number_id: true,
-  access_token: true,
+/** Sin `access_token`, el backend prueba con el token guardado. */
+export const wabaTestRequestSchema = z.object({
+  phone_number_id: z.string(),
+  access_token: z.string().optional(),
 })
 
 // ---------- Correo (Mailtrap) ----------
@@ -136,6 +155,14 @@ export const mailtrapTestFormSchema = z.object({
 export type WabaConfig = z.infer<typeof wabaConfigSchema>
 export type WabaTestResult = z.infer<typeof wabaTestResultSchema>
 export type WabaConfigFormValues = z.infer<typeof wabaConfigFormSchema>
+/**
+ * Lo que se envía al backend: el formulario sin el campo de control `has_saved_token`. El token solo
+ * viaja si se escribió uno nuevo; omitirlo conserva el guardado.
+ */
+export type SaveWabaConfigRequest = Omit<
+  WabaConfigFormValues,
+  'has_saved_token' | 'access_token'
+> & { access_token?: string }
 export type WabaTestRequest = z.infer<typeof wabaTestRequestSchema>
 export type MailtrapConfig = z.infer<typeof mailtrapConfigSchema>
 export type MailtrapBimi = z.infer<typeof bimiSchema>
