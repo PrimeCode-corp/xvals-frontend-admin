@@ -1,7 +1,6 @@
 import { Outlet, useLocation } from 'react-router'
 
 import { AppErrorBoundary } from '@/app/providers/AppErrorBoundary'
-import { AssistantLauncher } from '@/modules/assistant'
 import { SidebarInset, SidebarProvider } from '@/shared/components/ui/sidebar'
 
 import { AppSidebar } from './components/AppSidebar'
@@ -24,7 +23,6 @@ export function MainLayout() {
           </AppErrorBoundary>
         </div>
       </SidebarInset>
-      <AssistantLauncher />
     </SidebarProvider>
   )
 }

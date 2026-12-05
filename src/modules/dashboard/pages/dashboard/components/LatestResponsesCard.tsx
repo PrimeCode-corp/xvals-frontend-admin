@@ -27,7 +27,7 @@ export function LatestResponsesCard({ participants }: { participants: Participan
               <div key={p.id} className={styles.listItem}>
                 <InitialsAvatar name={p.nombre_completo} />
                 <div className={styles.listMain}>
-                  <div className={styles.listTitle}>{p.nombre_completo}</div>
+                  <div className={styles.listTitle}>{p.nombre_visible}</div>
                   <div className={styles.listSub}>
                     {formatRelative(p.respondido_en)}
                     {p.estado === 'confirmado' ? ` · ${p.pases_confirmados ?? 0} pase(s)` : ''}

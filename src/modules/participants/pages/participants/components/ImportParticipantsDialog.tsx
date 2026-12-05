@@ -3,6 +3,12 @@ import { CircleAlert, CircleCheck, FileUp, Trash2, Upload } from 'lucide-react'
 import { useState } from 'react'
 import { useFieldArray, useForm } from 'react-hook-form'
 
+import {
+  formatFieldNames,
+  type ParticipantFieldsConfig,
+  useParticipantFields,
+} from '@/modules/settings'
+import { SegmentedControl } from '@/shared/components/segmented-control'
 import { Alert, AlertDescription, AlertTitle } from '@/shared/components/ui/alert'
 import { Button } from '@/shared/components/ui/button'
 import { Dialog, DialogClose, DialogContent, DialogFooter } from '@/shared/components/ui/dialog'
@@ -20,9 +26,12 @@ import {
 import { useImportParticipants } from '../../../hooks/useImportParticipants'
 import {
   type ImportFixFormValues,
-  importFixFormSchema,
+  getCompleteFixFormSchema,
+  getImportFixFormSchema,
+  type ImportMode,
   type ImportResult,
 } from '../../../types/participants.schemas'
+import { omitInactiveFields } from '../../../utils/inactive-fields'
 import { participantsStyles as styles } from '../participants.styles'
 import { DialogHeading } from './DialogHeading'
 
@@ -37,11 +46,31 @@ const COLUMNS: { field: RowField; label: string; inputMode?: 'numeric' | 'email'
   { field: 'telefono', label: 'Teléfono', inputMode: 'tel' },
 ]
 
+/** Columnas del Excel: las de los datos activos (todas opcionales; basta el correo o el celular). */
+function importColumnsHelp(fields: ParticipantFieldsConfig): string {
+  const column = (name: string, field: keyof ParticipantFieldsConfig) =>
+    fields[field].active ? [name] : []
+  return [
+    ...column('DNI', 'dni'),
+    'NOMBRE',
+    'APELLIDO PATERNO',
+    ...column('APELLIDO MATERNO', 'ap_materno'),
+    'CORREO',
+    'TELEFONO',
+  ].join(', ')
+}
+
 interface ISummary {
   total: number
   importados: number
+  completados: NonNullable<ImportResult['completados']>
   omitidos: ImportResult['omitidos']
 }
+
+const MODE_OPTIONS: { value: ImportMode; label: string }[] = [
+  { value: 'registrar', label: 'Registrar nuevos' },
+  { value: 'completar', label: 'Completar datos faltantes' },
+]
 
 interface IImportParticipantsDialogProps {
   open: boolean
@@ -54,6 +83,13 @@ interface IImportParticipantsDialogProps {
  */
 export function ImportParticipantsDialog({ open, onOpenChange }: IImportParticipantsDialogProps) {
   const importMutation = useImportParticipants()
+  const fieldsConfig = useParticipantFields()
+  // Solo las columnas de campos activos (el backend ignora las inactivas si vienen en el Excel)
+  const columns = COLUMNS.filter(
+    (c) => !(c.field in fieldsConfig) || fieldsConfig[c.field as keyof typeof fieldsConfig].active,
+  )
+  const [mode, setMode] = useState<ImportMode>('registrar')
+  const completing = mode === 'completar'
   const [file, setFile] = useState<File | null>(null)
   const [summary, setSummary] = useState<ISummary | null>(null)
   // Errores generales de una fila (no ligados a un campo), por índice en la vista previa
@@ -67,18 +103,33 @@ export function ImportParticipantsDialog({ open, onOpenChange }: IImportParticip
     setError,
     formState: { errors },
   } = useForm<ImportFixFormValues>({
-    resolver: zodResolver(importFixFormSchema),
+    // Registrar: mismas reglas que el alta. Completar: solo el nombre y el formato de lo que se llene
+    resolver: zodResolver(
+      completing ? getCompleteFixFormSchema(fieldsConfig) : getImportFixFormSchema(fieldsConfig),
+    ),
     defaultValues: { filas: [] },
   })
   const { fields, remove } = useFieldArray({ control, name: 'filas' })
 
   /** Muestra en la vista previa solo las filas que no se importaron, con el error de cada campo. */
   const showPending = (result: ImportResult) => {
-    reset({ filas: result.errores.map(({ fila, datos }) => ({ fila, ...datos })) })
+    reset({
+      filas: result.errores.map(({ fila, datos }) => ({
+        fila,
+        ...datos,
+        nombres: datos.nombres ?? '',
+        dni: datos.dni ?? '',
+        ap_paterno: datos.ap_paterno ?? '',
+        ap_materno: datos.ap_materno ?? '',
+        correo: datos.correo ?? '',
+        telefono: datos.telefono ?? '',
+      })),
+    })
     const general: Record<number, string> = {}
     result.errores.forEach(({ errores: fieldErrors }, index) => {
       for (const [field, message] of Object.entries(fieldErrors)) {
-        const column = COLUMNS.find((c) => c.field === field)
+        // `general` (p. ej. un duplicado dentro del archivo) u otro campo no visible: error de la fila
+        const column = columns.find((c) => c.field === field)
         if (column) setError(`filas.${index}.${column.field}`, { message })
         else general[index] = message
       }
@@ -89,12 +140,13 @@ export function ImportParticipantsDialog({ open, onOpenChange }: IImportParticip
   const importFile = () => {
     if (!file) return
     importMutation.mutate(
-      { file },
+      { file, mode },
       {
         onSuccess: (result) => {
           setSummary({
             total: result.total,
             importados: result.importados,
+            completados: result.completados ?? [],
             omitidos: result.omitidos,
           })
           showPending(result)
@@ -105,12 +157,13 @@ export function ImportParticipantsDialog({ open, onOpenChange }: IImportParticip
 
   const retry = (values: ImportFixFormValues) => {
     importMutation.mutate(
-      { rows: values.filas },
+      { rows: values.filas.map((row) => omitInactiveFields(row, fieldsConfig)), mode },
       {
         onSuccess: (result) => {
           setSummary((prev) => ({
             total: prev?.total ?? result.total,
             importados: (prev?.importados ?? 0) + result.importados,
+            completados: [...(prev?.completados ?? []), ...(result.completados ?? [])],
             omitidos: [...(prev?.omitidos ?? []), ...result.omitidos],
           }))
           showPending(result)
@@ -145,12 +198,22 @@ export function ImportParticipantsDialog({ open, onOpenChange }: IImportParticip
         <DialogHeading
           icon={FileUp}
           title="Importar participantes"
-          description="Usa el mismo formato del Excel exportado: DNI, NOMBRE, APELLIDO PATERNO, APELLIDO MATERNO (opcional), CORREO y TELEFONO."
+          description={
+            completing
+              ? 'Exporta los incompletos, llena el Excel y súbelo aquí: solo se llenan los campos vacíos. Basta con NOMBRE y las columnas que quieras completar.'
+              : `Usa el mismo formato del Excel exportado: ${importColumnsHelp(fieldsConfig)}. Todas son opcionales, pero cada fila necesita correo o celular (al menos uno).`
+          }
         />
 
         {!summary ? (
           <>
             <div className={styles.importPicker}>
+              <SegmentedControl
+                ariaLabel="Tipo de importación"
+                value={mode}
+                onChange={setMode}
+                options={MODE_OPTIONS}
+              />
               <Input
                 type="file"
                 accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
@@ -158,8 +221,9 @@ export function ImportParticipantsDialog({ open, onOpenChange }: IImportParticip
                 onChange={(e) => setFile(e.target.files?.[0] ?? null)}
               />
               <p className={styles.importHint}>
-                Las filas correctas se registran directo. Las que tengan errores o datos faltantes
-                podrás corregirlas aquí mismo. Los DNI ya registrados se omiten.
+                {completing
+                  ? 'Se busca a cada participante por DNI, o por nombre y correo o celular, y solo se llenan sus campos vacíos: nunca se sobrescribe lo que ya tiene ni se crean participantes nuevos.'
+                  : 'Las filas correctas se registran directo. Las que tengan errores o datos faltantes podrás corregirlas aquí mismo. Los participantes ya registrados (mismo DNI, o mismo nombre y correo o celular) se omiten.'}
               </p>
             </div>
             <DialogFooter className={styles.dialogFooter}>
@@ -174,8 +238,21 @@ export function ImportParticipantsDialog({ open, onOpenChange }: IImportParticip
         ) : (
           <form noValidate onSubmit={handleSubmit(retry)}>
             <div className={styles.importStats} aria-label="Resumen de la importación">
-              <ImportStat label="Importados" value={summary.importados} tone="success" />
-              <ImportStat label="Ya registrados" value={summary.omitidos.length} />
+              {completing ? (
+                <>
+                  <ImportStat
+                    label="Completados"
+                    value={summary.completados.length}
+                    tone="success"
+                  />
+                  <ImportStat label="Omitidos" value={summary.omitidos.length} />
+                </>
+              ) : (
+                <>
+                  <ImportStat label="Importados" value={summary.importados} tone="success" />
+                  <ImportStat label="Ya registrados" value={summary.omitidos.length} />
+                </>
+              )}
               <ImportStat
                 label="Por corregir"
                 value={pending}
@@ -188,9 +265,13 @@ export function ImportParticipantsDialog({ open, onOpenChange }: IImportParticip
                 <CircleCheck />
                 <AlertTitle>Importación terminada</AlertTitle>
                 <AlertDescription>
-                  {summary.importados > 0
-                    ? `Se registraron ${summary.importados} participante(s).`
-                    : 'No se registró ningún participante nuevo.'}
+                  {completing
+                    ? summary.completados.length > 0
+                      ? `Se completaron los datos de ${summary.completados.length} participante(s).`
+                      : 'No se completó ningún dato.'
+                    : summary.importados > 0
+                      ? `Se registraron ${summary.importados} participante(s).`
+                      : 'No se registró ningún participante nuevo.'}
                 </AlertDescription>
               </Alert>
             ) : (
@@ -212,7 +293,7 @@ export function ImportParticipantsDialog({ open, onOpenChange }: IImportParticip
                     <TableHeader>
                       <TableRow>
                         <TableHead>Fila</TableHead>
-                        {COLUMNS.map((c) => (
+                        {columns.map((c) => (
                           <TableHead key={c.field}>{c.label}</TableHead>
                         ))}
                         <TableHead>
@@ -229,7 +310,7 @@ export function ImportParticipantsDialog({ open, onOpenChange }: IImportParticip
                               <span className={styles.importError}>{rowErrors[index]}</span>
                             )}
                           </TableCell>
-                          {COLUMNS.map((c) => {
+                          {columns.map((c) => {
                             const error = errors.filas?.[index]?.[c.field]?.message
                             return (
                               <TableCell key={c.field} className={styles.importCell}>
@@ -263,13 +344,36 @@ export function ImportParticipantsDialog({ open, onOpenChange }: IImportParticip
               </>
             )}
 
+            {summary.completados.length > 0 && (
+              <details className={styles.importOmitted} open>
+                <summary>Ver los {summary.completados.length} completados</summary>
+                <ul>
+                  {summary.completados.map((c) => (
+                    <li key={c.fila}>
+                      Fila {c.fila}: {formatFieldNames(c.campos)}{' '}
+                      {c.campos.length === 1 ? 'completado' : 'completados'}
+                    </li>
+                  ))}
+                </ul>
+              </details>
+            )}
+
             {summary.omitidos.length > 0 && (
               <details className={styles.importOmitted}>
-                <summary>Ver los {summary.omitidos.length} ya registrados (omitidos)</summary>
+                <summary>
+                  {completing
+                    ? `Ver los ${summary.omitidos.length} omitidos`
+                    : `Ver los ${summary.omitidos.length} ya registrados (omitidos)`}
+                </summary>
                 <ul>
                   {summary.omitidos.map((o) => (
-                    <li key={`${o.fila}-${o.datos.dni}`}>
-                      Fila {o.fila} · DNI {o.datos.dni} · {o.datos.nombres} {o.datos.ap_paterno}
+                    <li key={o.fila}>
+                      Fila {o.fila} ·{' '}
+                      {fieldsConfig.dni.active && o.datos.dni ? `DNI ${o.datos.dni} · ` : ''}
+                      {[o.datos.nombres, o.datos.ap_paterno].filter(Boolean).join(' ') ||
+                        o.datos.correo ||
+                        o.datos.telefono}
+                      {completing && ` — ${o.motivo}`}
                     </li>
                   ))}
                 </ul>

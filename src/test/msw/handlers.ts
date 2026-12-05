@@ -1,9 +1,11 @@
 import { http, HttpResponse } from 'msw/http'
 
-import type { LoginRequest, LoginResponse } from '@/modules/auth'
+import type { LoginRequest, Session, TwoFactorChallenge } from '@/modules/auth'
 import type { Delivery } from '@/modules/deliveries'
 import type { Invitation } from '@/modules/invitation'
-import type { Participant } from '@/modules/participants'
+import type { Participant, ParticipantResponse } from '@/modules/participants'
+import type { Account, ActiveSession, ManagedUser } from '@/modules/security'
+import type { AppSettings } from '@/modules/settings'
 import type { SystemStatus } from '@/modules/system'
 import { env } from '@/shared/constants/env'
 
@@ -15,23 +17,534 @@ export const TEST_USER = {
   id: 'user-1',
   name: 'Ana Pérez',
   email: 'ana@example.com',
+  rol: 'superadmin',
 } as const
 
 export const TEST_TOKEN = 'test-token'
+export const TEST_REFRESH_TOKEN = 'test-refresh-token'
 
-/** Login correcto: responde con token y usuario. */
+/** Sesión como la devuelven login, refresh y 2fa/verificar. */
+export function createTestSession(overrides: Partial<Session> = {}): Session {
+  return {
+    token: TEST_TOKEN,
+    refresh_token: TEST_REFRESH_TOKEN,
+    expira_en: 3600,
+    refresh_expira_en: 604_800,
+    user: { ...TEST_USER },
+    ...overrides,
+  }
+}
+
+/** Login correcto: responde con la sesión (2FA apagado, el caso por defecto del backend). */
 export const loginSuccessHandler = http.post(apiUrl('/auth/login'), async ({ request }) => {
   const body = (await request.json()) as LoginRequest
-  const response: LoginResponse = { token: TEST_TOKEN, user: { ...TEST_USER, name: body.username } }
-  return HttpResponse.json(response)
+  return HttpResponse.json(createTestSession({ user: { ...TEST_USER, name: body.username } }))
 })
 
-/** Credenciales inválidas: 401 con mensaje del backend. Úsalo con `server.use(...)`. */
-export const loginUnauthorizedHandler = http.post(apiUrl('/auth/login'), () =>
-  HttpResponse.json({ message: 'Credenciales inválidas' }, { status: 401 }),
+/** Usuario sin correo: el backend devuelve `email: ""`. Úsalo con `server.use(...)`. */
+export const loginWithoutEmailHandler = http.post(apiUrl('/auth/login'), () =>
+  HttpResponse.json(createTestSession({ user: { ...TEST_USER, email: '' } })),
+)
+
+/** Credenciales inválidas: 401 con los intentos que quedan. Úsalo con `server.use(...)`. */
+export function loginInvalidCredentialsHandler(intentosRestantes = 4) {
+  return http.post(apiUrl('/auth/login'), () =>
+    HttpResponse.json(
+      { error: 'Usuario o contraseña incorrectos.', intentos_restantes: intentosRestantes },
+      { status: 401 },
+    ),
+  )
+}
+
+export const loginUnauthorizedHandler = loginInvalidCredentialsHandler()
+
+/** 429 del login (cuenta bloqueada o límite por IP). Úsalo con `server.use(...)`. */
+export function loginRateLimitedHandler(
+  motivo: 'cuenta_bloqueada' | 'demasiadas_solicitudes',
+  reintentarEn: number,
+) {
+  return http.post(apiUrl('/auth/login'), () =>
+    HttpResponse.json(
+      {
+        detail: 'Throttled',
+        error:
+          motivo === 'cuenta_bloqueada'
+            ? 'La cuenta está bloqueada temporalmente.'
+            : 'Demasiadas solicitudes.',
+        motivo,
+        reintentar_en: reintentarEn,
+      },
+      { status: 429, headers: { 'Retry-After': String(reintentarEn) } },
+    ),
+  )
+}
+
+export const TEST_CHALLENGE: TwoFactorChallenge = {
+  requiere_2fa: true,
+  desafio: 'desafio-1',
+  canal: 'correo',
+  destino: 'an***@example.com',
+  expira_en: 300,
+  reenviar_en: 30,
+}
+
+/** El login pide el código 2FA. Úsalo con `server.use(...)`. */
+export function loginTwoFactorHandlerWith(overrides: Partial<TwoFactorChallenge> = {}) {
+  return http.post(apiUrl('/auth/login'), () =>
+    HttpResponse.json({ ...TEST_CHALLENGE, ...overrides }),
+  )
+}
+
+export const loginTwoFactorHandler = loginTwoFactorHandlerWith()
+
+export const TEST_2FA_CODE = '123456'
+
+/** Verifica el código: `TEST_2FA_CODE` da la sesión; otro, 400 con intentos restantes. */
+export const verifyTwoFactorHandler = http.post(
+  apiUrl('/auth/2fa/verificar'),
+  async ({ request }) => {
+    const { codigo } = (await request.json()) as { desafio: string; codigo: string }
+    if (codigo === TEST_2FA_CODE) return HttpResponse.json(createTestSession())
+    return HttpResponse.json(
+      { error: 'El código no es correcto.', motivo: 'codigo_incorrecto', intentos_restantes: 2 },
+      { status: 400 },
+    )
+  },
+)
+
+/** El desafío venció (o se agotaron los intentos). Úsalo con `server.use(...)`. */
+export const verifyTwoFactorExpiredHandler = http.post(apiUrl('/auth/2fa/verificar'), () =>
+  HttpResponse.json(
+    { error: 'El código venció.', motivo: 'desafio_vencido', intentos_restantes: 0 },
+    { status: 410 },
+  ),
+)
+
+/** El código incorrecto agotó los intentos de la cuenta: 429 y desafío anulado. */
+export const verifyTwoFactorLockedHandler = http.post(apiUrl('/auth/2fa/verificar'), () =>
+  HttpResponse.json(
+    {
+      error: 'La cuenta está bloqueada temporalmente.',
+      motivo: 'cuenta_bloqueada',
+      reintentar_en: 600,
+    },
+    { status: 429, headers: { 'Retry-After': '600' } },
+  ),
+)
+
+export const resendTwoFactorHandler = http.post(apiUrl('/auth/2fa/reenviar'), () =>
+  HttpResponse.json({ expira_en: 300, reenviar_en: 30 }),
+)
+
+/** El reenvío no se pudo enviar: el desafío queda anulado. Úsalo con `server.use(...)`. */
+export const resendTwoFactorFailedHandler = http.post(apiUrl('/auth/2fa/reenviar'), () =>
+  HttpResponse.json(
+    { error: 'No pudimos enviar el código.', motivo: 'envio_fallido' },
+    { status: 502 },
+  ),
+)
+
+/** Refresh con rotación: devuelve un par nuevo con el token `${TEST_TOKEN}-renovado`. */
+export const refreshHandler = http.post(apiUrl('/auth/refresh'), () =>
+  HttpResponse.json(
+    createTestSession({
+      token: `${TEST_TOKEN}-renovado`,
+      refresh_token: `${TEST_REFRESH_TOKEN}-renovado`,
+    }),
+  ),
+)
+
+/** El refresh venció o fue revocado. Úsalo con `server.use(...)`. */
+export const refreshExpiredHandler = http.post(apiUrl('/auth/refresh'), () =>
+  HttpResponse.json({ error: 'La sesión expiró.' }, { status: 401 }),
+)
+
+export const logoutHandler = http.post(
+  apiUrl('/auth/logout'),
+  () => new HttpResponse(null, { status: 204 }),
+)
+
+export const forgotPasswordHandler = http.post(apiUrl('/auth/password/olvide'), () =>
+  HttpResponse.json({
+    mensaje: 'Si los datos son correctos, te enviamos un enlace para restablecer tu contraseña.',
+  }),
+)
+
+/** Token de restablecimiento válido para los handlers por defecto; cualquier otro, vencido. */
+export const TEST_RESET_TOKEN = 'reset-valido'
+/** Enlace de invitación de un usuario nuevo ("lucia"). */
+export const TEST_INVITATION_TOKEN = 'invitacion-valida'
+
+const linkExpired = () =>
+  HttpResponse.json(
+    { error: 'El enlace venció o ya se usó.', motivo: 'enlace_vencido' },
+    { status: 410 },
+  )
+
+export const validateResetTokenHandler = http.post(
+  apiUrl('/auth/password/validar'),
+  async ({ request }) => {
+    const { token } = (await request.json()) as { token: string }
+    if (token === TEST_INVITATION_TOKEN) {
+      return HttpResponse.json({ valido: true, tipo: 'invitacion', username: 'lucia' })
+    }
+    return token === TEST_RESET_TOKEN
+      ? HttpResponse.json({ valido: true, tipo: 'recuperacion', username: 'ana' })
+      : linkExpired()
+  },
+)
+
+/** Restablece: la contraseña "corta" responde 400 con errores por campo. */
+export const resetPasswordHandler = http.post(
+  apiUrl('/auth/password/restablecer'),
+  async ({ request }) => {
+    const { token, password } = (await request.json()) as { token: string; password: string }
+    if (token !== TEST_RESET_TOKEN && token !== TEST_INVITATION_TOKEN) return linkExpired()
+    if (password === 'corta') {
+      return HttpResponse.json(
+        {
+          error: 'La contraseña no es válida.',
+          errores: { password: ['La contraseña debe tener al menos 8 caracteres.'] },
+        },
+        { status: 400 },
+      )
+    }
+    return HttpResponse.json({ mensaje: 'Tu contraseña se actualizó.' })
+  },
+)
+
+// ---------- Cuenta (seguridad) ----------
+
+export const TEST_ACCOUNT: Account = {
+  id: '2',
+  username: 'ana',
+  nombres: 'Ana',
+  apellidos: 'Pérez',
+  name: 'Ana Pérez',
+  email: 'ana@example.com',
+  rol: 'superadmin',
+  fecha_registro: '2026-01-10T15:00:00Z',
+  ultimo_acceso: '2026-12-01T18:30:00Z',
+  password_cambiada_en: null,
+  email_editable: true,
+  dos_pasos: {
+    activo: false,
+    obligatorio: false,
+    disponible: true,
+    canal: 'correo',
+    destino: 'an***@example.com',
+  },
+}
+
+/** Contraseña actual correcta para los handlers de `/cuenta/`. */
+export const TEST_CURRENT_PASSWORD = 'secreto'
+
+const wrongCurrentPassword = () =>
+  HttpResponse.json(
+    {
+      error: 'Revisa los datos.',
+      intentos_restantes: 2,
+      errores: { password_actual: ['La contraseña actual no es correcta.'] },
+    },
+    { status: 400 },
+  )
+
+/** Cuenta con cambios. Úsalo con `server.use(...)`. */
+export function accountHandlerWith(changes: Partial<Account> = {}) {
+  return http.get(apiUrl('/cuenta/'), () => HttpResponse.json(withEmailEditable(changes)))
+}
+
+/** Como el backend: `email_editable = !dos_pasos.activo`, salvo que el test lo fije. */
+function withEmailEditable(changes: Partial<Account>): Account {
+  const account = { ...TEST_ACCOUNT, ...changes }
+  return { ...account, email_editable: changes.email_editable ?? !account.dos_pasos.activo }
+}
+
+export const accountHandler = accountHandlerWith()
+
+/** Edita la cuenta: cambiar el correo exige la contraseña actual; "usado@example.com" ya existe. */
+export const updateAccountHandler = http.patch(apiUrl('/cuenta/'), async ({ request }) => {
+  const body = (await request.json()) as Partial<Account> & { password_actual?: string }
+  // Primero el correo (vacío o ya usado) y después la contraseña, como el backend.
+  if (body.email !== undefined && body.email.toLowerCase() !== TEST_ACCOUNT.email.toLowerCase()) {
+    if (body.email === '' || body.email === 'usado@example.com') {
+      const message = body.email ? 'Ese correo ya lo usa otro usuario.' : 'Ingresa un correo.'
+      return HttpResponse.json(
+        { error: 'Revisa los datos.', errores: { email: [message] } },
+        { status: 400 },
+      )
+    }
+    if (body.password_actual !== TEST_CURRENT_PASSWORD) return wrongCurrentPassword()
+  }
+  const { password_actual: _ignored, ...changes } = body
+  const account = { ...TEST_ACCOUNT, ...changes }
+  return HttpResponse.json({ ...account, name: `${account.nombres} ${account.apellidos}`.trim() })
+})
+
+/** Cambia la contraseña: "corta" no cumple las reglas. */
+export const changePasswordHandler = http.post(apiUrl('/cuenta/password/'), async ({ request }) => {
+  const body = (await request.json()) as { password_actual: string; password_nueva: string }
+  if (body.password_actual !== TEST_CURRENT_PASSWORD) return wrongCurrentPassword()
+  if (body.password_nueva === 'corta' || body.password_nueva === body.password_actual) {
+    return HttpResponse.json(
+      {
+        error: 'Revisa los datos.',
+        errores: { password_nueva: ['La contraseña debe tener al menos 8 caracteres.'] },
+      },
+      { status: 400 },
+    )
+  }
+  return HttpResponse.json({ mensaje: 'Tu contraseña se actualizó.', sesiones_cerradas: 2 })
+})
+
+/** 429 por demasiados intentos con la contraseña actual. Úsalo con `server.use(...)`. */
+export function accountRateLimitedHandler(
+  method: 'post' | 'patch',
+  path: string,
+  reintentarEn = 600,
+) {
+  return http[method](apiUrl(path), () =>
+    HttpResponse.json(
+      {
+        error: 'Demasiadas solicitudes.',
+        motivo: 'demasiadas_solicitudes',
+        reintentar_en: reintentarEn,
+      },
+      { status: 429 },
+    ),
+  )
+}
+
+export const requestTwoFactorHandler = http.post(apiUrl('/cuenta/2fa/solicitar/'), () =>
+  HttpResponse.json({ destino: 'an***@example.com', expira_en: 300, reenviar_en: 30 }),
+)
+
+/** Confirma: `TEST_2FA_CODE` activa; otro código, 400 con intentos restantes. */
+export const confirmTwoFactorHandler = http.post(
+  apiUrl('/cuenta/2fa/confirmar/'),
+  async ({ request }) => {
+    const { codigo } = (await request.json()) as { codigo: string }
+    if (codigo === TEST_2FA_CODE) {
+      return HttpResponse.json(
+        withEmailEditable({ dos_pasos: { ...TEST_ACCOUNT.dos_pasos, activo: true } }),
+      )
+    }
+    return HttpResponse.json(
+      { error: 'El código no es correcto.', motivo: 'codigo_incorrecto', intentos_restantes: 2 },
+      { status: 400 },
+    )
+  },
+)
+
+/** El código venció (o se agotaron los intentos). Úsalo con `server.use(...)`. */
+export const confirmTwoFactorExpiredHandler = http.post(apiUrl('/cuenta/2fa/confirmar/'), () =>
+  HttpResponse.json(
+    { error: 'El código venció.', motivo: 'codigo_vencido', intentos_restantes: 0 },
+    { status: 410 },
+  ),
+)
+
+export const disableTwoFactorHandler = http.post(
+  apiUrl('/cuenta/2fa/desactivar/'),
+  async ({ request }) => {
+    const { password_actual } = (await request.json()) as { password_actual: string }
+    if (password_actual !== TEST_CURRENT_PASSWORD) return wrongCurrentPassword()
+    return HttpResponse.json(
+      withEmailEditable({ dos_pasos: { ...TEST_ACCOUNT.dos_pasos, activo: false } }),
+    )
+  },
+)
+
+export const TEST_ACTIVE_SESSIONS: ActiveSession[] = [
+  {
+    id: 1,
+    actual: true,
+    creada: '2026-12-01T18:30:00Z',
+    ultima_actividad: '2026-12-02T12:00:00Z',
+    expira: '2026-12-08T18:30:00Z',
+    ip: '190.12.0.1',
+    dispositivo: 'Chrome en Windows',
+    user_agent: 'Mozilla/5.0 (Windows NT 10.0)',
+  },
+  {
+    id: 2,
+    actual: false,
+    creada: '2026-11-28T09:00:00Z',
+    ultima_actividad: null,
+    expira: '2026-12-05T09:00:00Z',
+    ip: null,
+    dispositivo: 'Safari en iPhone',
+    user_agent: 'Mozilla/5.0 (iPhone)',
+  },
+]
+
+export const activeSessionsHandler = http.get(apiUrl('/cuenta/sesiones/'), () =>
+  HttpResponse.json(TEST_ACTIVE_SESSIONS),
+)
+
+export const closeSessionHandler = http.delete(
+  apiUrl('/cuenta/sesiones/:id/'),
+  () => new HttpResponse(null, { status: 204 }),
+)
+
+export const closeOtherSessionsHandler = http.post(apiUrl('/cuenta/sesiones/cerrar-otras/'), () =>
+  HttpResponse.json({ cerradas: 1 }),
 )
 
 // ---------- Sistema ----------
+
+// ---------- Usuarios (Seguridad) ----------
+
+const ANA_REF = { id: '1', name: 'Ana Pérez' }
+
+/** Lista como la ve el superadmin "ana": ella misma (sin acciones), un admin y dos clientes. */
+export const TEST_MANAGED_USERS: ManagedUser[] = [
+  {
+    id: '1',
+    username: 'ana',
+    nombres: 'Ana',
+    apellidos: 'Pérez',
+    name: 'Ana Pérez',
+    email: 'ana@example.com',
+    rol: 'superadmin',
+    activo: true,
+    estado: 'activo',
+    fecha_registro: '2026-01-10T15:00:00Z',
+    ultimo_acceso: '2026-12-01T12:00:00Z',
+    dos_pasos_activo: false,
+    creado_por: null,
+    es_yo: true,
+    puede_editar: false,
+  },
+  {
+    id: '2',
+    username: 'carlos',
+    nombres: 'Carlos',
+    apellidos: 'Ruiz',
+    name: 'Carlos Ruiz',
+    email: 'carlos@example.com',
+    rol: 'administrador',
+    activo: true,
+    estado: 'activo',
+    fecha_registro: '2026-02-01T15:00:00Z',
+    ultimo_acceso: '2026-11-30T12:00:00Z',
+    dos_pasos_activo: true,
+    creado_por: ANA_REF,
+    es_yo: false,
+    puede_editar: true,
+  },
+  {
+    id: '3',
+    username: 'lucia',
+    nombres: 'Lucía',
+    apellidos: 'Gómez',
+    name: 'Lucía Gómez',
+    email: 'lucia@example.com',
+    rol: 'cliente',
+    activo: true,
+    estado: 'invitado',
+    fecha_registro: '2026-11-28T15:00:00Z',
+    ultimo_acceso: null,
+    dos_pasos_activo: false,
+    creado_por: ANA_REF,
+    es_yo: false,
+    puede_editar: true,
+  },
+  {
+    id: '4',
+    username: 'mario',
+    nombres: 'Mario',
+    apellidos: 'Vega',
+    name: 'Mario Vega',
+    email: 'mario@example.com',
+    rol: 'cliente',
+    activo: false,
+    estado: 'desactivado',
+    fecha_registro: '2026-03-01T15:00:00Z',
+    ultimo_acceso: '2026-06-01T12:00:00Z',
+    dos_pasos_activo: false,
+    creado_por: ANA_REF,
+    es_yo: false,
+    puede_editar: true,
+  },
+]
+
+const findManagedUser = (id: unknown) => TEST_MANAGED_USERS.find((u) => u.id === String(id))
+const userNotFound = () => HttpResponse.json({ error: 'No encontrado.' }, { status: 404 })
+
+export const usersHandler = http.get(apiUrl('/usuarios/'), () =>
+  HttpResponse.json(TEST_MANAGED_USERS),
+)
+
+/**
+ * Alta: "usado" responde 400 en `username`; "sin-envio@example.com" crea sin poder enviar la
+ * invitación (`enviada: false`).
+ */
+export const createUserHandler = http.post(apiUrl('/usuarios/'), async ({ request }) => {
+  const body = (await request.json()) as Pick<
+    ManagedUser,
+    'username' | 'nombres' | 'apellidos' | 'email' | 'rol'
+  >
+  if (body.username.toLowerCase() === 'usado') {
+    return HttpResponse.json(
+      { error: 'Revisa los datos.', errores: { username: ['Ese usuario ya existe.'] } },
+      { status: 400 },
+    )
+  }
+  const enviada = body.email !== 'sin-envio@example.com'
+  return HttpResponse.json(
+    {
+      ...body,
+      id: '10',
+      name: `${body.nombres} ${body.apellidos}`,
+      activo: true,
+      estado: 'invitado',
+      fecha_registro: '2026-12-01T12:00:00Z',
+      ultimo_acceso: null,
+      dos_pasos_activo: false,
+      creado_por: ANA_REF,
+      es_yo: false,
+      puede_editar: true,
+      invitacion: { enviada, destino: enviada ? 'nu***@example.com' : null },
+    },
+    { status: 201 },
+  )
+})
+
+/** Edita: aplica los cambios; `activo` mueve el estado (desactivado / activo). */
+export const updateUserHandler = http.patch(
+  apiUrl('/usuarios/:id/'),
+  async ({ request, params }) => {
+    const user = findManagedUser(params.id)
+    if (!user) return userNotFound()
+    const changes = (await request.json()) as Partial<ManagedUser>
+    const next = { ...user, ...changes }
+    if (changes.activo === false) next.estado = 'desactivado'
+    if (changes.activo === true && user.estado === 'desactivado') next.estado = 'activo'
+    next.name = `${next.nombres} ${next.apellidos}`
+    return HttpResponse.json(next)
+  },
+)
+
+/** Reenvía solo a quien está "invitado"; al resto, 409 `ya_activo`. */
+export const resendInvitationHandler = http.post(
+  apiUrl('/usuarios/:id/reenviar-invitacion/'),
+  ({ params }) => {
+    const user = findManagedUser(params.id)
+    if (!user) return userNotFound()
+    if (user.estado !== 'invitado') {
+      return HttpResponse.json(
+        { error: 'Ese usuario ya creó su contraseña.', motivo: 'ya_activo' },
+        { status: 409 },
+      )
+    }
+    return HttpResponse.json({ enviada: true, destino: 'lu***@example.com' })
+  },
+)
+
+export const closeUserSessionsHandler = http.post(apiUrl('/usuarios/:id/cerrar-sesiones/'), () =>
+  HttpResponse.json({ cerradas: 2 }),
+)
 
 export const TEST_STATUS: SystemStatus = {
   database: { connected: true, engine: 'postgresql', name: 'xvals' },
@@ -42,6 +555,27 @@ export const TEST_STATUS: SystemStatus = {
 
 export const statusHandler = http.get(apiUrl('/status/'), () => HttpResponse.json(TEST_STATUS))
 
+/** `GET /status/` tal como lo recibe el rol cliente: mismas claves, identificadores en `null`. */
+export const clientStatusHandler = http.get(apiUrl('/status/'), () =>
+  HttpResponse.json({
+    status: 'online',
+    project: 'XVals',
+    message: 'API operativa',
+    timestamp: '2026-12-01T12:00:00Z',
+    database: { engine: null, name: null, connected: true, status_message: 'Conectada' },
+    waba: { configured: true, verified: true, phone_number_id: null, template_name: null },
+    correo: {
+      configured: true,
+      verified: true,
+      sandbox: null,
+      sender_email: null,
+      source: null,
+      missing: [],
+    },
+    stats: { total_invitados: 3, envios_realizados: 5, envios_fallidos: 1 },
+  }),
+)
+
 // ---------- Invitados ----------
 
 export const TEST_PARTICIPANTS: Participant[] = [
@@ -49,44 +583,101 @@ export const TEST_PARTICIPANTS: Participant[] = [
     id: 1,
     token: 'tok-ana',
     nombre_completo: 'Ana Torres',
+    nombre_visible: 'Ana Torres',
     telefono: '+51987654321',
     correo: 'ana@example.com',
-    pases_asignados: 2,
+    pases_asignados: 1,
+    pases_totales: 2,
     pases_confirmados: 2,
     estado: 'confirmado',
     respondido_en: '2026-11-20T18:30:00Z',
     ultimo_envio: { estado: 'leido' },
     ultimo_envio_correo: null,
+    datos_faltantes: [],
+    invitacion_bloqueada: false,
+    // Dos respuestas: la vigente (asistirá) y una anterior (no asistirá)
+    respuesta_vigente_id: 7,
+    puede_revertir: true,
+    total_respuestas: 2,
   },
   {
     id: 2,
     token: 'tok-bruno',
     nombre_completo: 'Bruno Díaz',
+    nombre_visible: 'Bruno Díaz',
+    nombres: 'Bruno',
+    ap_paterno: 'Díaz',
+    dni: '',
     telefono: '+51912345678',
     correo: '',
-    pases_asignados: 1,
+    pases_asignados: 0,
+    pases_totales: 1,
     pases_confirmados: 0,
     estado: 'pendiente',
     ultimo_envio: null,
     ultimo_envio_correo: null,
+    // Fixture con invitación bloqueada (el panel solo lee estas claves, no las recalcula). El
+    // backend real solo marca así a quien ya confirmó con un obligatorio vacío.
+    datos_faltantes: ['dni'],
+    invitacion_bloqueada: true,
   },
   {
     id: 3,
     token: 'tok-carla',
     nombre_completo: 'Carla Ruiz',
+    nombre_visible: 'Carla Ruiz',
     telefono: '',
     correo: 'carla@example.com',
-    pases_asignados: 3,
+    pases_asignados: 2,
+    pases_totales: 3,
     pases_confirmados: 0,
     estado: 'rechazado',
     respondido_en: '2026-11-21T10:00:00Z',
     ultimo_envio: { estado: 'fallido', error_detalle: 'Número inválido' },
     ultimo_envio_correo: { estado: 'enviado' },
+    // Sin celular, pero no asistirá: la validación de datos faltantes no le aplica
+    datos_faltantes: [],
+    invitacion_bloqueada: false,
+    // Una sola respuesta, la vigente: no hay a cuál revertir
+    respuesta_vigente_id: 9,
+    puede_revertir: false,
+    total_respuestas: 1,
   },
 ]
 
 export const participantsHandler = http.get(apiUrl('/invitados/'), () =>
   HttpResponse.json(TEST_PARTICIPANTS),
+)
+
+/**
+ * Un pendiente registrado solo con su celular (sin nombre: lo completa al confirmar). El
+ * backend no le reporta faltantes mientras no responda; Ana (confirmada) sí tiene uno.
+ */
+export const NAMELESS_PENDING_PARTICIPANT: Participant = {
+  id: 4,
+  token: 'tok-sin-nombre',
+  nombre_completo: '',
+  nombre_visible: 'Sin nombre · +51987654000',
+  nombres: '',
+  telefono: '+51987654000',
+  correo: '',
+  pases_asignados: 0,
+  pases_totales: 1,
+  pases_confirmados: 0,
+  estado: 'pendiente',
+  ultimo_envio: null,
+  ultimo_envio_correo: null,
+  datos_faltantes: [],
+  invitacion_bloqueada: false,
+}
+
+export const namelessParticipantsHandler = http.get(apiUrl('/invitados/'), () =>
+  HttpResponse.json([
+    { ...TEST_PARTICIPANTS[0], datos_faltantes: ['dni'], invitacion_bloqueada: true },
+    { ...TEST_PARTICIPANTS[1], datos_faltantes: [], invitacion_bloqueada: false },
+    TEST_PARTICIPANTS[2],
+    NAMELESS_PENDING_PARTICIPANT,
+  ]),
 )
 
 export const createParticipantHandler = http.post(apiUrl('/invitados/'), async ({ request }) => {
@@ -95,13 +686,157 @@ export const createParticipantHandler = http.post(apiUrl('/invitados/'), async (
     id: 99,
     token: 'tok-new',
     nombre_completo: [body.nombres, body.ap_paterno, body.ap_materno].filter(Boolean).join(' '),
+    nombre_visible: [body.nombres, body.ap_paterno, body.ap_materno].filter(Boolean).join(' '),
     telefono: body.telefono,
     correo: body.correo,
-    pases_asignados: body.pases_asignados ?? 1,
+    pases_asignados: body.pases_asignados ?? 0,
+    pases_totales: (body.pases_asignados ?? 0) + 1,
+    datos_faltantes: [],
+    invitacion_bloqueada: false,
     estado: 'pendiente',
   }
   return HttpResponse.json(created, { status: 201 })
 })
+
+const REQUEST_MISSING_DATA_RESULT = {
+  total_procesados: 1,
+  enviados_exitosos: 1,
+  fallidos: 0,
+  omitidos_sin_contacto: 0,
+  omitidos_sin_responder: 0,
+  omitidos_no_asistiran: 0,
+  canal: 'auto',
+  detalles: [
+    {
+      invitado_id: 2,
+      nombre: 'Bruno Díaz',
+      canal: 'whatsapp',
+      faltantes: ['dni'],
+      resultado: { success: true },
+    },
+  ],
+}
+
+export const requestMissingDataHandler = http.post(apiUrl('/invitados/pedir-datos/'), () =>
+  HttpResponse.json(REQUEST_MISSING_DATA_RESULT),
+)
+
+/** La selección incluía a quienes aún no responden. Úsalo con `server.use(...)`. */
+export const requestMissingDataWithPendingHandler = http.post(
+  apiUrl('/invitados/pedir-datos/'),
+  () => HttpResponse.json({ ...REQUEST_MISSING_DATA_RESULT, omitidos_sin_responder: 3 }),
+)
+
+/** La selección incluía a quienes no asistirán: el backend los omite. Úsalo con `server.use(...)`. */
+export const requestMissingDataWithNotAttendingHandler = http.post(
+  apiUrl('/invitados/pedir-datos/'),
+  () => HttpResponse.json({ ...REQUEST_MISSING_DATA_RESULT, omitidos_no_asistiran: 2 }),
+)
+
+/** Envío individual a un participante con la invitación bloqueada. Úsalo con `server.use(...)`. */
+export const sendWhatsAppBlockedHandler = http.post(apiUrl('/invitados/:id/enviar-waba/'), () =>
+  HttpResponse.json(
+    {
+      motivo: 'datos_incompletos',
+      error: 'La invitación está bloqueada por datos incompletos.',
+      datos_faltantes: ['dni'],
+    },
+    { status: 409 },
+  ),
+)
+
+export const updateParticipantHandler = http.patch(
+  apiUrl('/invitados/:id/'),
+  async ({ params, request }) => {
+    const current = TEST_PARTICIPANTS.find((p) => String(p.id) === params.id)
+    if (!current) return HttpResponse.json({ detail: 'No encontrado.' }, { status: 404 })
+    const body = (await request.json()) as Partial<Participant>
+    return HttpResponse.json({
+      ...current,
+      ...body,
+      datos_faltantes: [],
+      invitacion_bloqueada: false,
+    })
+  },
+)
+
+// ---------- Historial de respuestas ----------
+
+export const TEST_RESPONSES: Record<number, ParticipantResponse[]> = {
+  1: [
+    {
+      id: 7,
+      asistencia: 'si',
+      edad: 16,
+      alergias: 'Maní',
+      mensaje: '¡Felicidades!',
+      consentimiento: 'tutor',
+      tutor_parentesco: 'Madre',
+      tutor_nombre: 'Rosa Torres',
+      tutor_dni: '40404040',
+      verificado_por: 'whatsapp',
+      canal_confirmacion: 'correo',
+      confirmacion_enviada: true,
+      creado_en: '2026-11-20T18:30:00Z',
+      vigente: true,
+    },
+    {
+      id: 6,
+      asistencia: 'no',
+      edad: 16,
+      alergias: '',
+      mensaje: 'No podré ir',
+      consentimiento: 'on',
+      tutor_parentesco: '',
+      tutor_nombre: '',
+      tutor_dni: '',
+      verificado_por: 'correo',
+      canal_confirmacion: null,
+      confirmacion_enviada: null,
+      creado_en: '2026-11-18T09:00:00Z',
+      vigente: false,
+    },
+  ],
+}
+
+export const participantResponsesHandler = http.get(
+  apiUrl('/invitados/:id/respuestas/'),
+  ({ params }) => HttpResponse.json(TEST_RESPONSES[Number(params.id)] ?? []),
+)
+
+/** Limpiar, revertir y restaurar responden con el invitado (aquí, el de la lista tal cual). */
+const respondWithParticipant = ({ params }: { params: Record<string, unknown> }) => {
+  const current = TEST_PARTICIPANTS.find((p) => String(p.id) === params.id)
+  return current
+    ? HttpResponse.json(current)
+    : HttpResponse.json({ detail: 'No encontrado.' }, { status: 404 })
+}
+
+export const clearResponseHandler = http.post(
+  apiUrl('/invitados/:id/limpiar-respuesta/'),
+  respondWithParticipant,
+)
+
+export const revertResponseHandler = http.post(
+  apiUrl('/invitados/:id/revertir-respuesta/'),
+  respondWithParticipant,
+)
+
+export const restoreResponseHandler = http.post(
+  apiUrl('/invitados/:id/respuestas/:rid/restaurar/'),
+  respondWithParticipant,
+)
+
+/** 409 del backend con su motivo y el texto para el usuario. Úsalo con `server.use(...)`. */
+export function responseConflictHandler(
+  action: 'limpiar-respuesta' | 'revertir-respuesta' | 'respuestas/:rid/restaurar',
+  motivo: string,
+  error: string,
+) {
+  return http.post(apiUrl(`/invitados/:id/${action}/`), () =>
+    HttpResponse.json({ motivo, error }, { status: 409 }),
+  )
+}
 
 /** Error de validación de DRF por campo. Úsalo con `server.use(...)`. */
 export const createParticipantInvalidPhoneHandler = http.post(apiUrl('/invitados/'), () =>
@@ -215,6 +950,8 @@ export const massSendWhatsAppHandler = http.post(apiUrl('/invitados/enviar-masiv
     total_procesados: 2,
     enviados_exitosos: 1,
     fallidos: 1,
+    omitidos_sin_dato: 3,
+    omitidos_datos_incompletos: 1,
     detalles: [
       { invitado_id: 2, nombre: 'Bruno Díaz', resultado: { success: true } },
       { invitado_id: 3, nombre: 'Carla Ruiz', resultado: { success: false, error: 'Sin número' } },
@@ -226,9 +963,15 @@ export const massSendWhatsAppHandler = http.post(apiUrl('/invitados/enviar-masiv
 
 export const TEST_INVITATION: Invitation = {
   nombre_completo: 'Ana Torres',
-  pases_asignados: 2,
+  pases_asignados: 1,
+  pases_totales: 2,
   pases_confirmados: 0,
   estado: 'pendiente',
+  solicitar_dni: true,
+  preguntas: {
+    alergias: { active: true, required: false },
+    mensaje: { active: true, required: false },
+  },
   evento: {
     nombre_quinceanera: 'Amanda',
     fecha: '2026-12-21',
@@ -269,12 +1012,119 @@ export const assistantHandler = http.post(apiUrl('/chat/'), async ({ request }) 
 /** El backend no responde: el asistente lo avisa dentro del chat. Úsalo con `server.use(...)`. */
 export const assistantErrorHandler = http.post(apiUrl('/chat/'), () => HttpResponse.error())
 
+// ---------- Configuración ----------
+
+/** Valores por defecto del backend: todo activo y obligatorio, salvo el apellido materno. */
+export const TEST_SETTINGS: AppSettings = {
+  dni_activo: true,
+  dni_obligatorio: true,
+  ap_materno_activo: true,
+  ap_materno_obligatorio: false,
+  alergias_activo: true,
+  alergias_obligatorio: false,
+  mensaje_activo: true,
+  mensaje_obligatorio: false,
+  actualizado_en: '2026-11-30T12:00:00Z',
+}
+
+/** Configuración con cambios. Úsalo con `server.use(...)`. */
+export function settingsHandlerWith(changes: Partial<AppSettings> & Record<string, unknown>) {
+  return http.get(apiUrl('/configuracion/'), () =>
+    HttpResponse.json({ ...TEST_SETTINGS, ...changes }),
+  )
+}
+
+export const settingsHandler = http.get(apiUrl('/configuracion/'), () =>
+  HttpResponse.json(TEST_SETTINGS),
+)
+
+export const updateSettingsHandler = http.patch(apiUrl('/configuracion/'), async ({ request }) => {
+  const settings = { ...TEST_SETTINGS, ...((await request.json()) as Partial<AppSettings>) }
+  return HttpResponse.json(settings)
+})
+
+/** Configuración sin DNI. Úsalo con `server.use(...)`. */
+export const settingsWithoutDniHandler = settingsHandlerWith({ dni_activo: false })
+
+// ---------- Integrations: WhatsApp Business ----------
+
+export const TEST_WABA_TOKEN = 'EAAtoken-guardado-en-el-backend-1234'
+
+const maskWabaToken = (token: string) => (token ? `${token.slice(0, 6)}...${token.slice(-4)}` : '')
+
+/**
+ * `GET` y `POST /waba/config/` como el backend: el token se guarda pero nunca se devuelve (solo
+ * `has_token` y el enmascarado), y un POST sin `access_token` conserva el guardado. Úsalo con
+ * `server.use(...)`; `initialToken` vacío = panel sin token.
+ */
+export function wabaConfigHandlers(initialToken = TEST_WABA_TOKEN) {
+  let token = initialToken
+  let config: Record<string, unknown> = {
+    waba_id: '111',
+    phone_number_id: '222',
+    template_name: 'invitacion_quince',
+    language_code: 'es',
+    verificado: false,
+    ultimo_mensaje_prueba: '',
+  }
+  const body = () => ({
+    ...config,
+    has_token: Boolean(token),
+    access_token_masked: maskWabaToken(token),
+  })
+
+  return [
+    http.get(apiUrl('/waba/config/'), () => HttpResponse.json(body())),
+    http.post(apiUrl('/waba/config/'), async ({ request }) => {
+      const { access_token, ...rest } = (await request.json()) as Record<string, unknown>
+      config = { ...config, ...rest }
+      if (typeof access_token === 'string' && access_token) token = access_token
+      return HttpResponse.json({ message: 'Credenciales guardadas.', config: body() })
+    }),
+  ]
+}
+
+/** Prueba de conexión con Meta: el nombre verificado dice con qué token se probó. */
+export const testWabaHandler = http.post(apiUrl('/waba/test/'), async ({ request }) => {
+  const { access_token } = (await request.json()) as { access_token?: string }
+  return HttpResponse.json({
+    success: true,
+    data: {
+      verified_name: access_token ? 'Probado con el token nuevo' : 'Probado con el token guardado',
+      display_phone_number: '+51 999 888 777',
+      quality_rating: 'GREEN',
+    },
+  })
+})
+
 /** Handlers por defecto: el camino feliz. Los casos de error se sobrescriben por test. */
 export const handlers = [
   loginSuccessHandler,
+  verifyTwoFactorHandler,
+  resendTwoFactorHandler,
+  refreshHandler,
+  logoutHandler,
+  forgotPasswordHandler,
+  validateResetTokenHandler,
+  resetPasswordHandler,
+  accountHandler,
+  updateAccountHandler,
+  changePasswordHandler,
+  requestTwoFactorHandler,
+  confirmTwoFactorHandler,
+  disableTwoFactorHandler,
+  activeSessionsHandler,
+  closeSessionHandler,
+  closeOtherSessionsHandler,
+  usersHandler,
+  createUserHandler,
+  updateUserHandler,
+  resendInvitationHandler,
+  closeUserSessionsHandler,
   statusHandler,
   participantsHandler,
   createParticipantHandler,
+  updateParticipantHandler,
   importParticipantsHandler,
   deleteParticipantsHandler,
   deliveriesHandler,
@@ -282,4 +1132,11 @@ export const handlers = [
   invitationHandler,
   respondInvitationHandler,
   assistantHandler,
+  settingsHandler,
+  updateSettingsHandler,
+  requestMissingDataHandler,
+  participantResponsesHandler,
+  clearResponseHandler,
+  revertResponseHandler,
+  restoreResponseHandler,
 ]

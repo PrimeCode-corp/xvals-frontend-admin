@@ -1,8 +1,18 @@
-import { ExternalLink, Eye, Link, Mail, MessageCircle, Smartphone, Ticket } from 'lucide-react'
+import {
+  ExternalLink,
+  Eye,
+  Link,
+  Lock,
+  Mail,
+  MessageCircle,
+  Smartphone,
+  Ticket,
+} from 'lucide-react'
 import { useState } from 'react'
 
 import { DEFAULT_WABA_TEMPLATE, useWabaConfig } from '@/modules/integrations'
 import { buildInvitationUrl } from '@/modules/invitation'
+import { formatFieldNames, useParticipantFields, useResponseFields } from '@/modules/settings'
 import { Callout } from '@/shared/components/callout'
 import { SegmentedControl } from '@/shared/components/segmented-control'
 import { ToneBadge } from '@/shared/components/tone-badge'
@@ -22,6 +32,7 @@ import { formatDateTime } from '@/shared/utils/format-date'
 
 import { ParticipantStatusBadge } from '../../../components/ParticipantStatusBadge'
 import type { Participant } from '../../../types/participants.schemas'
+import { BLOCKED_INVITATION_HINT } from '../../../utils/blocked-invitation'
 import { confirmedPasses } from '../../../utils/participants-stats'
 import { participantsStyles as styles } from '../participants.styles'
 import { DialogHeading } from './DialogHeading'
@@ -70,7 +81,7 @@ export function InvitationPreviewDialog({
             <DialogHeading
               icon={Eye}
               title="Vista previa de la invitación"
-              description={participant.nombre_completo}
+              description={participant.nombre_visible}
             />
 
             <div className={styles.previewTabs}>
@@ -88,10 +99,20 @@ export function InvitationPreviewDialog({
               <ConfirmationDetails participant={participant} onCopyLink={onCopyLink} />
             )}
 
+            {participant.invitacion_bloqueada && (
+              <div className={styles.message}>
+                <Callout tone="warning" icon={Lock} title={BLOCKED_INVITATION_HINT}>
+                  Le faltan datos ({formatFieldNames(participant.datos_faltantes)}): su enlace
+                  muestra que la invitación aún no está lista y no se le envían invitaciones.
+                  Complétalos o usa "Pedir datos faltantes".
+                </Callout>
+              </div>
+            )}
+
             <DialogFooter className={styles.dialogFooter}>
               <Button
                 variant="outline"
-                disabled={!participant.correo || sendingEmail}
+                disabled={participant.invitacion_bloqueada || !participant.correo || sendingEmail}
                 title={
                   participant.correo ? `Enviar a ${participant.correo}` : 'Sin correo registrado'
                 }
@@ -101,7 +122,9 @@ export function InvitationPreviewDialog({
               </Button>
               <Button
                 variant="whatsapp"
-                disabled={!participant.telefono || sendingWhatsApp}
+                disabled={
+                  participant.invitacion_bloqueada || !participant.telefono || sendingWhatsApp
+                }
                 onClick={() => onSendWhatsApp(participant)}
               >
                 {sendingWhatsApp ? <Spinner /> : <MessageCircle />} Enviar por WhatsApp
@@ -139,16 +162,16 @@ function WhatsAppPreview({ participant }: { participant: Participant }) {
             <div className={styles.waText}>
               <strong>Invitación oficial — XV de Amanda</strong>
               <span>
-                Hola <strong>{participant.nombre_completo}</strong>, estás cordialmente invitado(a)
-                a celebrar este momento especial.
+                Hola <strong>{participant.nombre_completo || 'querido(a) invitado(a)'}</strong>,
+                estás cordialmente invitado(a) a celebrar este momento especial.
               </span>
               <span>
-                Pases asignados: <strong>{participant.pases_asignados}</strong>
+                Pases: <strong>{participant.pases_totales}</strong>
               </span>
               <span>
                 Confirma aquí:
                 <br />
-                <code className={styles.waCode}>{buildInvitationUrl(participant.token)}</code>
+                <code className={styles.waCode}>{buildInvitationUrl(participant)}</code>
               </span>
             </div>
             <div className={styles.waTime}>12:00</div>
@@ -171,7 +194,10 @@ interface IConfirmationDetailsProps {
 }
 
 function ConfirmationDetails({ participant, onCopyLink }: IConfirmationDetailsProps) {
-  const url = buildInvitationUrl(participant.token)
+  const url = buildInvitationUrl(participant)
+  const fields = useParticipantFields()
+  // Preguntas de confirmación inactivas: no se muestran
+  const questions = useResponseFields()
 
   return (
     <>
@@ -185,7 +211,8 @@ function ConfirmationDetails({ participant, onCopyLink }: IConfirmationDetailsPr
         <div className={styles.detailItem}>
           <span className={styles.detailLabel}>Pases</span>
           <span className={styles.detailValue}>
-            {confirmedPasses(participant)} confirmados de {participant.pases_asignados}
+            {confirmedPasses(participant)} confirmados de {participant.pases_totales} (1 +{' '}
+            {participant.pases_asignados} extra)
           </span>
         </div>
         <div className={styles.detailItem}>
@@ -202,12 +229,14 @@ function ConfirmationDetails({ participant, onCopyLink }: IConfirmationDetailsPr
               : 'Aún no responde'}
           </span>
         </div>
-        <div className={styles.detailItem}>
-          <span className={styles.detailLabel}>Restricciones / necesidades</span>
-          <span className={styles.detailValue}>
-            {participant.restricciones_alimentarias || '—'}
-          </span>
-        </div>
+        {questions.alergias.active && (
+          <div className={styles.detailItem}>
+            <span className={styles.detailLabel}>Restricciones / necesidades</span>
+            <span className={styles.detailValue}>
+              {participant.restricciones_alimentarias || '—'}
+            </span>
+          </div>
+        )}
         <div className={styles.detailItem}>
           <span className={styles.detailLabel}>Consentimiento Ley 29733</span>
           <span className={styles.detailValue}>
@@ -218,7 +247,7 @@ function ConfirmationDetails({ participant, onCopyLink }: IConfirmationDetailsPr
         </div>
       </div>
 
-      {participant.mensaje_para_quinceanera && (
+      {questions.mensaje.active && participant.mensaje_para_quinceanera && (
         <div className={styles.message}>
           <Callout tone="info" icon={MessageCircle} title="Mensaje para la quinceañera">
             {participant.mensaje_para_quinceanera}
@@ -234,7 +263,7 @@ function ConfirmationDetails({ participant, onCopyLink }: IConfirmationDetailsPr
               <TableRow>
                 <TableHead>Pase</TableHead>
                 <TableHead>Nombre</TableHead>
-                <TableHead>DNI</TableHead>
+                {fields.dni.active && <TableHead>DNI</TableHead>}
                 <TableHead>Nacimiento</TableHead>
                 <TableHead>Edad</TableHead>
               </TableRow>
@@ -253,7 +282,9 @@ function ConfirmationDetails({ participant, onCopyLink }: IConfirmationDetailsPr
                   <TableCell className={styles.title}>
                     {pase.nombre_completo || <span className={styles.muted}>Sin nombre</span>}
                   </TableCell>
-                  <TableCell className={styles.mono}>{pase.dni || '—'}</TableCell>
+                  {fields.dni.active && (
+                    <TableCell className={styles.mono}>{pase.dni || '—'}</TableCell>
+                  )}
                   <TableCell>{pase.fecha_nacimiento || '—'}</TableCell>
                   <TableCell>{pase.edad ?? '—'}</TableCell>
                 </TableRow>

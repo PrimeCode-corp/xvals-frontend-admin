@@ -1,6 +1,8 @@
 import { Menu, RefreshCw } from 'lucide-react'
 import { useLocation } from 'react-router'
 
+import { AssistantLauncher } from '@/modules/assistant'
+import { usePermissions } from '@/modules/security'
 import { useSystemStatus } from '@/modules/system'
 import {
   Breadcrumb,
@@ -16,12 +18,13 @@ import { appTopbarStyles as styles } from '../MainLayout.styles'
 import { findCurrentNav } from '../navigation'
 import { StatusDot } from './StatusDot'
 
-/** Barra superior: menú (móvil), miga de pan y estado de la API. */
+/** Barra superior: menú (móvil), miga de pan, asistente (pestaña central) y estado de la API. */
 export function AppTopbar() {
   const { pathname } = useLocation()
   const { toggleSidebar } = useSidebar()
   const { apiOnline, isFetching, refetch } = useSystemStatus()
   const current = findCurrentNav(pathname)
+  const { can } = usePermissions()
 
   return (
     <header className={styles.root}>
@@ -46,6 +49,8 @@ export function AppTopbar() {
           </BreadcrumbList>
         </Breadcrumb>
       )}
+
+      {can('assistant.use') && <AssistantLauncher />}
 
       <div className={styles.right}>
         <span

@@ -7,6 +7,11 @@ export function confirmedPasses(participant: Participant): number {
   return participant.estado === 'confirmado' ? (participant.pases_confirmados ?? 0) : 0
 }
 
+/** Pases extra confirmados: los confirmados sin contar el del titular. */
+export function confirmedExtraPasses(participant: Participant): number {
+  return Math.max(0, confirmedPasses(participant) - 1)
+}
+
 export interface IParticipantsSummary {
   total: number
   counts: Record<ParticipantFilter, number>
@@ -30,7 +35,7 @@ export function summarizeParticipants(participants: Participant[]): IParticipant
 
   for (const p of participants) {
     if (p.estado !== 'cancelado') counts[p.estado]++
-    totalPasses += p.pases_asignados
+    totalPasses += p.pases_totales
     confirmed += confirmedPasses(p)
     if (p.ultimo_envio?.estado && p.ultimo_envio.estado !== 'fallido') sentWhatsApp++
     if (p.ultimo_envio_correo?.estado && p.ultimo_envio_correo.estado !== 'fallido') sentEmail++
@@ -46,15 +51,25 @@ export function summarizeParticipants(participants: Participant[]): IParticipant
   }
 }
 
-/** Filtra por estado y busca por nombre, teléfono, correo o DNI. */
+/** Tiene algún campo obligatorio vacío (`datos_faltantes`). */
+export function hasMissingData(participant: Participant): boolean {
+  return participant.datos_faltantes.length > 0
+}
+
+/**
+ * Filtra por estado (y, opcionalmente, solo los incompletos) y busca por nombre, teléfono,
+ * correo o DNI. Los campos inactivos llegan en `null`, así que no se buscan.
+ */
 export function filterParticipants(
   participants: Participant[],
   filter: ParticipantFilter,
   search: string,
+  onlyIncomplete = false,
 ): Participant[] {
   const q = search.trim().toLowerCase()
   return participants.filter((p) => {
     if (filter !== 'todos' && p.estado !== filter) return false
+    if (onlyIncomplete && !hasMissingData(p)) return false
     if (!q) return true
     return (
       p.nombre_completo.toLowerCase().includes(q) ||

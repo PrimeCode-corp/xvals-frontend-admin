@@ -3,10 +3,17 @@ import { CircleCheck, UserRoundPen } from 'lucide-react'
 import { useForm } from 'react-hook-form'
 import { toast } from 'sonner'
 
+import { useParticipantFields } from '@/modules/settings'
 import { getFieldErrors } from '@/shared/api-client'
 import { Button } from '@/shared/components/ui/button'
 import { Dialog, DialogClose, DialogContent, DialogFooter } from '@/shared/components/ui/dialog'
-import { Field, FieldError, FieldGroup, FieldLabel } from '@/shared/components/ui/field'
+import {
+  Field,
+  FieldDescription,
+  FieldError,
+  FieldGroup,
+  FieldLabel,
+} from '@/shared/components/ui/field'
 import { Input } from '@/shared/components/ui/input'
 import { NativeSelect, NativeSelectOption } from '@/shared/components/ui/native-select'
 import { Spinner } from '@/shared/components/ui/spinner'
@@ -15,12 +22,17 @@ import { EDITABLE_STATUS_OPTIONS } from '../../../constants/participants.status'
 import { useUpdateParticipant } from '../../../hooks/useUpdateParticipant'
 import {
   type EditParticipantFormValues,
-  editParticipantFormSchema,
+  getEditParticipantFormSchema,
   type Participant,
 } from '../../../types/participants.schemas'
+import { omitInactiveFields } from '../../../utils/inactive-fields'
 import { participantsStyles as styles } from '../participants.styles'
 import { DialogHeading } from './DialogHeading'
-import { ParticipantCommonFields, ParticipantNotesField } from './ParticipantFormFields'
+import {
+  ParticipantCommonFields,
+  ParticipantFormSection,
+  ParticipantNotesField,
+} from './ParticipantFormFields'
 
 function toFormValues(p: Participant): EditParticipantFormValues {
   return {
@@ -62,6 +74,7 @@ interface IEditParticipantFormProps {
 
 function EditParticipantForm({ participant, onDone }: IEditParticipantFormProps) {
   const update = useUpdateParticipant()
+  const fields = useParticipantFields()
 
   const {
     register,
@@ -69,16 +82,17 @@ function EditParticipantForm({ participant, onDone }: IEditParticipantFormProps)
     setError,
     formState: { errors },
   } = useForm<EditParticipantFormValues>({
-    resolver: zodResolver(editParticipantFormSchema),
+    // Schema según los campos activos de Ajustes; solo exige correo o celular (memoizado)
+    resolver: zodResolver(getEditParticipantFormSchema(fields)),
     defaultValues: toFormValues(participant),
   })
 
   const onSubmit = (values: EditParticipantFormValues) => {
     update.mutate(
-      { id: participant.id, payload: values },
+      { id: participant.id, payload: omitInactiveFields(values, fields) },
       {
         onSuccess: (updated) => {
-          toast.success(`"${updated.nombre_completo}" actualizado`)
+          toast.success(`"${updated.nombre_visible}" actualizado`)
           onDone()
         },
         onError: (error) => {
@@ -95,37 +109,47 @@ function EditParticipantForm({ participant, onDone }: IEditParticipantFormProps)
       <DialogHeading
         icon={UserRoundPen}
         title="Editar participante"
-        description={participant.nombre_completo}
+        description={participant.nombre_visible}
       />
       <form noValidate onSubmit={handleSubmit(onSubmit)}>
         <FieldGroup className={styles.formGrid}>
-          <ParticipantCommonFields idPrefix="edit" register={register} errors={errors} />
+          <ParticipantCommonFields
+            idPrefix="edit"
+            register={register}
+            errors={errors}
+            fields={fields}
+            missing={participant.datos_faltantes}
+          />
 
-          <Field data-invalid={!!errors.estado}>
-            <FieldLabel htmlFor="edit_estado">Estado de confirmación</FieldLabel>
-            <NativeSelect id="edit_estado" aria-invalid={!!errors.estado} {...register('estado')}>
-              {EDITABLE_STATUS_OPTIONS.map((option) => (
-                <NativeSelectOption key={option.value} value={option.value}>
-                  {option.label}
-                </NativeSelectOption>
-              ))}
-            </NativeSelect>
-            <FieldError errors={[errors.estado]} />
-          </Field>
+          <ParticipantFormSection>
+            <Field data-invalid={!!errors.estado}>
+              <FieldLabel htmlFor="edit_estado">Estado de confirmación</FieldLabel>
+              <NativeSelect id="edit_estado" aria-invalid={!!errors.estado} {...register('estado')}>
+                {EDITABLE_STATUS_OPTIONS.map((option) => (
+                  <NativeSelectOption key={option.value} value={option.value}>
+                    {option.label}
+                  </NativeSelectOption>
+                ))}
+              </NativeSelect>
+              <FieldError errors={[errors.estado]} />
+            </Field>
 
-          <Field data-invalid={!!errors.pases_confirmados}>
-            <FieldLabel htmlFor="edit_pconf">Pases confirmados</FieldLabel>
-            <Input
-              id="edit_pconf"
-              type="number"
-              min={0}
-              aria-invalid={!!errors.pases_confirmados}
-              {...register('pases_confirmados', { valueAsNumber: true })}
-            />
-            <FieldError errors={[errors.pases_confirmados]} />
-          </Field>
+            <Field data-invalid={!!errors.pases_confirmados}>
+              <FieldLabel htmlFor="edit_pconf">Pases confirmados</FieldLabel>
+              <Input
+                id="edit_pconf"
+                type="number"
+                min={0}
+                max={participant.pases_totales}
+                aria-invalid={!!errors.pases_confirmados}
+                {...register('pases_confirmados', { valueAsNumber: true })}
+              />
+              <FieldDescription>Hasta titular + pases extra</FieldDescription>
+              <FieldError errors={[errors.pases_confirmados]} />
+            </Field>
 
-          <ParticipantNotesField idPrefix="edit" register={register} />
+            <ParticipantNotesField idPrefix="edit" register={register} />
+          </ParticipantFormSection>
         </FieldGroup>
         <DialogFooter className={styles.dialogFooter}>
           <DialogClose render={<Button type="button" variant="outline" />}>Cancelar</DialogClose>

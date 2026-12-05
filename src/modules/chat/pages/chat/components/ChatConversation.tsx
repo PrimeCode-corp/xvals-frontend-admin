@@ -111,7 +111,7 @@ export function ChatConversation({ participant }: { participant: Participant }) 
   }
 
   const copyLink = async () => {
-    const url = buildInvitationUrl(participant.token)
+    const url = buildInvitationUrl(participant)
     toast.info((await copyToClipboard(url)) ? 'Enlace de invitación copiado' : url)
   }
 
@@ -120,13 +120,13 @@ export function ChatConversation({ participant }: { participant: Participant }) 
       <header className={styles.mainHead}>
         <InitialsAvatar name={participant.nombre_completo} size="lg" />
         <div className={styles.mainHeadInfo}>
-          <h4 className={styles.mainHeadName}>{participant.nombre_completo}</h4>
+          <h4 className={styles.mainHeadName}>{participant.nombre_visible}</h4>
           <div className={styles.metaRow}>
             <span className={styles.metaItem}>
               <Smartphone /> {participant.telefono || 'Sin número'}
             </span>
             <span className={styles.metaItem}>
-              <Ticket /> {participant.pases_asignados} pase(s)
+              <Ticket /> {participant.pases_totales} pase(s)
             </span>
             <ParticipantStatusBadge status={participant.estado} size="sm" />
           </div>
@@ -155,7 +155,7 @@ export function ChatConversation({ participant }: { participant: Participant }) 
           <EmptyState
             icon={MessageCircle}
             title="Sin mensajes todavía"
-            description={`Aún no hay conversación con ${participant.nombre_completo}. Envía la invitación oficial para iniciarla.`}
+            description={`Aún no hay conversación con ${participant.nombre_visible}. Envía la invitación oficial para iniciarla.`}
             action={
               <div className={styles.emptyActions}>
                 <Button variant="whatsapp" onClick={onSendTemplate} disabled={sending || !hasPhone}>
@@ -176,7 +176,7 @@ export function ChatConversation({ participant }: { participant: Participant }) 
       <form noValidate className={styles.composer} onSubmit={handleSubmit(onSend)}>
         <Field className={styles.composerField}>
           <Input
-            placeholder={`Escribe un mensaje para ${participant.nombre_completo}…`}
+            placeholder={`Escribe un mensaje para ${participant.nombre_visible}…`}
             aria-label="Mensaje"
             autoComplete="off"
             disabled={sending}

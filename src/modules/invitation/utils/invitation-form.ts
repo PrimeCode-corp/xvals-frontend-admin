@@ -13,13 +13,13 @@ export function toInvitationFormValues(invitation: Invitation): InvitationFormVa
     pases:
       invitation.pases_confirmados && invitation.pases_confirmados > 0
         ? invitation.pases_confirmados
-        : invitation.pases_asignados,
+        : invitation.pases_totales,
     fecha_nacimiento: invitation.fecha_nacimiento ?? '',
     restricciones_alimentarias: invitation.restricciones_alimentarias ?? '',
     mensaje: invitation.mensaje_para_quinceanera ?? '',
     consentimiento: Boolean(invitation.consentimiento),
-    // Un acompañante por cada pase después del titular.
-    acompanantes: Array.from({ length: Math.max(0, invitation.pases_asignados - 1) }, (_, i) => ({
+    // Un acompañante por cada pase extra (el titular usa el primer pase).
+    acompanantes: Array.from({ length: Math.max(0, invitation.pases_asignados) }, (_, i) => ({
       nombre_completo: saved[i]?.nombre_completo ?? '',
       dni: saved[i]?.dni ?? '',
       fecha_nacimiento: saved[i]?.fecha_nacimiento ?? '',

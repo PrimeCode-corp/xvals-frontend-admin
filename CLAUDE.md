@@ -22,9 +22,9 @@ Convenciones del proyecto. Síguelas en todo cambio.
 
 La arquitectura sigue la skill `frontend-architecture` (`.claude/skills/frontend-architecture/SKILL.md`):
 
-- `src/app/` — capa de app: providers, router, layouts, `query-client.ts` y páginas que no pertenecen a un módulo (p. ej. `pages/not-found/`). El router es delgado: solo monta páginas importadas desde los barrels.
+- `src/app/` — capa de app: providers, router, layouts, `query-client.ts` y páginas que no pertenecen a un módulo (`pages/not-found/`, `pages/no-access/`). El router es delgado: solo monta páginas importadas desde los barrels.
 - `src/modules/{modulo}/` — un módulo por funcionalidad del producto, con `index.ts` (barrel público), `README.md`, `pages/`, `hooks/`, `stores/`, `services/`, `constants/`, `types/` (y `components/`, `utils/` cuando hagan falta).
-- `src/shared/` — piezas usadas por 2 o más módulos: `api-client/`, `components/`, `hooks/`, `utils/`, `constants/`, `types/`.
+- `src/shared/` — piezas usadas por 2 o más módulos: `api-client/`, `components/`, `hooks/`, `permissions/`, `utils/`, `constants/`, `types/`.
 - `src/test/` — infraestructura de tests (setup, MSW, `renderWithProviders`). Queda fuera de la arquitectura de módulos.
 
 ### Imports
@@ -48,14 +48,34 @@ La arquitectura sigue la skill `frontend-architecture` (`.claude/skills/frontend
 
 - Todas las llamadas HTTP usan `apiClient` de `@/shared/api-client`, dentro de `services/` del módulo.
 - Nunca uses `fetch` ni crees otra instancia de axios.
-- El token y el manejo de 401 se inyectan con `setAuthTokenGetter` y `setUnauthorizedHandler` desde `src/app/providers/AppProviders.tsx`. Cualquier 401 cierra la sesión.
+- El token, la renovación de la sesión y el cierre por 401 se inyectan con `setAuthTokenGetter`, `setSessionRefresher` y `setUnauthorizedHandler` desde `connectSession` (`src/app/providers/session.ts`, llamado en `AppProviders`). `shared` no conoce al módulo `auth`: solo recibe esas tres funciones.
+
+### Sesión y permisos
+
+El detalle de cada flujo está en `src/modules/auth/README.md` y `src/modules/security/README.md`. Lo que afecta a cualquier módulo:
+
+- **Contrato del login.** `POST /auth/login {username, password}` responde una de dos cosas (`loginResponseSchema`):
+  - la sesión: `{token, refresh_token, expira_en, refresh_expira_en, user: {id, name, email, rol}}`. El token dura 1 h; el refresh, 7 días y se rota en cada uso;
+  - un desafío de dos pasos: `{requiere_2fa: true, desafio, canal: "correo", destino, expira_en, reenviar_en}`. La sesión llega después, en `POST /auth/2fa/verificar {desafio, codigo}`.
+- **Un 401 no cierra la sesión.** Ante un 401 de cualquier ruta que no empiece con `/auth/`, el `apiClient` renueva la sesión (`POST /auth/refresh`) y reintenta la petición una vez. Varias peticiones con 401 a la vez comparten una sola renovación, y varias pestañas también (`navigator.locks` + evento `storage`).
+  - La sesión se cierra (`logout('expired')`) solo si el refresh responde 400, 401, 403 o 410, o si la petición reintentada vuelve a dar 401.
+  - Un fallo de red, un 429 o un 5xx al renovar deja la sesión en pie: la petición falla y nada más.
+  - Las rutas `/auth/*` manejan sus propios 401 (credenciales incorrectas, refresh vencido). Por eso un servicio nuevo que necesite sesión **no** va bajo `/auth/`: la cuenta está en `/cuenta/*` por este motivo.
+- **Un 403 tampoco cierra la sesión.** `403 {motivo: "sin_permiso"}` significa que el rol no puede hacer eso; el mensaje va al toast global o al formulario.
+- **Los errores se distinguen por `motivo`, no por el status.** Usa `parseApiError`, `getRetryAfter` y `API_ERROR_REASONS` de `@/shared/api-client`. Un 429 trae `reintentar_en` (segundos): muéstralo con `RetryAfterNotice` y deshabilita el envío mientras dure.
+- **Roles.** `superadmin`, `administrador` y `cliente` (solo lectura). El único mapa rol → capacidad es `ROLE_CAPABILITIES` (`@/shared/permissions`).
+  - Se consulta con `usePermissions()` de `@/modules/security`: `can('participants.write')`. Nunca compares el rol a mano en una página (`role === 'superadmin'`).
+  - Una acción o página nueva: agrega su capacidad al mapa, envuelve la ruta en `RequirePermission` (`src/app/router/`) y filtra el botón o la entrada del menú con `can(...)`.
+  - Mientras el rol no se conoce (`isPending`) nada está permitido: no asumas un rol por defecto.
+  - Esto solo decide qué se muestra. Quien autoriza es el backend, que aplica las mismas reglas; si cambian allí, actualiza el mapa.
+- **Sesión en el store.** `useAuthSessionStore` guarda solo `token`, `refreshToken`, sus vencimientos y la identidad que devolvió el login (persistidos en `localStorage`, clave `auth-storage`). Los datos de la cuenta (nombre actual, rol vigente, dos pasos) salen de `useAccount()` (`GET /cuenta/`), no del store.
 
 ### Backend y entorno
 
-- Backend de producción: `https://xvals-backend-production.up.railway.app/api`. Login: `POST /auth/login` con `{username, password}` → `{token, user: {id, name, email}}` (también `refresh_token` y `expira_en`; el token dura 1 h y el front aún no lo renueva).
-- Producción no permite CORS desde `localhost`. Para desarrollar contra ella usa el proxy de Vite (`vite.config.ts`): `VITE_API_URL=/api` y `API_PROXY_TARGET=<origen del backend>` en `.env`. Solo aplica a `npm run dev`; un build (p. ej. el Worker de QA en Cloudflare, `wrangler.jsonc`) necesita la URL absoluta y que el backend permita ese dominio en `CORS_ALLOWED_ORIGINS`.
+- Backend: `https://api.xvals.net/api` (producción) y `https://qa-api.xvals.net/api` (QA). El panel se sirve en `https://console.xvals.net` y `https://qa-console.xvals.net`.
+- QA y producción no permiten CORS desde `localhost`. Para desarrollar contra QA usa el proxy de Vite (`vite.config.ts`): `VITE_API_URL=/api` y `API_PROXY_TARGET=<origen del backend>` en `.env`. Solo aplica a `npm run dev`; un build (p. ej. el Worker de QA en Cloudflare, `wrangler.jsonc`) necesita la URL absoluta y que el backend permita ese dominio en `CORS_ALLOWED_ORIGINS` (el origen exacto, sin barra final).
+- Los enlaces de los correos (invitación de un usuario, recuperar contraseña) apuntan a `{PANEL_BASE_URL}/restablecer/<token>`, una variable del backend: debe ser el dominio del panel de ese entorno.
 - `VITE_API_URL` acepta una URL http(s) o una ruta que empiece con `/`. Si necesitas su origen, usa `new URL(env.VITE_API_URL, window.location.origin)`.
-- `VITE_AUTH_MOCK=true` emula el login en el navegador (`test`/`test`, token `mock-token`) sin llamar al backend. El backend rechaza ese token con 401 y la sesión se cierra, así que úsalo solo para la UI sin backend. Con un backend real, déjalo en `false`.
 - Vite solo lee `.env` y `vite.config.ts` al arrancar: reinicia `npm run dev` después de cambiarlos. Si ya hay un dev server de este proyecto corriendo, Vite se niega a abrir otro (usa `--bypass-lock` y otro `--port`).
 
 ### Estado
@@ -82,7 +102,7 @@ La arquitectura sigue la skill `frontend-architecture` (`.claude/skills/frontend
 ### Errores y notificaciones
 
 - Los errores de render los captura `AppErrorBoundary` (`src/app/providers/`). Envuelve toda la app y el `<Outlet />` de `MainLayout`, y "Reintentar" reinicia también las queries con error.
-- Los errores de mutaciones se notifican con un toast desde el `MutationCache` de `src/app/query-client.ts`. No repitas `toast.error` en cada mutación.
+- Los errores de mutaciones se notifican con un toast desde el `MutationCache` de `src/app/query-client.ts`. No repitas `toast.error` en cada mutación. Si el formulario ya muestra el error (campo, intentos restantes, cuenta regresiva), la mutación lleva `meta: { skipErrorToast: true }` para no avisar dos veces.
 - Para mostrar un mensaje de error usa `getErrorMessage` de `@/shared/api-client`.
 - Toasts con `toast` de `sonner`. El `<Toaster />` ya está montado en `AppProviders`.
 
@@ -94,7 +114,9 @@ La arquitectura sigue la skill `frontend-architecture` (`.claude/skills/frontend
 ### Routing
 
 - React Router se importa desde `"react-router"`, nunca desde `"react-router-dom"`.
-- Las rutas privadas van dentro de `ProtectedRoute`, y las de invitado (login, registro) dentro de `GuestRoute`. Ambos se importan desde `@/modules/auth`.
+- Las rutas privadas van dentro de `ProtectedRoute`, y las de invitado (login, recuperar contraseña) dentro de `GuestRoute`. Ambos se importan desde `@/modules/auth`.
+- Cada ruta privada va además dentro de `RequirePermission` con su capacidad. Sin permiso no redirige: se queda en la URL y muestra "No tienes acceso a esta sección".
+- `/restablecer/:token` y la página pública del invitado van fuera de ambos: funcionan con o sin sesión.
 - `MainLayout` solo envuelve las rutas privadas. Las de invitado y la 404 van sin layout. El `AppErrorBoundary` global de `AppProviders` cubre todas las rutas.
 
 ### UI

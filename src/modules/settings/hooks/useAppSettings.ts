@@ -1,0 +1,36 @@
+import { useQuery } from '@tanstack/react-query'
+
+import { settingsKeys } from '../constants/settings.keys'
+import { settingsService } from '../services/settings.service'
+import type { ParticipantFieldsConfig, ResponseFieldsConfig } from '../types/settings.schemas'
+import {
+  DEFAULT_PARTICIPANT_FIELDS,
+  DEFAULT_RESPONSE_FIELDS,
+  toParticipantFields,
+  toResponseFields,
+} from '../utils/participant-fields'
+
+/** Configuración general del evento (`GET /configuracion/`). */
+export function useAppSettings() {
+  return useQuery({
+    queryKey: settingsKeys.detail(),
+    queryFn: settingsService.get,
+    staleTime: 5 * 60_000,
+  })
+}
+
+/**
+ * Qué campos del participante están activos y cuáles son obligatorios para el invitado (DNI y
+ * apellido materno; correo y celular nunca lo son). Mientras carga (o si falla) usa los valores por
+ * defecto del backend.
+ */
+export function useParticipantFields(): ParticipantFieldsConfig {
+  const { data } = useAppSettings()
+  return data ? toParticipantFields(data) : DEFAULT_PARTICIPANT_FIELDS
+}
+
+/** Preguntas del formulario de confirmación (alergias y mensaje): activas y obligatorias. */
+export function useResponseFields(): ResponseFieldsConfig {
+  const { data } = useAppSettings()
+  return data ? toResponseFields(data) : DEFAULT_RESPONSE_FIELDS
+}

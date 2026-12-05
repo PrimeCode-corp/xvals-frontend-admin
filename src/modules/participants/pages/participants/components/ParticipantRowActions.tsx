@@ -2,17 +2,16 @@ import {
   CircleCheck,
   CircleX,
   Ellipsis,
-  ExternalLink,
+  Eraser,
   Eye,
-  Link,
-  Mail,
-  MessageCircle,
+  History,
   Pencil,
+  RotateCcw,
+  Send,
   Trash2,
   Undo2,
 } from 'lucide-react'
 
-import { buildInvitationUrl } from '@/modules/invitation'
 import { Button } from '@/shared/components/ui/button'
 import {
   DropdownMenu,
@@ -21,10 +20,10 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/shared/components/ui/dropdown-menu'
-import { Spinner } from '@/shared/components/ui/spinner'
 import { cn } from '@/shared/utils/cn'
 
 import type { EditableParticipantStatus, Participant } from '../../../types/participants.schemas'
+import { hasMissingData } from '../../../utils/participants-stats'
 import { participantsStyles as styles } from '../participants.styles'
 
 export interface IParticipantActions {
@@ -33,66 +32,99 @@ export interface IParticipantActions {
   onDelete: (participant: Participant) => void
   onCopyLink: (participant: Participant) => void
   onChangeStatus: (participant: Participant, status: EditableParticipantStatus) => void
+  /** Pide al invitado sus datos faltantes (solo si tiene `datos_faltantes`). */
+  onRequestData: (participant: Participant) => void
+  /** Deja al invitado sin respuesta vigente (pide confirmación). */
+  onClearResponse: (participant: Participant) => void
+  /** Vuelve a la respuesta anterior a la vigente. */
+  onRevertResponse: (participant: Participant) => void
+  /** Abre el historial de respuestas. */
+  onShowHistory: (participant: Participant) => void
   onSendWhatsApp: (participant: Participant) => void
   onSendEmail: (participant: Participant) => void
   /** Id del participante con un envío en curso por cada canal. */
   sendingWhatsAppId: number | null
   sendingEmailId: number | null
+  /** Permisos del rol (`participants.write`, `deliveries.send`): sin ellos, solo lectura. */
+  canWrite: boolean
+  canSend: boolean
 }
 
 interface IParticipantRowActionsProps extends IParticipantActions {
   participant: Participant
 }
 
-/** Acciones rápidas (vista previa, WhatsApp, correo) y menú con el resto. */
+/** Vista previa, editar, eliminar y menú con el resto (los envíos están en la columna "Envíos"). */
 export function ParticipantRowActions({
   participant: p,
   onPreview,
   onEdit,
   onDelete,
-  onCopyLink,
   onChangeStatus,
-  onSendWhatsApp,
-  onSendEmail,
-  sendingWhatsAppId,
-  sendingEmailId,
+  onRequestData,
+  onClearResponse,
+  onRevertResponse,
+  onShowHistory,
+  canWrite,
+  canSend,
 }: IParticipantRowActionsProps) {
-  const sendingWhatsApp = sendingWhatsAppId === p.id
-  const sendingEmail = sendingEmailId === p.id
+  const canClear = p.respuesta_vigente_id != null
+  const canRevert = Boolean(p.puede_revertir)
+  const hasHistory = (p.total_respuestas ?? 0) > 0
+
+  // Solo lectura: lo único que queda es consultar el historial de respuestas.
+  if (!canWrite) {
+    return (
+      <div className={styles.rowActions}>
+        {hasHistory && (
+          <Button
+            variant="ghost"
+            size="icon"
+            className={styles.iconButton}
+            title="Historial de respuestas"
+            aria-label={`Historial de respuestas de ${p.nombre_visible}`}
+            onClick={() => onShowHistory(p)}
+          >
+            <History />
+          </Button>
+        )}
+      </div>
+    )
+  }
 
   return (
     <div className={styles.rowActions}>
+      {canSend && (
+        <Button
+          variant="ghost"
+          size="icon"
+          className={cn(styles.iconButton, styles.primaryButton)}
+          title="Vista previa"
+          aria-label={`Vista previa de ${p.nombre_visible}`}
+          onClick={() => onPreview(p)}
+        >
+          <Eye />
+        </Button>
+      )}
       <Button
         variant="ghost"
         size="icon"
         className={cn(styles.iconButton, styles.primaryButton)}
-        title="Vista previa"
-        aria-label={`Vista previa de ${p.nombre_completo}`}
-        onClick={() => onPreview(p)}
+        title="Editar datos"
+        aria-label={`Editar datos de ${p.nombre_visible}`}
+        onClick={() => onEdit(p)}
       >
-        <Eye />
+        <Pencil />
       </Button>
       <Button
         variant="ghost"
         size="icon"
-        className={cn(styles.iconButton, styles.whatsappButton)}
-        title={p.telefono ? 'Enviar invitación por WhatsApp' : 'Sin teléfono registrado'}
-        aria-label={`Enviar invitación por WhatsApp a ${p.nombre_completo}`}
-        disabled={!p.telefono || sendingWhatsApp}
-        onClick={() => onSendWhatsApp(p)}
+        className={cn(styles.iconButton, styles.dangerButton)}
+        title="Eliminar"
+        aria-label={`Eliminar a ${p.nombre_visible}`}
+        onClick={() => onDelete(p)}
       >
-        {sendingWhatsApp ? <Spinner /> : <MessageCircle />}
-      </Button>
-      <Button
-        variant="ghost"
-        size="icon"
-        className={cn(styles.iconButton, styles.primaryButton)}
-        title={p.correo ? `Enviar invitación a ${p.correo}` : 'Sin correo registrado'}
-        aria-label={`Enviar invitación por correo a ${p.nombre_completo}`}
-        disabled={!p.correo || sendingEmail}
-        onClick={() => onSendEmail(p)}
-      >
-        {sendingEmail ? <Spinner /> : <Mail />}
+        <Trash2 />
       </Button>
 
       <DropdownMenu>
@@ -103,25 +135,27 @@ export function ParticipantRowActions({
               size="icon"
               className={styles.iconButton}
               title="Más acciones"
-              aria-label={`Más acciones para ${p.nombre_completo}`}
+              aria-label={`Más acciones para ${p.nombre_visible}`}
             />
           }
         >
           <Ellipsis />
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
-          <DropdownMenuItem onClick={() => onEdit(p)}>
-            <Pencil /> Editar datos
-          </DropdownMenuItem>
-          <DropdownMenuItem onClick={() => onCopyLink(p)}>
-            <Link /> Copiar enlace de invitación
-          </DropdownMenuItem>
-          <DropdownMenuItem
-            render={<a href={buildInvitationUrl(p.token)} target="_blank" rel="noreferrer" />}
-          >
-            <ExternalLink /> Abrir página del invitado
-          </DropdownMenuItem>
-          <DropdownMenuSeparator />
+          {hasMissingData(p) && (
+            <>
+              {/* Invitación bloqueada: las dos salidas para desbloquearla, primero */}
+              {p.invitacion_bloqueada && (
+                <DropdownMenuItem onClick={() => onEdit(p)}>
+                  <Pencil /> Completar datos
+                </DropdownMenuItem>
+              )}
+              <DropdownMenuItem onClick={() => onRequestData(p)}>
+                <Send /> Pedir datos faltantes
+              </DropdownMenuItem>
+              <DropdownMenuSeparator />
+            </>
+          )}
           {p.estado !== 'confirmado' && (
             <DropdownMenuItem onClick={() => onChangeStatus(p, 'confirmado')}>
               <CircleCheck /> Marcar como confirmado
@@ -133,14 +167,30 @@ export function ParticipantRowActions({
             </DropdownMenuItem>
           )}
           {p.estado !== 'pendiente' && (
-            <DropdownMenuItem onClick={() => onChangeStatus(p, 'pendiente')}>
+            <DropdownMenuItem
+              title='Cambia solo el estado. Para dejarlo como si no hubiera respondido, usa "Limpiar respuesta".'
+              onClick={() => onChangeStatus(p, 'pendiente')}
+            >
               <Undo2 /> Revertir a pendiente
             </DropdownMenuItem>
           )}
-          <DropdownMenuSeparator />
-          <DropdownMenuItem variant="destructive" onClick={() => onDelete(p)}>
-            <Trash2 /> Eliminar
-          </DropdownMenuItem>
+          {/* Historial de respuestas: la vigente decide el estado del invitado */}
+          {(canClear || canRevert || hasHistory) && <DropdownMenuSeparator />}
+          {canRevert && (
+            <DropdownMenuItem onClick={() => onRevertResponse(p)}>
+              <RotateCcw /> Revertir respuesta
+            </DropdownMenuItem>
+          )}
+          {hasHistory && (
+            <DropdownMenuItem onClick={() => onShowHistory(p)}>
+              <History /> Historial de respuestas
+            </DropdownMenuItem>
+          )}
+          {canClear && (
+            <DropdownMenuItem variant="destructive" onClick={() => onClearResponse(p)}>
+              <Eraser /> Limpiar respuesta
+            </DropdownMenuItem>
+          )}
         </DropdownMenuContent>
       </DropdownMenu>
     </div>

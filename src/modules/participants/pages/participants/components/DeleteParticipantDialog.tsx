@@ -30,7 +30,7 @@ export function DeleteParticipantDialog({ participant, onClose }: IDeletePartici
     <AlertDialog open={participant !== null} onOpenChange={(open) => !open && onClose()}>
       <AlertDialogContent>
         <AlertDialogHeader>
-          <AlertDialogTitle>¿Eliminar a "{participant?.nombre_completo}"?</AlertDialogTitle>
+          <AlertDialogTitle>¿Eliminar a "{participant?.nombre_visible}"?</AlertDialogTitle>
           <AlertDialogDescription>
             Dejará de aparecer en la lista y de recibir envíos, y su enlace de invitación dejará de
             funcionar. Su historial se conserva.

@@ -3,37 +3,61 @@ import { cn } from '@/shared/utils/cn'
 // Estilos de la página y de sus componentes (components/), con las medidas del panel original.
 export const participantsStyles = {
   page: cn('flex flex-col gap-5'),
-  stats: cn('grid grid-cols-2 gap-4 max-[480px]:gap-2.5 min-[1100px]:grid-cols-4'),
   card: cn('gap-0 py-0'),
   // Barra de herramientas de la tabla
   toolbar: cn('flex flex-wrap items-center gap-3 border-b px-5 py-3.5'),
   search: cn('w-[300px] max-w-full'),
   toolbarEnd: cn('ml-auto flex flex-wrap items-center gap-2'),
+  incompleteToggle: cn('aria-pressed:text-warning [&_svg]:text-warning'),
+  incompleteCount: cn('ml-0.5 font-semibold tabular-nums'),
   selectionCount: cn('text-[13px] font-semibold text-foreground'),
   selectCell: cn('w-10 pr-0'),
   spin: cn('animate-spin'),
-  // Celdas
+  // Celdas: padding vertical compacto en las filas
+  table: cn('[&_td]:py-2'),
+  channelIcon: cn('size-3.5 shrink-0 text-muted-foreground'),
+  channels: cn('flex flex-col items-start gap-0.5'),
   person: cn('flex min-w-[220px] items-center gap-3'),
   personText: cn('min-w-0'),
   title: cn('font-semibold text-foreground'),
+  // Botón de copiar enlace, en línea con el nombre (no agranda la fila)
+  // Avatar con el botón de copiar enlace en su esquina superior derecha
+  avatarWrap: cn('relative shrink-0'),
+  copyLinkButton: cn(
+    'absolute -top-1.5 -right-1.5 size-[18px] rounded-full border bg-card text-muted-foreground shadow-xs hover:bg-accent hover:text-primary [&_svg:not([class*=size-])]:size-2.5',
+  ),
+  missingBadge: cn('ml-1.5 inline-block align-middle'),
+  // Campo de un dato faltante (al editar)
+  missingHint: cn('font-medium text-warning'),
   sub: cn('mt-px max-w-[260px] truncate text-xs text-muted-foreground'),
-  stack: cn('flex flex-col items-start gap-1.5'),
+  // Contenido apilado de las celdas: misma separación que nombre y DNI (el `mt-px` de `sub`)
+  stack: cn('flex flex-col items-start'),
   mono: cn('font-mono text-[12.5px] text-foreground'),
   muted: cn('text-faint'),
   passes: cn('min-w-24'),
-  passesNumbers: cn('font-semibold text-foreground tabular-nums'),
-  passesTotal: cn('font-medium text-faint'),
-  meter: cn('mt-1.5 w-20 rounded-[4px] [&_[data-slot=progress-indicator]]:bg-success-solid'),
-  channelLine: cn('inline-flex items-center gap-1.5 [&>svg]:size-3.5 [&>svg]:text-faint'),
+  // Destaca la cantidad de pases extra; los confirmados van atenuados
+  passesNumbers: cn('font-medium text-faint tabular-nums'),
+  passesTotal: cn('font-semibold text-foreground'),
+  channelLine: cn('inline-flex items-center gap-1'),
   actionsCell: cn('text-right'),
   rowActions: cn('inline-flex items-center justify-end gap-0.5'),
   iconButton: cn('text-muted-foreground disabled:opacity-35'),
   whatsappButton: cn('hover:bg-whatsapp-bg hover:text-whatsapp'),
   primaryButton: cn('hover:bg-accent hover:text-primary'),
+  dangerButton: cn('hover:bg-danger-bg hover:text-destructive'),
   emptyCell: cn('p-0'),
   // Formularios
-  formGrid: cn('grid gap-x-[18px] gap-y-4 sm:grid-cols-2'),
+  formGrid: cn('grid grid-cols-1 gap-x-[18px] gap-y-4 sm:grid-cols-2'),
   span2: cn('sm:col-span-2'),
+  // Celular y correo en una fila, con una sola ayuda debajo de ambos (no descuadra la fila)
+  contactGroup: cn('flex flex-col gap-2 sm:col-span-2'),
+  // Bloque final del formulario (estado, pases confirmados, notas): separado y con su propia grilla
+  formSection: cn(
+    'grid grid-cols-1 gap-x-[18px] gap-y-4 border-t pt-4 sm:col-span-2 sm:grid-cols-2',
+  ),
+  // "Campos del formulario público": lo que puede quedar vacío (lo completa el invitado)
+  publicSection: cn('gap-2 border-t pt-4 sm:col-span-2'),
+  publicTitle: cn('font-semibold text-foreground'),
   dialogWide: cn('sm:max-w-[560px]'),
   dialogLarge: cn('sm:max-w-[760px]'),
   dialogFooter: cn('mt-5'),
@@ -88,5 +112,25 @@ export const participantsStyles = {
   importOmitted: cn(
     'mt-4 text-[13px] text-muted-foreground [&_summary]:cursor-pointer [&_summary]:font-semibold [&_ul]:mt-2 [&_ul]:list-disc [&_ul]:pl-5',
   ),
+  // Pedir datos faltantes
+  requestChannels: cn('flex flex-col gap-2'),
+  requestChannel: cn(
+    'flex cursor-pointer items-start gap-3 rounded-lg border px-3 py-2.5 has-data-checked:border-primary has-data-checked:bg-accent',
+  ),
+  requestChannelIcon: cn('mt-0.5 size-4 shrink-0 text-muted-foreground'),
+  requestChannelText: cn('flex min-w-0 flex-col gap-0.5'),
+  requestNote: cn('mt-3 text-[13px] text-muted-foreground'),
+  requestSummary: cn('flex flex-col gap-3'),
+  requestFailures: cn('mt-1 flex list-disc flex-col gap-1 pl-5'),
+  // Historial de respuestas
+  historyStatus: cn('flex items-center gap-2 text-[13px] text-muted-foreground'),
+  historyList: cn('flex max-h-[60vh] flex-col gap-3 overflow-y-auto'),
+  historyItem: cn('flex flex-col gap-2.5 rounded-[10px] border p-3'),
+  historyHead: cn('flex flex-wrap items-center gap-2'),
+  historyAction: cn('ml-auto'),
+  historyConfirm: cn(
+    'flex flex-wrap items-center gap-2 rounded-lg border border-warning-border bg-warning-bg px-3 py-2 text-[13px] text-foreground',
+  ),
+  historyWide: cn('col-span-2'),
   srOnly: cn('sr-only'),
 } as const

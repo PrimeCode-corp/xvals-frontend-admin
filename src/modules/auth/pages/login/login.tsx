@@ -1,88 +1,104 @@
-import { zodResolver } from '@hookform/resolvers/zod'
-import { FlaskConical } from 'lucide-react'
-import { useForm } from 'react-hook-form'
+import { CircleCheck, Info } from 'lucide-react'
+import { useState } from 'react'
 import { useLocation, useNavigate } from 'react-router'
 
 import { Callout } from '@/shared/components/callout'
-import { Button } from '@/shared/components/ui/button'
-import { Field, FieldError, FieldGroup, FieldLabel } from '@/shared/components/ui/field'
-import { Input } from '@/shared/components/ui/input'
-import { env } from '@/shared/constants/env'
 
-import { useLogin } from '../../hooks/useLogin'
-import { MOCK_CREDENTIALS } from '../../services/auth.mock'
-import { type LoginFormValues, loginFormSchema } from '../../types/auth.schemas'
-import { getRedirectPath } from '../../utils/redirect'
+import { AuthShell } from '../../components/AuthShell'
+import { selectLogoutReason, useAuthSessionStore } from '../../stores/auth.store'
+import type { TwoFactorChallenge } from '../../types/auth.schemas'
+import { AUTH_ERROR_REASONS } from '../../utils/auth-errors'
+import { getLoginNotice, getRedirectPath } from '../../utils/redirect'
+import { CredentialsStep, type ILockout } from './components/CredentialsStep'
+import { TwoFactorStep } from './components/TwoFactorStep'
 import { loginStyles as styles } from './login.styles'
 
-const DEFAULT_VALUES: LoginFormValues = { username: '', password: '' }
+type LoginStep = { kind: 'credentials' } | { kind: 'code'; challenge: TwoFactorChallenge }
 
 export function LoginPage() {
   const navigate = useNavigate()
   const location = useLocation()
-  const { mutate, isPending } = useLogin()
+  const logoutReason = useAuthSessionStore(selectLogoutReason)
+  const notice = getLoginNotice(location.state)
 
-  const {
-    register,
-    handleSubmit,
-    formState: { errors },
-  } = useForm<LoginFormValues>({
-    resolver: zodResolver(loginFormSchema),
-    defaultValues: DEFAULT_VALUES,
-  })
+  const [step, setStep] = useState<LoginStep>({ kind: 'credentials' })
+  const [username, setUsername] = useState('')
+  const [challengeEnded, setChallengeEnded] = useState<string | null>(null)
+  const [lockout, setLockout] = useState<ILockout | null>(null)
 
-  // Los errores del servidor los notifica el MutationCache con un toast.
-  const onSubmit = (values: LoginFormValues) => {
-    mutate(values, {
-      onSuccess: () => navigate(getRedirectPath(location.state), { replace: true }),
-    })
+  // `location.state` sigue intacto entre pasos: se vuelve a la ruta de origen.
+  const goToApp = () => navigate(getRedirectPath(location.state), { replace: true })
+
+  if (step.kind === 'code') {
+    return (
+      <AuthShell
+        title="Revisa tu correo"
+        description={
+          <>
+            Enviamos un código de 6 dígitos a{' '}
+            <span className={styles.destination}>{step.challenge.destino}</span>.
+          </>
+        }
+      >
+        <TwoFactorStep
+          key={step.challenge.desafio}
+          challenge={step.challenge}
+          onSuccess={goToApp}
+          onBack={() => setStep({ kind: 'credentials' })}
+          onExpired={(message) => {
+            setChallengeEnded(message)
+            setStep({ kind: 'credentials' })
+          }}
+          onLocked={(seconds) => {
+            setLockout({ reason: AUTH_ERROR_REASONS.ACCOUNT_LOCKED, seconds })
+            setStep({ kind: 'credentials' })
+          }}
+        />
+      </AuthShell>
+    )
   }
 
+  const hasNotices = logoutReason === 'expired' || notice !== null || challengeEnded !== null
+
   return (
-    <section className={styles.page}>
-      <header className={styles.header}>
-        <h1 className={styles.title}>Iniciar sesión</h1>
-        <p className={styles.subtitle}>Ingresa tus credenciales para continuar.</p>
-      </header>
-
-      {env.VITE_AUTH_MOCK && (
-        <Callout tone="warning" icon={FlaskConical} title="Login de prueba">
-          El backend aún no tiene login. Entra con usuario{' '}
-          <code className={styles.code}>{MOCK_CREDENTIALS.username}</code> y contraseña{' '}
-          <code className={styles.code}>{MOCK_CREDENTIALS.password}</code>.
-        </Callout>
-      )}
-
-      <form noValidate onSubmit={handleSubmit(onSubmit)}>
-        <FieldGroup>
-          <Field data-invalid={!!errors.username}>
-            <FieldLabel htmlFor="username">Usuario</FieldLabel>
-            <Input
-              id="username"
-              autoComplete="username"
-              aria-invalid={!!errors.username}
-              {...register('username')}
-            />
-            <FieldError errors={[errors.username]} />
-          </Field>
-
-          <Field data-invalid={!!errors.password}>
-            <FieldLabel htmlFor="password">Contraseña</FieldLabel>
-            <Input
-              id="password"
-              type="password"
-              autoComplete="current-password"
-              aria-invalid={!!errors.password}
-              {...register('password')}
-            />
-            <FieldError errors={[errors.password]} />
-          </Field>
-
-          <Button type="submit" disabled={isPending}>
-            {isPending ? 'Ingresando…' : 'Ingresar'}
-          </Button>
-        </FieldGroup>
-      </form>
-    </section>
+    <AuthShell title="Iniciar sesión" description="Entra al panel para gestionar tu evento.">
+      <CredentialsStep
+        defaultUsername={username}
+        initialLockout={lockout}
+        onSuccess={goToApp}
+        onChallenge={(challenge, name) => {
+          setUsername(name)
+          setChallengeEnded(null)
+          setLockout(null)
+          setStep({ kind: 'code', challenge })
+        }}
+        notices={
+          hasNotices && (
+            <>
+              {logoutReason === 'expired' && (
+                <Callout tone="info" icon={Info}>
+                  Tu sesión expiró. Vuelve a iniciar sesión.
+                </Callout>
+              )}
+              {notice === 'password-reset' && (
+                <Callout tone="success" icon={CircleCheck}>
+                  Actualizamos tu contraseña. Ya puedes iniciar sesión con la nueva.
+                </Callout>
+              )}
+              {notice === 'invitation-accepted' && (
+                <Callout tone="success" icon={CircleCheck}>
+                  Tu contraseña quedó lista. Ya puedes iniciar sesión con tu usuario.
+                </Callout>
+              )}
+              {challengeEnded !== null && (
+                <Callout tone="info" icon={Info} title={challengeEnded}>
+                  Ingresa de nuevo tu contraseña para recibir otro código.
+                </Callout>
+              )}
+            </>
+          )
+        }
+      />
+    </AuthShell>
   )
 }

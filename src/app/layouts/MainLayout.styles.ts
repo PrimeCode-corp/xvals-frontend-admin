@@ -22,8 +22,9 @@ export const appSidebarStyles = {
     'text-[10px] font-medium tracking-[0.22em] whitespace-nowrap text-rosa uppercase group-data-[collapsible=icon]:hidden',
   ),
   appIcon: cn('hidden size-10 group-data-[collapsible=icon]:block'),
+  // overscroll-contain: al llegar al final del menú, la rueda no sigue desplazando la página
   content: cn(
-    'px-1.5 group-data-[collapsible=icon]:px-1 group-data-[collapsible=icon]:[&>[data-slot=sidebar-group]~[data-slot=sidebar-group]]:mt-2 group-data-[collapsible=icon]:[&>[data-slot=sidebar-group]~[data-slot=sidebar-group]]:border-t group-data-[collapsible=icon]:[&>[data-slot=sidebar-group]~[data-slot=sidebar-group]]:border-sidebar-border',
+    'overscroll-contain px-1.5 group-data-[collapsible=icon]:px-1 group-data-[collapsible=icon]:[&>[data-slot=sidebar-group]~[data-slot=sidebar-group]]:mt-2 group-data-[collapsible=icon]:[&>[data-slot=sidebar-group]~[data-slot=sidebar-group]]:border-t group-data-[collapsible=icon]:[&>[data-slot=sidebar-group]~[data-slot=sidebar-group]]:border-sidebar-border',
   ),
   event: cn(
     'mx-2 mt-4 mb-1 flex items-center gap-2.5 rounded-xl border border-sidebar-border bg-marfil/6 p-3 group-data-[collapsible=icon]:hidden',
@@ -55,6 +56,15 @@ export const appSidebarStyles = {
   collapseButton: cn(
     'hidden h-[38px] w-full justify-start gap-3 px-3 text-[13px] font-normal text-marfil/48 group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:px-0 hover:bg-marfil/7 hover:text-marfil md:flex [&_svg]:size-[18px]!',
   ),
+  user: cn(
+    'mb-1 flex items-center gap-2.5 rounded-xl px-2 py-2 text-marfil transition-colors group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:px-0 hover:bg-marfil/7 focus-visible:ring-2 focus-visible:ring-sidebar-ring focus-visible:outline-none',
+  ),
+  userText: cn('flex min-w-0 flex-col group-data-[collapsible=icon]:hidden'),
+  userName: cn('truncate text-[13.5px] font-medium'),
+  userHint: cn('truncate text-[11.5px] text-marfil/48'),
+  logoutButton: cn(
+    'flex h-[38px] w-full justify-start gap-3 px-3 text-[13px] font-normal text-marfil/48 group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:px-0 hover:bg-marfil/7 hover:text-marfil [&_svg]:size-[18px]!',
+  ),
   collapseLabel: cn('group-data-[collapsible=icon]:hidden'),
 } as const
 
@@ -70,7 +80,7 @@ export const appTopbarStyles = {
     'sticky top-0 z-30 flex h-16 items-center gap-3 border-b bg-marfil/86 px-3 backdrop-blur-[10px] lg:px-8',
   ),
   menuButton: cn('text-muted-foreground md:hidden'),
-  breadcrumb: cn('min-w-0 text-[13px] text-muted-foreground'),
+  breadcrumb: cn('min-w-0 text-[13px] text-muted-foreground max-md:max-w-[calc(50%-6rem)]'),
   breadcrumbList: cn('gap-1.5 text-[13px] sm:gap-1.5'),
   current: cn('truncate font-medium text-foreground'),
   right: cn('ml-auto flex items-center gap-2'),

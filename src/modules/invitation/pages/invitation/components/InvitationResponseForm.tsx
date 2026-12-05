@@ -14,7 +14,7 @@ import { useRespondInvitation } from '../../../hooks/useInvitation'
 import {
   type Invitation,
   type InvitationFormValues,
-  invitationFormSchema,
+  getInvitationFormSchema,
   type InvitationResponseRequest,
 } from '../../../types/invitation.schemas'
 import { calculateAge, todayIso } from '../../../utils/age'
@@ -52,7 +52,8 @@ export function InvitationResponseForm({ token, invitation }: IInvitationRespons
     clearErrors,
     formState: { errors },
   } = useForm<InvitationFormValues>({
-    resolver: zodResolver(invitationFormSchema),
+    // Alergias y mensaje: obligatorios según Ajustes (memoizado por combinación)
+    resolver: zodResolver(getInvitationFormSchema(invitation.preguntas)),
     defaultValues: toInvitationFormValues(invitation),
   })
 
@@ -107,17 +108,17 @@ export function InvitationResponseForm({ token, invitation }: IInvitationRespons
         </div>
       )}
 
-      {invitation.pases_asignados > 1 && (
+      {invitation.pases_totales > 1 && (
         <Controller
           control={control}
           name="pases"
           render={({ field }) => (
             <div className={styles.passesGroup} role="group" aria-labelledby="pases_label">
               <span id="pases_label" className={styles.passesLabel}>
-                ¿Cuántos de tus {invitation.pases_asignados} pases utilizarás?
+                ¿Cuántos de tus {invitation.pases_totales} pases utilizarás?
               </span>
               <div className={styles.passesRow}>
-                {Array.from({ length: invitation.pases_asignados }, (_, i) => i + 1).map((n) => (
+                {Array.from({ length: invitation.pases_totales }, (_, i) => i + 1).map((n) => (
                   <Button
                     key={n}
                     type="button"
@@ -167,20 +168,27 @@ export function InvitationResponseForm({ token, invitation }: IInvitationRespons
             />
           </Field>
 
-          <Field data-invalid={!!errors.restricciones_alimentarias} className={styles.wide}>
-            <FieldLabel htmlFor="restricciones" className={styles.label}>
-              Alergias, restricciones alimentarias o necesidades especiales
-            </FieldLabel>
-            <Input
-              id="restricciones"
-              maxLength={255}
-              placeholder="Ej. vegetariano, alergia al maní, silla de ruedas (opcional)"
-              className={styles.input}
-              aria-invalid={!!errors.restricciones_alimentarias}
-              {...register('restricciones_alimentarias')}
-            />
-            <FieldError errors={[errors.restricciones_alimentarias]} />
-          </Field>
+          {invitation.preguntas.alergias.active && (
+            <Field data-invalid={!!errors.restricciones_alimentarias} className={styles.wide}>
+              <FieldLabel htmlFor="restricciones" className={styles.label}>
+                Alergias, restricciones alimentarias o necesidades especiales
+                {invitation.preguntas.alergias.required ? ' *' : ''}
+              </FieldLabel>
+              <Input
+                id="restricciones"
+                maxLength={255}
+                placeholder={
+                  invitation.preguntas.alergias.required
+                    ? 'Ej. vegetariano, alergia al maní (o "Ninguna")'
+                    : 'Ej. vegetariano, alergia al maní, silla de ruedas (opcional)'
+                }
+                className={styles.input}
+                aria-invalid={!!errors.restricciones_alimentarias}
+                {...register('restricciones_alimentarias')}
+              />
+              <FieldError errors={[errors.restricciones_alimentarias]} />
+            </Field>
+          )}
         </div>
       </FieldSet>
 
@@ -210,21 +218,23 @@ export function InvitationResponseForm({ token, invitation }: IInvitationRespons
                       {...register(`acompanantes.${i}.nombre_completo`)}
                     />
                   </Field>
-                  <Field data-invalid={!!companionErrors?.dni}>
-                    <FieldLabel htmlFor={`acomp_${i}_dni`} className={styles.label}>
-                      DNI
-                    </FieldLabel>
-                    <Input
-                      id={`acomp_${i}_dni`}
-                      inputMode="numeric"
-                      maxLength={8}
-                      className={styles.input}
-                      aria-invalid={!!companionErrors?.dni}
-                      onInput={keepDigits}
-                      {...register(`acompanantes.${i}.dni`)}
-                    />
-                    <FieldError errors={[companionErrors?.dni]} />
-                  </Field>
+                  {invitation.solicitar_dni && (
+                    <Field data-invalid={!!companionErrors?.dni}>
+                      <FieldLabel htmlFor={`acomp_${i}_dni`} className={styles.label}>
+                        DNI
+                      </FieldLabel>
+                      <Input
+                        id={`acomp_${i}_dni`}
+                        inputMode="numeric"
+                        maxLength={8}
+                        className={styles.input}
+                        aria-invalid={!!companionErrors?.dni}
+                        onInput={keepDigits}
+                        {...register(`acompanantes.${i}.dni`)}
+                      />
+                      <FieldError errors={[companionErrors?.dni]} />
+                    </Field>
+                  )}
                   <Field data-invalid={!!companionErrors?.fecha_nacimiento}>
                     <FieldLabel htmlFor={`acomp_${i}_fecha`} className={styles.label}>
                       Fecha de nacimiento{companionAge !== null ? ` · ${companionAge} años` : ''}
@@ -246,18 +256,24 @@ export function InvitationResponseForm({ token, invitation }: IInvitationRespons
         </FieldSet>
       )}
 
-      <Field className={styles.messageField}>
-        <FieldLabel htmlFor="dedicatoria" className={styles.label}>
-          Mensaje o buenos deseos para la quinceañera (Opcional):
-        </FieldLabel>
-        <Textarea
-          id="dedicatoria"
-          rows={3}
-          placeholder="¡Muchas felicidades en tus 15 años!..."
-          className={styles.textarea}
-          {...register('mensaje')}
-        />
-      </Field>
+      {invitation.preguntas.mensaje.active && (
+        <Field data-invalid={!!errors.mensaje} className={styles.messageField}>
+          <FieldLabel htmlFor="dedicatoria" className={styles.label}>
+            {invitation.preguntas.mensaje.required
+              ? 'Mensaje o buenos deseos para la quinceañera *'
+              : 'Mensaje o buenos deseos para la quinceañera (Opcional):'}
+          </FieldLabel>
+          <Textarea
+            id="dedicatoria"
+            rows={3}
+            placeholder="¡Muchas felicidades en tus 15 años!..."
+            className={styles.textarea}
+            aria-invalid={!!errors.mensaje}
+            {...register('mensaje')}
+          />
+          <FieldError errors={[errors.mensaje]} />
+        </Field>
+      )}
 
       <Controller
         control={control}

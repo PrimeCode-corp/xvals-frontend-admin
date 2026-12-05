@@ -2,6 +2,7 @@ import { screen } from '@testing-library/react'
 import { Route, Routes, useLocation } from 'react-router'
 import { describe, expect, it } from 'vitest'
 
+import { createTestSession } from '@/test/msw/handlers'
 import { renderWithProviders } from '@/test/render'
 
 import { AUTH_ROUTES } from '../constants/auth.routes'
@@ -35,9 +36,7 @@ describe('ProtectedRoute', () => {
   })
 
   it('con sesión renderiza la ruta privada', () => {
-    useAuthSessionStore
-      .getState()
-      .login('token', { id: '1', name: 'Ana', email: 'ana@example.com' })
+    useAuthSessionStore.getState().login(createTestSession())
 
     renderRoutes('/privada')
 

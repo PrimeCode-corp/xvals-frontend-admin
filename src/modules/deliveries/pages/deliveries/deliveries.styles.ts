@@ -7,7 +7,7 @@ export const deliveriesStyles = {
   cardTitle: cn(''),
   stack: cn('flex flex-col gap-4'),
   // Selector de canal
-  channelGroup: cn('grid gap-3 sm:grid-cols-2'),
+  channelGroup: cn('grid grid-cols-1 gap-3 sm:grid-cols-2'),
   channelOption: cn(
     'flex cursor-pointer items-start gap-3 rounded-xl border-[1.5px] bg-card p-3.5 text-left transition-colors hover:border-input has-data-checked:border-primary has-data-checked:bg-accent has-data-checked:ring-3 has-data-checked:ring-primary/16',
   ),
@@ -21,6 +21,7 @@ export const deliveriesStyles = {
   submitRow: cn('flex'),
   // Resultado
   result: cn('mt-5 flex flex-col gap-2.5'),
+  confirmWarning: cn('mt-2 block font-medium text-warning'),
   resultSummary: cn('grid grid-cols-3 gap-2.5'),
   resultStat: cn('rounded-lg border bg-surface-2 px-3 py-2.5'),
   resultLabel: cn('block text-xs text-muted-foreground'),

@@ -12,6 +12,8 @@ interface IToneBadgeProps {
   icon?: LucideIcon
   size?: 'default' | 'sm'
   title?: string
+  /** Solo el ícono: el texto (`children`) queda para lectores de pantalla. */
+  iconOnly?: boolean
   children: ReactNode
 }
 
@@ -21,8 +23,27 @@ export function ToneBadge({
   icon: Icon,
   size = 'default',
   title,
+  iconOnly = false,
   children,
 }: IToneBadgeProps) {
+  if (iconOnly && Icon) {
+    return (
+      <Badge
+        variant="outline"
+        title={title}
+        className={cn(
+          styles.base,
+          styles.tones[tone],
+          size === 'sm' && styles.sm,
+          styles.iconOnly[size],
+        )}
+      >
+        <Icon strokeWidth={2.4} aria-hidden="true" />
+        <span className={styles.srOnly}>{children}</span>
+      </Badge>
+    )
+  }
+
   return (
     <Badge
       variant="outline"
