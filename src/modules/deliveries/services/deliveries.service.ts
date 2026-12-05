@@ -15,9 +15,18 @@ export const deliveriesService = {
     return deliveryListSchema.parse(data)
   },
 
-  /** Envía la invitación a todos los que aún no tienen un envío exitoso en el canal. */
-  async massSend({ channel, useTextFallback }: MassSendFormValues): Promise<MassSendResult> {
-    const body: Record<string, unknown> = { base_url: window.location.origin }
+  /** Envía la invitación por el canal elegido, filtrando por destinatarios y envíos previos. */
+  async massSend({
+    channel,
+    audience,
+    skipAlreadySent,
+    useTextFallback,
+  }: MassSendFormValues): Promise<MassSendResult> {
+    const body: Record<string, unknown> = {
+      base_url: window.location.origin,
+      destinatarios: audience,
+      omitir_enviados: skipAlreadySent,
+    }
     if (channel === 'whatsapp') body.use_text_fallback = useTextFallback
     const { data } = await apiClient.post<unknown>(DELIVERY_CHANNELS[channel].endpoint, body)
     return massSendResultSchema.parse(data)

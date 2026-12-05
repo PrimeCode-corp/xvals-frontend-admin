@@ -22,12 +22,27 @@ describe('DeliveriesPage', () => {
 
     await user.click(screen.getByRole('button', { name: 'Enviar por WhatsApp a pendientes' }))
     expect(screen.getByRole('alertdialog')).toHaveTextContent(
-      '¿Enviar la invitación por WhatsApp a todos los participantes que aún no la recibieron?',
+      '¿Enviar la invitación por WhatsApp solo a los pendientes (sin respuesta) entre los participantes, incluso a quienes ya la recibieron?',
     )
 
     await user.click(screen.getByRole('button', { name: 'Enviar' }))
 
     expect(await screen.findByText('1 envío(s) fallaron')).toBeInTheDocument()
     expect(screen.getByText(/Sin número/)).toBeInTheDocument()
+  })
+
+  it('el envío masivo refleja los filtros en el botón y en la confirmación', async () => {
+    const { user } = renderWithProviders(<DeliveriesPage />)
+
+    await user.click(screen.getByRole('radio', { name: /Correo/ }))
+    await user.click(screen.getByRole('radio', { name: /Todos/ }))
+    await user.click(
+      screen.getByRole('checkbox', { name: /Omitir a quienes ya la recibieron por este canal/ }),
+    )
+    await user.click(screen.getByRole('button', { name: 'Enviar por Correo a todos' }))
+
+    expect(screen.getByRole('alertdialog')).toHaveTextContent(
+      '¿Enviar la invitación por Correo a todos los participantes con correo que aún no la recibieron?',
+    )
   })
 })

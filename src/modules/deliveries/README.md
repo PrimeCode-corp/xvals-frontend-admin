@@ -11,7 +11,10 @@ Envíos masivos de la invitación (WhatsApp o correo) e historial auditable de c
 ## Datos
 
 - **Servidor:** `deliveriesService` → `GET /envios/`, `POST /invitados/enviar-masivo-waba/` y `/enviar-masivo-correo/`. `useDeliveries` usa `staleTime: 0` porque los envíos individuales se lanzan desde otros módulos. `useMassSend` invalida envíos, invitados y estado del sistema.
-- El envío masivo es un formulario RHF (canal + modo texto) y pide confirmación con un `AlertDialog`.
+- El envío masivo es un formulario RHF (canal, destinatarios, omitir ya enviados y modo texto) y pide confirmación con un `AlertDialog` cuyo texto arma `getMassSendConfirmText` (`utils/`) según la elección.
+  - **Destinatarios** (`destinatarios`): `todos` (invitados activos, hayan respondido o no) o `pendientes` (solo `estado=pendiente`).
+  - **Omitir a quienes ya la recibieron** (`omitir_enviados`, desmarcado por defecto): marcado, salta a quienes ya tienen un envío exitoso por ese canal; desmarcado, se la reenvía (p. ej. recordatorio a pendientes).
+  - Por defecto: `pendientes` sin omitir (a todos los pendientes, incluso a quienes ya la recibieron por ese canal). El backend excluye siempre las invitaciones anuladas y los cancelados; con un backend anterior los filtros se ignoran.
 - **UI (Zustand):** `useDeliveriesFiltersStore` (búsqueda, canal, resultado, página).
 
 ## API pública (`index.ts`)
