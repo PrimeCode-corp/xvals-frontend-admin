@@ -6,7 +6,7 @@ export const INVITATION_ROUTES = {
 } as const
 
 /**
- * Enlace público de la invitación de un participante: `https://xvals.net/i/<token>`.
+ * Enlace público de la invitación de un participante: `https://www.xvals.net/i/<token>`.
  * Usa el dominio de la invitación, no el del panel (es el mismo enlace que reciben por WhatsApp y correo).
  */
 export function buildInvitationUrl(token: string): string {

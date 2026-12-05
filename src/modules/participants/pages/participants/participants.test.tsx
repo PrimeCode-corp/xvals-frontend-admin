@@ -89,6 +89,89 @@ describe('ParticipantsPage', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
   })
 
+  it('importa un Excel, resume el resultado y permite corregir las filas con error', async () => {
+    const { user } = await renderPage()
+
+    await user.click(screen.getByRole('button', { name: 'Importar Excel' }))
+    const dialog = screen.getByRole('dialog')
+    const excel = new File(['x'], 'participantes.xlsx', {
+      type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    })
+    await user.upload(within(dialog).getByLabelText('Archivo Excel'), excel)
+    await user.click(within(dialog).getByRole('button', { name: 'Importar' }))
+
+    // Resumen: 2 importados, 1 ya registrado y solo la fila con error en la vista previa
+    const resumen = await within(dialog).findByLabelText('Resumen de la importación')
+    expect(within(resumen).getByText('Importados').previousSibling).toHaveTextContent('2')
+    expect(within(resumen).getByText('Ya registrados').previousSibling).toHaveTextContent('1')
+    expect(within(dialog).getByText('1 fila no se pudo importar')).toBeInTheDocument()
+    const table = within(dialog).getByRole('table', { name: 'Filas por corregir' })
+    expect(within(table).getAllByRole('row')).toHaveLength(2) // encabezado + 1 fila
+    expect(within(table).getByLabelText('Nombres (fila 5)')).toHaveValue('Elsa')
+    expect(within(table).getByLabelText('DNI (fila 5)')).toHaveAttribute('aria-invalid', 'true')
+    expect(within(table).getByText('Ingresa el DNI.')).toBeInTheDocument()
+
+    // Valida en el navegador con las reglas del registro antes de reintentar
+    await user.click(within(dialog).getByRole('button', { name: 'Importar fila corregida' }))
+    expect(await within(table).findByText('El DNI es obligatorio')).toBeInTheDocument()
+
+    await user.type(within(table).getByLabelText('DNI (fila 5)'), '45678912')
+    const correo = within(table).getByLabelText('Correo (fila 5)')
+    await user.clear(correo)
+    await user.type(correo, 'elsa@correo.com')
+    await user.click(within(dialog).getByRole('button', { name: 'Importar fila corregida' }))
+
+    expect(await within(dialog).findByText('Importación terminada')).toBeInTheDocument()
+    expect(within(resumen).getByText('Importados').previousSibling).toHaveTextContent('3')
+    expect(within(dialog).queryByRole('table')).not.toBeInTheDocument()
+  })
+
+  it('se puede descartar una fila que no se quiere importar', async () => {
+    const { user } = await renderPage()
+
+    await user.click(screen.getByRole('button', { name: 'Importar Excel' }))
+    const dialog = screen.getByRole('dialog')
+    await user.upload(
+      within(dialog).getByLabelText('Archivo Excel'),
+      new File(['x'], 'p.xlsx', { type: 'application/octet-stream' }),
+    )
+    await user.click(within(dialog).getByRole('button', { name: 'Importar' }))
+    await user.click(await within(dialog).findByRole('button', { name: 'Descartar fila 5' }))
+
+    expect(within(dialog).getByText('Importación terminada')).toBeInTheDocument()
+  })
+
+  it('elimina varios participantes seleccionados', async () => {
+    const { user } = await renderPage()
+
+    expect(screen.queryByRole('button', { name: /Eliminar seleccionados/ })).not.toBeInTheDocument()
+    await user.click(screen.getByRole('checkbox', { name: 'Seleccionar a Ana Torres' }))
+    await user.click(screen.getByRole('checkbox', { name: 'Seleccionar a Bruno Díaz' }))
+    expect(screen.getByText('2 seleccionados')).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: /Eliminar seleccionados/ }))
+    const dialog = await screen.findByRole('alertdialog')
+    expect(within(dialog).getByText('¿Eliminar 2 participantes?')).toBeInTheDocument()
+    await user.click(within(dialog).getByRole('button', { name: 'Eliminar' }))
+
+    // Al eliminar se cierra la confirmación y se limpia la selección
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument())
+    expect(screen.queryByText('2 seleccionados')).not.toBeInTheDocument()
+    expect(screen.getByRole('checkbox', { name: 'Seleccionar a Ana Torres' })).not.toBeChecked()
+  })
+
+  it('selecciona y deselecciona toda la página desde el encabezado', async () => {
+    const { user } = await renderPage()
+
+    const header = screen.getByRole('checkbox', {
+      name: 'Seleccionar los participantes de esta página',
+    })
+    await user.click(header)
+    expect(screen.getByText('3 seleccionados')).toBeInTheDocument()
+    await user.click(header)
+    expect(screen.queryByText(/seleccionados/)).not.toBeInTheDocument()
+  })
+
   it('marca en el formulario el campo que rechaza el backend', async () => {
     server.use(createParticipantInvalidPhoneHandler)
     const { user } = await renderPage()

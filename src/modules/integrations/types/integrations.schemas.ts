@@ -44,6 +44,18 @@ export const wabaTestRequestSchema = wabaConfigFormSchema.pick({
 
 // ---------- Correo (Mailtrap) ----------
 
+const dnsRecordSchema = z.object({ tipo: z.string(), nombre: z.string(), valor: z.string() })
+
+/**
+ * Foto de perfil del remitente: los clientes de correo la toman del registro BIMI del dominio (DNS).
+ * El backend devuelve los registros a crear a partir de `foto_perfil_url` y del correo remitente.
+ */
+export const bimiSchema = z.object({
+  registro: dnsRecordSchema,
+  dmarc: dnsRecordSchema.nullish(),
+  avisos: z.array(z.string()).default([]),
+})
+
 export const mailtrapConfigSchema = z.object({
   sender_email: z.string().nullish(),
   sender_name: z.string().nullish(),
@@ -52,6 +64,8 @@ export const mailtrapConfigSchema = z.object({
   has_token: z.boolean().nullish(),
   api_token_masked: z.string().nullish(),
   ultimo_mensaje_prueba: z.string().nullish(),
+  foto_perfil_url: z.string().nullish(),
+  foto_perfil_bimi: bimiSchema.nullish(),
 })
 
 /** Configuración efectiva (la del panel o la del archivo .env del backend). */
@@ -88,6 +102,10 @@ export const mailtrapConfigFormSchema = z
     sender_name: z.string().trim(),
     use_sandbox: z.boolean(),
     inbox_id: z.string().trim().regex(/^\d*$/, 'Solo números'),
+    foto_perfil_url: z
+      .string()
+      .trim()
+      .refine((v) => v === '' || /^https:\/\/\S+$/i.test(v), 'Debe ser una URL https'),
   })
   .superRefine((data, ctx) => {
     if (!data.has_saved_token && !data.api_token) {
@@ -120,6 +138,7 @@ export type WabaTestResult = z.infer<typeof wabaTestResultSchema>
 export type WabaConfigFormValues = z.infer<typeof wabaConfigFormSchema>
 export type WabaTestRequest = z.infer<typeof wabaTestRequestSchema>
 export type MailtrapConfig = z.infer<typeof mailtrapConfigSchema>
+export type MailtrapBimi = z.infer<typeof bimiSchema>
 export type MailtrapState = z.infer<typeof mailtrapStateSchema>
 export type MailtrapConfigResponse = z.infer<typeof mailtrapConfigResponseSchema>
 export type MailtrapTestResult = z.infer<typeof mailtrapTestResultSchema>

@@ -58,6 +58,9 @@ export const sendInvitationResultSchema = z.object({
   sandbox: z.boolean().nullish(),
 })
 
+/** Resultado de eliminar varios participantes. */
+export const deleteManyResultSchema = z.object({ eliminados: z.number() })
+
 // Formularios
 
 // Obligatorios: nombres, apellido paterno, DNI, correo y celular (el materno es opcional)
@@ -117,6 +120,49 @@ export const editParticipantFormSchema = z
     path: ['pases_confirmados'],
   })
 
+// Importación desde Excel (mismo formato que la exportación)
+
+/** Datos de una fila del Excel, como los devuelve el backend. */
+export const importRowDataSchema = z.object({
+  dni: z.string(),
+  nombres: z.string(),
+  ap_paterno: z.string(),
+  ap_materno: z.string(),
+  correo: z.string(),
+  telefono: z.string(),
+})
+
+export const importResultSchema = z.object({
+  total: z.number(),
+  importados: z.number(),
+  ids_importados: z.array(z.number()),
+  /** Ya registrados (mismo DNI): no se duplican ni se sobrescriben. */
+  omitidos: z.array(z.object({ fila: z.number(), datos: importRowDataSchema, motivo: z.string() })),
+  /** Filas que no se importaron, con el error de cada campo para corregirlas. */
+  errores: z.array(
+    z.object({
+      fila: z.number(),
+      datos: importRowDataSchema,
+      errores: z.record(z.string(), z.string()),
+    }),
+  ),
+})
+
+/** Corrección de las filas que no se importaron: las mismas reglas que el registro manual. */
+export const importFixFormSchema = z.object({
+  filas: z.array(
+    z.object({
+      fila: z.number(),
+      dni: dniSchema,
+      nombres: nombresSchema,
+      ap_paterno: apPaternoSchema,
+      ap_materno: apMaternoSchema,
+      correo: correoSchema,
+      telefono: telefonoSchema,
+    }),
+  ),
+})
+
 // Requests
 
 export type CreateParticipantRequest = z.infer<typeof createParticipantFormSchema>
@@ -129,5 +175,10 @@ export type LastDelivery = z.infer<typeof lastDeliverySchema>
 export type ParticipantPass = z.infer<typeof participantPassSchema>
 export type Participant = z.infer<typeof participantSchema>
 export type SendInvitationResult = z.infer<typeof sendInvitationResultSchema>
+export type DeleteManyResult = z.infer<typeof deleteManyResultSchema>
 export type CreateParticipantFormValues = z.infer<typeof createParticipantFormSchema>
 export type EditParticipantFormValues = z.infer<typeof editParticipantFormSchema>
+export type ImportRowData = z.infer<typeof importRowDataSchema>
+export type ImportResult = z.infer<typeof importResultSchema>
+export type ImportFixFormValues = z.infer<typeof importFixFormSchema>
+export type ImportFixRow = ImportFixFormValues['filas'][number]

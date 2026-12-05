@@ -5,6 +5,9 @@ export const participantsKeys = {
   create: () => [...participantsKeys.all, 'create'] as const,
   update: () => [...participantsKeys.all, 'update'] as const,
   remove: () => [...participantsKeys.all, 'remove'] as const,
+  removeMany: () => [...participantsKeys.all, 'remove-many'] as const,
   sendWhatsApp: () => [...participantsKeys.all, 'send-whatsapp'] as const,
   sendEmail: () => [...participantsKeys.all, 'send-email'] as const,
+  exportExcel: () => [...participantsKeys.all, 'export-excel'] as const,
+  importExcel: () => [...participantsKeys.all, 'import-excel'] as const,
 } as const

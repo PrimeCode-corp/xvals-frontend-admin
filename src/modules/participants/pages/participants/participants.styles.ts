@@ -8,7 +8,9 @@ export const participantsStyles = {
   // Barra de herramientas de la tabla
   toolbar: cn('flex flex-wrap items-center gap-3 border-b px-5 py-3.5'),
   search: cn('w-[300px] max-w-full'),
-  toolbarEnd: cn('flex items-center gap-2'),
+  toolbarEnd: cn('ml-auto flex flex-wrap items-center gap-2'),
+  selectionCount: cn('text-[13px] font-semibold text-foreground'),
+  selectCell: cn('w-10 pr-0'),
   spin: cn('animate-spin'),
   // Celdas
   person: cn('flex min-w-[220px] items-center gap-3'),
@@ -65,4 +67,26 @@ export const participantsStyles = {
   miniTable: cn('overflow-x-auto rounded-[10px] border'),
   message: cn('mt-3'),
   previewLinks: cn('mt-4 flex flex-wrap gap-2'),
+  // Importación desde Excel
+  dialogImport: cn('sm:max-w-[1100px]'),
+  importPicker: cn('flex flex-col gap-2.5'),
+  importHint: cn('text-[13px] text-muted-foreground'),
+  importStats: cn('grid grid-cols-3 gap-2.5'),
+  importStat: cn(
+    'flex flex-col rounded-lg border bg-surface-2 px-3 py-2.5 data-[tone=danger]:border-danger-border data-[tone=danger]:bg-danger-bg data-[tone=success]:border-success-border data-[tone=success]:bg-success-bg',
+  ),
+  importStatValue: cn(
+    'font-display text-[24px] leading-none font-semibold text-foreground tabular-nums',
+  ),
+  importStatLabel: cn('mt-1 text-[12px] font-semibold tracking-[0.04em] text-faint uppercase'),
+  importAlert: cn('mt-4'),
+  importTable: cn('mt-3 max-h-[50vh] overflow-auto rounded-[10px] border'),
+  importRowNumber: cn('align-top font-semibold text-foreground tabular-nums'),
+  importCell: cn('min-w-[150px] align-top'),
+  importInput: cn('h-9'),
+  importError: cn('mt-1 block text-[12px] whitespace-normal text-destructive'),
+  importOmitted: cn(
+    'mt-4 text-[13px] text-muted-foreground [&_summary]:cursor-pointer [&_summary]:font-semibold [&_ul]:mt-2 [&_ul]:list-disc [&_ul]:pl-5',
+  ),
+  srOnly: cn('sr-only'),
 } as const
