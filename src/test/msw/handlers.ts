@@ -843,13 +843,32 @@ export const createParticipantInvalidPhoneHandler = http.post(apiUrl('/invitados
   HttpResponse.json({ telefono: ['Número de celular no válido.'] }, { status: 400 }),
 )
 
+interface IImportRetryBody {
+  filas: Record<string, unknown>[]
+  modo?: string
+}
+
+const IMPORT_ROW_ERRORS = {
+  dni: 'Ingresa el DNI.',
+  correo: 'Introduzca una dirección de correo electrónico válida.',
+}
+
 /**
- * Importación: el Excel trae 2 filas válidas, 1 ya registrada y 1 con errores. Al reintentar
- * las filas corregidas (JSON) se importan si traen DNI, si no vuelven con error.
+ * Importación: el Excel trae 2 filas válidas, 1 ya registrada y 1 con errores (`rowErrors`). Al
+ * reintentar las filas corregidas (JSON, que recibe `onRetry`) cuentan como importadas las que
+ * traen DNI.
  */
-export const importParticipantsHandler = http.post(
-  apiUrl('/invitados/importar/'),
-  async ({ request }) => {
+export function importParticipantsHandlerWith({
+  rowErrors = IMPORT_ROW_ERRORS,
+  passes = '',
+  onRetry,
+}: {
+  rowErrors?: Record<string, string>
+  /** Pases extra de la fila con errores, como vinieron en el archivo. */
+  passes?: string
+  onRetry?: (body: IImportRetryBody) => void
+} = {}) {
+  return http.post(apiUrl('/invitados/importar/'), async ({ request }) => {
     if (request.headers.get('content-type')?.includes('multipart/form-data')) {
       return HttpResponse.json({
         total: 4,
@@ -865,6 +884,7 @@ export const importParticipantsHandler = http.post(
               ap_materno: '',
               correo: 'ana@correo.com',
               telefono: '+51911111111',
+              pases_asignados: '2',
             },
             motivo: 'Ya hay un participante con este DNI.',
           },
@@ -879,16 +899,16 @@ export const importParticipantsHandler = http.post(
               ap_materno: '',
               correo: 'elsa@correo',
               telefono: '987654321',
+              pases_asignados: passes,
             },
-            errores: {
-              dni: 'Ingresa el DNI.',
-              correo: 'Introduzca una dirección de correo electrónico válida.',
-            },
+            errores: rowErrors,
           },
         ],
       })
     }
-    const { filas } = (await request.json()) as { filas: { fila: number; dni: string }[] }
+    const body = (await request.json()) as IImportRetryBody
+    onRetry?.(body)
+    const { filas } = body
     const ok = filas.filter((f) => f.dni)
     return HttpResponse.json({
       total: filas.length,
@@ -897,8 +917,10 @@ export const importParticipantsHandler = http.post(
       omitidos: [],
       errores: [],
     })
-  },
-)
+  })
+}
+
+export const importParticipantsHandler = importParticipantsHandlerWith()
 
 /** Eliminación en bloque (borrado lógico): responde cuántos se eliminaron. */
 export const deleteParticipantsHandler = http.post(
