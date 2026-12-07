@@ -31,6 +31,21 @@ describe('tabla de corrección de la importación', () => {
     expect(schema.safeParse(row({ correo: 'ana@correo.com', dni: '12' })).success).toBe(false)
   })
 
+  it.each([
+    ['', null],
+    ['0', null],
+    [' 19 ', null],
+    ['20', 'Máximo 19 pases extra'],
+    ['-1', 'No puede ser negativo'],
+    ['1.5', 'Debe ser un número entero'],
+    ['dos', 'Ingresa un número'],
+  ])('pases extra "%s": %s', (pases_asignados, message) => {
+    const result = getImportFixFormSchema(DEFAULT_PARTICIPANT_FIELDS).safeParse(
+      row({ telefono: '987654321', pases_asignados }),
+    )
+    expect(result.error?.issues[0]?.message ?? null).toBe(message)
+  })
+
   it('con DNI inactivo, no lo valida', () => {
     const fields = { ...DEFAULT_PARTICIPANT_FIELDS, dni: { active: false, required: false } }
     const schema = getImportFixFormSchema(fields)

@@ -7,6 +7,7 @@ import type { AppSettings } from '@/modules/settings'
 import { getErrorMessage } from '@/shared/api-client'
 import {
   createParticipantInvalidPhoneHandler,
+  importParticipantsHandlerWith,
   namelessParticipantsHandler,
   requestMissingDataWithPendingHandler,
   requestMissingDataWithNotAttendingHandler,
@@ -483,6 +484,85 @@ describe('ParticipantsPage', () => {
     await user.click(await within(dialog).findByRole('button', { name: 'Descartar fila 5' }))
 
     expect(within(dialog).getByText('Importación terminada')).toBeInTheDocument()
+  })
+
+  it('importar marca los pases extra inválidos en su celda y los envía al reintentar', async () => {
+    const retries: unknown[] = []
+    server.use(
+      // Los pases no dependen de Ajustes: siguen ahí aunque haya campos inactivos
+      settingsHandlerWith({ dni_activo: false }),
+      importParticipantsHandlerWith({
+        passes: 'dos',
+        rowErrors: { pases_asignados: 'Los pases extra deben ser un número entero de 0 a 19.' },
+        onRetry: (body) => retries.push(body),
+      }),
+    )
+    const { user } = await renderPage()
+
+    await user.click(screen.getByRole('button', { name: 'Importar Excel' }))
+    const dialog = screen.getByRole('dialog')
+    expect(within(dialog).getByText(/PASES EXTRA \(opcional/)).toBeInTheDocument()
+    await user.upload(
+      within(dialog).getByLabelText('Archivo Excel'),
+      new File(['x'], 'p.xlsx', { type: 'application/octet-stream' }),
+    )
+    await user.click(within(dialog).getByRole('button', { name: 'Importar' }))
+
+    const table = await within(dialog).findByRole('table', { name: 'Filas por corregir' })
+    expect(within(table).getByRole('columnheader', { name: 'Pases extra' })).toBeInTheDocument()
+    expect(within(table).queryByLabelText('DNI (fila 5)')).not.toBeInTheDocument()
+    const passes = within(table).getByLabelText('Pases extra (fila 5)')
+    expect(passes).toHaveValue('dos')
+    expect(passes).toHaveAttribute('aria-invalid', 'true')
+    expect(passes.closest('td')).toHaveTextContent(
+      'Los pases extra deben ser un número entero de 0 a 19.',
+    )
+
+    const correo = within(table).getByLabelText('Correo (fila 5)')
+    await user.clear(correo)
+    await user.type(correo, 'elsa@correo.com')
+    const submit = within(dialog).getByRole('button', { name: 'Importar fila corregida' })
+    await user.click(submit)
+    expect(await within(table).findByText('Ingresa un número')).toBeInTheDocument()
+
+    await user.clear(passes)
+    await user.type(passes, '3')
+    await user.click(submit)
+    expect(await within(dialog).findByText('Importación terminada')).toBeInTheDocument()
+    expect(retries).toEqual([
+      { filas: [expect.objectContaining({ fila: 5, nombres: 'Elsa', pases_asignados: '3' })] },
+    ])
+  })
+
+  it('"Completar datos faltantes" no muestra ni envía los pases extra', async () => {
+    const retries: { filas: Record<string, unknown>[]; modo?: string }[] = []
+    server.use(
+      importParticipantsHandlerWith({ passes: 'dos', onRetry: (body) => retries.push(body) }),
+    )
+    const { user } = await renderPage()
+
+    await user.click(screen.getByRole('button', { name: 'Importar Excel' }))
+    const dialog = screen.getByRole('dialog')
+    await user.click(within(dialog).getByRole('button', { name: 'Completar datos faltantes' }))
+    await user.upload(
+      within(dialog).getByLabelText('Archivo Excel'),
+      new File(['x'], 'p.xlsx', { type: 'application/octet-stream' }),
+    )
+    await user.click(within(dialog).getByRole('button', { name: 'Importar' }))
+
+    const table = await within(dialog).findByRole('table', { name: 'Filas por corregir' })
+    expect(within(table).getByLabelText('DNI (fila 5)')).toBeInTheDocument()
+    expect(within(table).queryByText('Pases extra')).not.toBeInTheDocument()
+    expect(within(table).queryByLabelText('Pases extra (fila 5)')).not.toBeInTheDocument()
+
+    const correo = within(table).getByLabelText('Correo (fila 5)')
+    await user.clear(correo)
+    await user.type(correo, 'elsa@correo.com')
+    await user.click(within(dialog).getByRole('button', { name: 'Importar fila corregida' }))
+    expect(await within(dialog).findByText('Importación terminada')).toBeInTheDocument()
+    expect(retries).toHaveLength(1)
+    expect(retries[0]?.modo).toBe('completar')
+    expect(retries[0]?.filas[0]).not.toHaveProperty('pases_asignados')
   })
 
   it('elimina varios participantes seleccionados', async () => {
