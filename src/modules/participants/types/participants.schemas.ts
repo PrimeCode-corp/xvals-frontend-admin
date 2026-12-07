@@ -193,6 +193,18 @@ const pasesAsignadosSchema = z
   .min(0, 'No puede ser negativo')
   .max(MAX_EXTRA_PASSES, `Máximo ${MAX_EXTRA_PASSES} pases extra`)
 
+/** Pases extra como texto (celda del Excel): vacío (= 0) o un entero con las reglas del registro. */
+const pasesAsignadosTextSchema = z
+  .string()
+  .trim()
+  .superRefine((value, ctx) => {
+    if (value === '') return
+    const result = pasesAsignadosSchema.safeParse(Number(value))
+    if (!result.success) {
+      ctx.addIssue({ code: 'custom', message: result.error.issues[0].message })
+    }
+  })
+
 /** Datos personales, según la configuración recibida (el panel pasa `toPanelFields`). */
 function personFields(fields: ParticipantFieldsConfig) {
   return {
@@ -279,6 +291,8 @@ export const importRowDataSchema = z.object({
   ap_materno: z.string().nullish(),
   correo: z.string().nullish(),
   telefono: z.string().nullish(),
+  /** Pases extra tal como vinieron en el archivo ("" o "dos" incluidos). */
+  pases_asignados: z.union([z.string(), z.number()]).nullish(),
 })
 
 export const importResultSchema = z.object({
@@ -303,11 +317,20 @@ export const importResultSchema = z.object({
 
 /**
  * Corrección de las filas que no se importaron: las mismas reglas que el registro manual (correo
- * o celular, y el formato de lo que se llene).
+ * o celular, y el formato de lo que se llene). Los pases extra no dependen de Ajustes; son
+ * opcionales en el tipo porque el modo "completar" no los lleva.
  */
 export const getImportFixFormSchema = memoByFields((fields) =>
   z.object({
-    filas: z.array(requireContact(z.object({ fila: z.number(), ...panelPersonFields(fields) }))),
+    filas: z.array(
+      requireContact(
+        z.object({
+          fila: z.number(),
+          ...panelPersonFields(fields),
+          pases_asignados: pasesAsignadosTextSchema.optional(),
+        }),
+      ),
+    ),
   }),
 )
 
@@ -318,6 +341,7 @@ export const importFixFormSchema = getImportFixFormSchema(DEFAULT_PARTICIPANT_FI
  * existen. No se exigen los obligatorios; solo lo que el backend necesita para encontrar al
  * participante (DNI, o nombre + apellido paterno + correo o celular) y el formato del DNI, el
  * correo y lo que se llene. Los nombres no tienen límite de largo (el backend no lo valida aquí).
+ * Sin pases extra: el backend los ignora en este modo, así que el schema los descarta del envío.
  */
 export const IMPORT_IDENTIFY_MESSAGE =
   'Para encontrar al participante, indica su DNI, o su nombre, apellido paterno y correo o celular.'

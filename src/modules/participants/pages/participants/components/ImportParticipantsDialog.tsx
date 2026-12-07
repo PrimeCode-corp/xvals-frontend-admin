@@ -30,6 +30,7 @@ import {
   getImportFixFormSchema,
   type ImportMode,
   type ImportResult,
+  MAX_EXTRA_PASSES,
 } from '../../../types/participants.schemas'
 import { omitInactiveFields } from '../../../utils/inactive-fields'
 import { participantsStyles as styles } from '../participants.styles'
@@ -44,9 +45,13 @@ const COLUMNS: { field: RowField; label: string; inputMode?: 'numeric' | 'email'
   { field: 'ap_materno', label: 'Apellido materno' },
   { field: 'correo', label: 'Correo', inputMode: 'email' },
   { field: 'telefono', label: 'Teléfono', inputMode: 'tel' },
+  { field: 'pases_asignados', label: 'Pases extra', inputMode: 'numeric' },
 ]
 
-/** Columnas del Excel: las de los datos activos (todas opcionales; basta el correo o el celular). */
+/**
+ * Columnas del Excel: las de los datos activos y los pases extra (todas opcionales; basta el correo
+ * o el celular).
+ */
 function importColumnsHelp(fields: ParticipantFieldsConfig): string {
   const column = (name: string, field: keyof ParticipantFieldsConfig) =>
     fields[field].active ? [name] : []
@@ -57,6 +62,7 @@ function importColumnsHelp(fields: ParticipantFieldsConfig): string {
     ...column('APELLIDO MATERNO', 'ap_materno'),
     'CORREO',
     'TELEFONO',
+    `PASES EXTRA (opcional, de 0 a ${MAX_EXTRA_PASSES}; vacío = 0)`,
   ].join(', ')
 }
 
@@ -84,12 +90,13 @@ interface IImportParticipantsDialogProps {
 export function ImportParticipantsDialog({ open, onOpenChange }: IImportParticipantsDialogProps) {
   const importMutation = useImportParticipants()
   const fieldsConfig = useParticipantFields()
-  // Solo las columnas de campos activos (el backend ignora las inactivas si vienen en el Excel)
-  const columns = COLUMNS.filter(
-    (c) => !(c.field in fieldsConfig) || fieldsConfig[c.field as keyof typeof fieldsConfig].active,
-  )
   const [mode, setMode] = useState<ImportMode>('registrar')
   const completing = mode === 'completar'
+  // Solo las columnas de campos activos (el backend ignora las inactivas si vienen en el Excel).
+  // Los pases extra no dependen de Ajustes, pero "completar" nunca los toca.
+  const columns = COLUMNS.filter((c) =>
+    c.field === 'pases_asignados' ? !completing : fieldsConfig[c.field].active,
+  )
   const [file, setFile] = useState<File | null>(null)
   const [summary, setSummary] = useState<ISummary | null>(null)
   // Errores generales de una fila (no ligados a un campo), por índice en la vista previa
@@ -123,6 +130,7 @@ export function ImportParticipantsDialog({ open, onOpenChange }: IImportParticip
         ap_materno: datos.ap_materno ?? '',
         correo: datos.correo ?? '',
         telefono: datos.telefono ?? '',
+        pases_asignados: String(datos.pases_asignados ?? ''),
       })),
     })
     const general: Record<number, string> = {}
