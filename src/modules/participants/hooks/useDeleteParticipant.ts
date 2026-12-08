@@ -3,19 +3,36 @@ import { toast } from 'sonner'
 
 import { participantsKeys } from '../constants/participants.keys'
 import { participantsService } from '../services/participants.service'
-import type { Participant } from '../types/participants.schemas'
+import type { NoticeChannel, Participant } from '../types/participants.schemas'
+import { PERSISTENT_TOAST, toastWithNotice } from '../utils/notice-toast'
 import { useInvalidateParticipants } from './useInvalidateParticipants'
 
-/** Elimina un invitado. */
+interface IDeleteParticipantVariables {
+  participant: Participant
+  /** Canal del aviso al invitado. Sin canal, no se le avisa. */
+  noticeChannel?: NoticeChannel
+}
+
+/** Elimina un invitado y, si se pide, le avisa (con aviso va por la ruta de eliminar varios). */
 export function useDeleteParticipant() {
   const invalidate = useInvalidateParticipants()
 
   return useMutation({
     mutationKey: participantsKeys.remove(),
-    mutationFn: (participant: Participant) => participantsService.remove(participant.id),
-    onSuccess: (_data, participant) => {
-      toast.info(`"${participant.nombre_completo}" eliminado`)
-      return invalidate()
+    mutationFn: async ({ participant, noticeChannel }: IDeleteParticipantVariables) => {
+      if (!noticeChannel) {
+        await participantsService.remove(participant.id)
+        return null
+      }
+      const { aviso } = await participantsService.removeMany([participant.id], noticeChannel)
+      return aviso ?? null
     },
+    onSuccess: (aviso, { participant }) => {
+      const done = `"${participant.nombre_visible}" eliminado`
+      if (aviso) toastWithNotice(done, aviso, PERSISTENT_TOAST)
+      else toast.info(done)
+    },
+    // También si falla: si se cortó la conexión, el backend pudo haberlo eliminado.
+    onSettled: () => invalidate(),
   })
 }

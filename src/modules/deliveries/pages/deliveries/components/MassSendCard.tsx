@@ -258,6 +258,13 @@ export function MassSendCard() {
                   : `${result.omitidos_datos_incompletos} omitidos (datos incompletos).`}
               </Callout>
             )}
+            {result.omitidos_cancelados > 0 && (
+              <Callout tone="warning" icon={CircleAlert}>
+                {result.omitidos_cancelados === 1
+                  ? '1 omitido (invitación cancelada).'
+                  : `${result.omitidos_cancelados} omitidos (invitación cancelada).`}
+              </Callout>
+            )}
             {skippedWithoutData > 0 && (
               <Callout tone="info" icon={CircleAlert}>
                 {skippedWithoutData === 1

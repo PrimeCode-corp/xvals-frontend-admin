@@ -102,8 +102,46 @@ export const sendInvitationResultSchema = z.object({
   sandbox: z.boolean().nullish(),
 })
 
+// Aviso al invitado (invitación cancelada o datos actualizados)
+
+/** `auto`: el canal preferido del invitado o WhatsApp; si falla, el backend prueba el otro. */
+export const noticeChannelSchema = z.enum(['auto', 'correo', 'whatsapp'])
+
+export const noticeFormSchema = z.object({ avisar: z.boolean(), canal: noticeChannelSchema })
+
+/** Un fallo de envío no es un error HTTP: llega en `fallidos` y la acción no se revierte. */
+export const noticeResultSchema = z.object({
+  total_procesados: z.number(),
+  enviados_exitosos: z.number(),
+  fallidos: z.number(),
+  omitidos_sin_contacto: z.number(),
+  /** Cancelación: nunca recibió la invitación ni respondió. */
+  omitidos_sin_invitacion: z.number(),
+  /** Ya tenían la invitación cancelada (o anulada): no se les avisa, o no otra vez al eliminarlos. */
+  omitidos_cancelados: z.number(),
+  detalles: z.array(
+    z.object({
+      invitado_id: z.number(),
+      nombre: z.string(),
+      /** El canal por el que salió o el último intentado. */
+      canal: z.string().nullish(),
+      resultado: z.object({ success: z.boolean(), error: z.string().nullish() }).nullish(),
+    }),
+  ),
+})
+
+export const cancelInvitationResultSchema = z.object({
+  invitado: participantSchema,
+  /** `null` si no se pidió avisar. */
+  aviso: noticeResultSchema.nullish(),
+})
+
 /** Resultado de eliminar varios participantes. */
-export const deleteManyResultSchema = z.object({ eliminados: z.number() })
+export const deleteManyResultSchema = z.object({
+  eliminados: z.number(),
+  /** `null` si no se pidió avisar. */
+  aviso: noticeResultSchema.nullish(),
+})
 
 // Formularios
 
@@ -392,6 +430,11 @@ export const requestMissingDataResultSchema = z.object({
     .number()
     .nullish()
     .transform((value) => value ?? 0),
+  /** Con la invitación cancelada: no se les envía. */
+  omitidos_cancelados: z
+    .number()
+    .nullish()
+    .transform((value) => value ?? 0),
   canal: requestDataChannelSchema.nullish(),
   detalles: z
     .array(
@@ -449,6 +492,10 @@ export type ParticipantPass = z.infer<typeof participantPassSchema>
 export type Participant = z.infer<typeof participantSchema>
 export type ParticipantResponse = z.infer<typeof participantResponseSchema>
 export type SendInvitationResult = z.infer<typeof sendInvitationResultSchema>
+export type NoticeChannel = z.infer<typeof noticeChannelSchema>
+export type NoticeFormValues = z.infer<typeof noticeFormSchema>
+export type NoticeResult = z.infer<typeof noticeResultSchema>
+export type CancelInvitationResult = z.infer<typeof cancelInvitationResultSchema>
 export type DeleteManyResult = z.infer<typeof deleteManyResultSchema>
 export type CreateParticipantFormValues = z.infer<typeof createParticipantFormSchema>
 export type EditParticipantFormValues = z.infer<typeof editParticipantFormSchema>

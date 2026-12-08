@@ -3,7 +3,7 @@ import { http, HttpResponse } from 'msw/http'
 import type { LoginRequest, Session, TwoFactorChallenge } from '@/modules/auth'
 import type { Delivery } from '@/modules/deliveries'
 import type { Invitation } from '@/modules/invitation'
-import type { Participant, ParticipantResponse } from '@/modules/participants'
+import type { NoticeResult, Participant, ParticipantResponse } from '@/modules/participants'
 import type { Account, ActiveSession, ManagedUser } from '@/modules/security'
 import type { AppSettings } from '@/modules/settings'
 import type { SystemStatus } from '@/modules/system'
@@ -555,6 +555,14 @@ export const TEST_STATUS: SystemStatus = {
 
 export const statusHandler = http.get(apiUrl('/status/'), () => HttpResponse.json(TEST_STATUS))
 
+/**
+ * `GET /status/` con un invitado cancelado: `total_invitados` no lo cuenta (va con
+ * `cancelledParticipantsHandler`). Úsalo con `server.use(...)`.
+ */
+export const cancelledStatusHandler = http.get(apiUrl('/status/'), () =>
+  HttpResponse.json({ ...TEST_STATUS, stats: { total_invitados: 2 } }),
+)
+
 /** `GET /status/` tal como lo recibe el rol cliente: mismas claves, identificadores en `null`. */
 export const clientStatusHandler = http.get(apiUrl('/status/'), () =>
   HttpResponse.json({
@@ -760,6 +768,14 @@ export const updateParticipantHandler = http.patch(
   },
 )
 
+/** Edición de Ana, cancelada, que entrega el cuerpo recibido. Úsalo con `server.use(...)`. */
+export function updateCancelledParticipantHandler(onBody: (body: object) => void) {
+  return http.patch(apiUrl('/invitados/:id/'), async ({ request }) => {
+    onBody((await request.json()) as object)
+    return HttpResponse.json({ ...TEST_PARTICIPANTS[0], estado: 'cancelado' })
+  })
+}
+
 // ---------- Historial de respuestas ----------
 
 export const TEST_RESPONSES: Record<number, ParticipantResponse[]> = {
@@ -829,7 +845,7 @@ export const restoreResponseHandler = http.post(
 
 /** 409 del backend con su motivo y el texto para el usuario. Úsalo con `server.use(...)`. */
 export function responseConflictHandler(
-  action: 'limpiar-respuesta' | 'revertir-respuesta' | 'respuestas/:rid/restaurar',
+  action: 'cancelar' | 'limpiar-respuesta' | 'revertir-respuesta' | 'respuestas/:rid/restaurar',
   motivo: string,
   error: string,
 ) {
@@ -926,9 +942,151 @@ export const importParticipantsHandler = importParticipantsHandlerWith()
 export const deleteParticipantsHandler = http.post(
   apiUrl('/invitados/eliminar/'),
   async ({ request }) => {
-    const { ids } = (await request.json()) as { ids: number[] }
-    return HttpResponse.json({ eliminados: ids.length })
+    const { ids, avisar } = (await request.json()) as { ids: number[]; avisar?: boolean }
+    return HttpResponse.json({
+      eliminados: ids.length,
+      message: 'Eliminados.',
+      aviso: avisar ? NOTICE_SENT : null,
+    })
   },
+)
+
+// ---------- Avisos al invitado (invitación cancelada, datos actualizados) ----------
+
+const NOTICE_SENT: NoticeResult & { canal: string } = {
+  total_procesados: 1,
+  enviados_exitosos: 1,
+  fallidos: 0,
+  omitidos_sin_contacto: 0,
+  omitidos_sin_invitacion: 0,
+  omitidos_cancelados: 0,
+  canal: 'auto',
+  detalles: [
+    { invitado_id: 1, nombre: 'Ana Torres', canal: 'whatsapp', resultado: { success: true } },
+  ],
+}
+
+/** 12 invitados (tandas de 5, 5 y 2). Úsalo con `server.use(...)`. */
+export const manyParticipantsHandler = http.get(apiUrl('/invitados/'), () =>
+  HttpResponse.json([
+    TEST_PARTICIPANTS[0],
+    ...Array.from({ length: 11 }, (_, i) => ({
+      ...TEST_PARTICIPANTS[1],
+      id: 100 + i,
+      token: `tok-${100 + i}`,
+      nombre_completo: `Invitado ${i + 1}`,
+    })),
+  ]),
+)
+
+/** Elimina con aviso y entrega los ids de cada petición; falla desde la número `failFrom`. */
+export function deleteBatchesHandler(onBatch: (ids: number[]) => void, failFrom = Infinity) {
+  let requests = 0
+  return http.post(apiUrl('/invitados/eliminar/'), async ({ request }) => {
+    const { ids } = (await request.json()) as { ids: number[] }
+    onBatch(ids)
+    requests++
+    if (requests >= failFrom) return HttpResponse.error()
+    return HttpResponse.json({ eliminados: ids.length, message: 'Eliminados.', aviso: NOTICE_SENT })
+  })
+}
+
+export const NOTICE_FAILED: typeof NOTICE_SENT = {
+  ...NOTICE_SENT,
+  enviados_exitosos: 0,
+  fallidos: 1,
+  detalles: [
+    {
+      invitado_id: 1,
+      nombre: 'Ana Torres',
+      canal: 'whatsapp',
+      resultado: { success: false, error: 'Plantilla pendiente' },
+    },
+  ],
+}
+
+/** No se le avisó: nunca recibió la invitación. */
+export const NOTICE_SKIPPED: typeof NOTICE_SENT = {
+  ...NOTICE_SENT,
+  total_procesados: 0,
+  enviados_exitosos: 0,
+  omitidos_sin_invitacion: 1,
+  detalles: [],
+}
+
+/** La lista con Ana cancelada (tiene respuestas). Úsalo con `server.use(...)`. */
+export const cancelledParticipantsHandler = http.get(apiUrl('/invitados/'), () =>
+  HttpResponse.json([
+    { ...TEST_PARTICIPANTS[0], estado: 'cancelado', pases_confirmados: 0 },
+    ...TEST_PARTICIPANTS.slice(1),
+  ]),
+)
+
+/** Cancela la invitación con el resultado del aviso que se indique. */
+export function cancelInvitationHandlerWith(notice: NoticeResult = NOTICE_SENT) {
+  return http.post(apiUrl('/invitados/:id/cancelar/'), async ({ params, request }) => {
+    const current = TEST_PARTICIPANTS.find((p) => String(p.id) === params.id)
+    if (!current) return HttpResponse.json({ detail: 'No encontrado.' }, { status: 404 })
+    const { avisar } = (await request.json()) as { avisar?: boolean }
+    return HttpResponse.json({
+      invitado: {
+        ...current,
+        estado: 'cancelado',
+        datos_faltantes: [],
+        invitacion_bloqueada: false,
+      },
+      aviso: avisar ? notice : null,
+    })
+  })
+}
+
+export const cancelInvitationHandler = cancelInvitationHandlerWith()
+
+export const reactivateInvitationHandler = http.post(
+  apiUrl('/invitados/:id/reactivar/'),
+  respondWithParticipant,
+)
+
+export const notifyUpdatedDataHandler = http.post(apiUrl('/invitados/avisar-datos/'), () =>
+  HttpResponse.json(NOTICE_SENT),
+)
+
+/** El aviso no llega a procesarse. Úsalo con `server.use(...)`. */
+export const notifyUpdatedDataErrorHandler = http.post(apiUrl('/invitados/avisar-datos/'), () =>
+  HttpResponse.json({ detail: 'Servicio no disponible.' }, { status: 503 }),
+)
+
+/** Se eliminan, pero no dio tiempo a avisar a ninguno. Úsalo con `server.use(...)`. */
+export const deleteParticipantsOutOfTimeHandler = http.post(
+  apiUrl('/invitados/eliminar/'),
+  async ({ request }) => {
+    const { ids } = (await request.json()) as { ids: number[] }
+    return HttpResponse.json({
+      eliminados: ids.length,
+      message: 'Eliminados.',
+      aviso: {
+        ...NOTICE_SENT,
+        total_procesados: ids.length,
+        enviados_exitosos: 0,
+        fallidos: ids.length,
+        detalles: ids.map((id) => ({
+          invitado_id: id,
+          nombre: TEST_PARTICIPANTS.find((p) => p.id === id)?.nombre_completo ?? '',
+          canal: 'whatsapp',
+          resultado: {
+            success: false,
+            error: 'No se alcanzó a enviar el aviso: se agotó el tiempo.',
+            code: 'SIN_TIEMPO',
+          },
+        })),
+      },
+    })
+  },
+)
+
+/** Eliminación en la que el aviso falla. Úsalo con `server.use(...)`. */
+export const deleteParticipantsNoticeFailedHandler = http.post(apiUrl('/invitados/eliminar/'), () =>
+  HttpResponse.json({ eliminados: 1, message: 'Eliminados.', aviso: NOTICE_FAILED }),
 )
 
 // ---------- Envíos ----------
@@ -1161,4 +1319,7 @@ export const handlers = [
   clearResponseHandler,
   revertResponseHandler,
   restoreResponseHandler,
+  cancelInvitationHandler,
+  reactivateInvitationHandler,
+  notifyUpdatedDataHandler,
 ]

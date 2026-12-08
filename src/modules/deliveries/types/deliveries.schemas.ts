@@ -36,6 +36,11 @@ export const massSendResultSchema = z.object({
     .number()
     .nullish()
     .transform((value) => value ?? 0),
+  /** Con la invitación cancelada: no se les envía. */
+  omitidos_cancelados: z
+    .number()
+    .nullish()
+    .transform((value) => value ?? 0),
   /** Filtros que aplicó el backend (ausente en versiones anteriores). */
   filtros: z
     .object({

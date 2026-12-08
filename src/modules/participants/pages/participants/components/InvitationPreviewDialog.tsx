@@ -109,27 +109,30 @@ export function InvitationPreviewDialog({
               </div>
             )}
 
-            <DialogFooter className={styles.dialogFooter}>
-              <Button
-                variant="outline"
-                disabled={participant.invitacion_bloqueada || !participant.correo || sendingEmail}
-                title={
-                  participant.correo ? `Enviar a ${participant.correo}` : 'Sin correo registrado'
-                }
-                onClick={() => onSendEmail(participant)}
-              >
-                {sendingEmail ? <Spinner /> : <Mail />} Enviar por correo
-              </Button>
-              <Button
-                variant="whatsapp"
-                disabled={
-                  participant.invitacion_bloqueada || !participant.telefono || sendingWhatsApp
-                }
-                onClick={() => onSendWhatsApp(participant)}
-              >
-                {sendingWhatsApp ? <Spinner /> : <MessageCircle />} Enviar por WhatsApp
-              </Button>
-            </DialogFooter>
+            {/* Cancelada: no se envía */}
+            {participant.estado !== 'cancelado' && (
+              <DialogFooter className={styles.dialogFooter}>
+                <Button
+                  variant="outline"
+                  disabled={participant.invitacion_bloqueada || !participant.correo || sendingEmail}
+                  title={
+                    participant.correo ? `Enviar a ${participant.correo}` : 'Sin correo registrado'
+                  }
+                  onClick={() => onSendEmail(participant)}
+                >
+                  {sendingEmail ? <Spinner /> : <Mail />} Enviar por correo
+                </Button>
+                <Button
+                  variant="whatsapp"
+                  disabled={
+                    participant.invitacion_bloqueada || !participant.telefono || sendingWhatsApp
+                  }
+                  onClick={() => onSendWhatsApp(participant)}
+                >
+                  {sendingWhatsApp ? <Spinner /> : <MessageCircle />} Enviar por WhatsApp
+                </Button>
+              </DialogFooter>
+            )}
           </>
         )}
       </DialogContent>
@@ -296,19 +299,22 @@ function ConfirmationDetails({ participant, onCopyLink }: IConfirmationDetailsPr
         <p className={styles.muted}>El invitado aún no completó el formulario de confirmación.</p>
       )}
 
-      <div className={styles.previewLinks}>
-        <Button variant="outline" size="sm" onClick={() => onCopyLink(participant)}>
-          <Link /> Copiar enlace
-        </Button>
-        <Button
-          variant="outline"
-          size="sm"
-          nativeButton={false}
-          render={<a href={url} target="_blank" rel="noreferrer" />}
-        >
-          <ExternalLink /> Abrir página del invitado
-        </Button>
-      </div>
+      {/* El enlace de una invitación cancelada no abre */}
+      {participant.estado !== 'cancelado' && (
+        <div className={styles.previewLinks}>
+          <Button variant="outline" size="sm" onClick={() => onCopyLink(participant)}>
+            <Link /> Copiar enlace
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            nativeButton={false}
+            render={<a href={url} target="_blank" rel="noreferrer" />}
+          >
+            <ExternalLink /> Abrir página del invitado
+          </Button>
+        </div>
+      )}
     </>
   )
 }

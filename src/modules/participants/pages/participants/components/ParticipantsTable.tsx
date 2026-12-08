@@ -140,6 +140,10 @@ export function ParticipantsTable({
             { value: 'confirmado', label: 'Confirmados', count: counts.confirmado },
             { value: 'pendiente', label: 'Pendientes', count: counts.pendiente },
             { value: 'rechazado', label: 'No asistirán', count: counts.rechazado },
+            // Solo si hay alguno (o si el filtro quedó puesto)
+            ...(counts.cancelado > 0 || filter === 'cancelado'
+              ? [{ value: 'cancelado' as const, label: 'Cancelados', count: counts.cancelado }]
+              : []),
           ]}
         />
         {(incompleteCount > 0 || onlyIncomplete) && (
@@ -306,8 +310,8 @@ function ParticipantRow({
         <div className={styles.person}>
           <div className={styles.avatarWrap}>
             <InitialsAvatar name={p.nombre_completo} />
-            {/* El enlace del invitado permite responder por él: solo con permiso de envío */}
-            {actions.canSend && (
+            {/* El enlace del invitado permite responder por él: solo con permiso de envío (el de un cancelado no abre) */}
+            {actions.canSend && p.estado !== 'cancelado' && (
               <Button
                 variant="ghost"
                 size="icon-xs"

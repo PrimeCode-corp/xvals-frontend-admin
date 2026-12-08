@@ -8,14 +8,20 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/shared/components/ui/alert-dialog'
+import { Spinner } from '@/shared/components/ui/spinner'
 
 import { useDeleteParticipants } from '../../../hooks/useDeleteParticipants'
+import { useNoticeForm } from '../../../hooks/useNoticeForm'
+import type { NoticeFormValues } from '../../../types/participants.schemas'
+import { NoticeFields } from './NoticeFields'
 
 interface IDeleteParticipantsDialogProps {
   open: boolean
   ids: number[]
   onClose: () => void
   onDeleted: () => void
+  /** Con `deliveries.send` se puede avisar a los invitados. */
+  canSend: boolean
 }
 
 /** Confirmación antes de eliminar los participantes seleccionados. */
@@ -24,21 +30,37 @@ export function DeleteParticipantsDialog({
   ids,
   onClose,
   onDeleted,
+  canSend,
 }: IDeleteParticipantsDialogProps) {
   const removeMany = useDeleteParticipants()
   const count = ids.length
 
-  const onConfirm = () => {
-    removeMany.mutate(ids, {
-      onSuccess: () => {
-        onDeleted()
-        onClose()
+  const notice = useNoticeForm()
+
+  const close = () => {
+    onClose()
+    notice.reset()
+  }
+
+  const onConfirm = ({ avisar, canal }: NoticeFormValues) => {
+    removeMany.mutate(
+      { ids, noticeChannel: avisar ? canal : undefined },
+      {
+        onSuccess: ({ interrupted }) => {
+          // Si quedó a medias, los pendientes siguen seleccionados para reintentar
+          if (!interrupted) onDeleted()
+          close()
+        },
       },
-    })
+    )
   }
 
   return (
-    <AlertDialog open={open} onOpenChange={(next) => !next && onClose()}>
+    <AlertDialog
+      open={open}
+      // Con aviso puede tardar: mientras tanto no se cierra
+      onOpenChange={(next) => !next && !removeMany.isPending && close()}
+    >
       <AlertDialogContent>
         <AlertDialogHeader>
           <AlertDialogTitle>
@@ -49,14 +71,15 @@ export function DeleteParticipantsDialog({
             funcionar. Su historial se conserva.
           </AlertDialogDescription>
         </AlertDialogHeader>
+        {canSend && <NoticeFields idPrefix="delete_many" form={notice} plural={count !== 1} />}
         <AlertDialogFooter>
-          <AlertDialogCancel>Cancelar</AlertDialogCancel>
+          <AlertDialogCancel disabled={removeMany.isPending}>Cancelar</AlertDialogCancel>
           <AlertDialogAction
             variant="destructive"
-            onClick={onConfirm}
+            onClick={notice.handleSubmit(onConfirm)}
             disabled={removeMany.isPending || count === 0}
           >
-            Eliminar
+            {removeMany.isPending && <Spinner />} Eliminar
           </AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>

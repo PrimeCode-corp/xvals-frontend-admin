@@ -1,24 +1,35 @@
 import { MutationCache, QueryClient } from '@tanstack/react-query'
-import { screen, waitFor, within } from '@testing-library/react'
+import { act, screen, waitFor, within } from '@testing-library/react'
 import { toast, Toaster } from 'sonner'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
 import type { AppSettings } from '@/modules/settings'
 import { getErrorMessage } from '@/shared/api-client'
 import {
+  cancelInvitationHandlerWith,
+  cancelledParticipantsHandler,
   createParticipantInvalidPhoneHandler,
+  deleteBatchesHandler,
+  deleteParticipantsNoticeFailedHandler,
+  deleteParticipantsOutOfTimeHandler,
   importParticipantsHandlerWith,
+  manyParticipantsHandler,
   namelessParticipantsHandler,
+  NOTICE_FAILED,
+  NOTICE_SKIPPED,
+  notifyUpdatedDataErrorHandler,
   requestMissingDataWithPendingHandler,
   requestMissingDataWithNotAttendingHandler,
   responseConflictHandler,
   settingsHandlerWith,
   settingsWithoutDniHandler,
+  updateCancelledParticipantHandler,
 } from '@/test/msw/handlers'
 import { server } from '@/test/msw/server'
 import { renderWithProviders } from '@/test/render'
 import { loginAs } from '@/test/session'
 
+import { useParticipantsFiltersStore } from '../../stores/participants.store'
 import { ParticipantsPage } from './participants'
 
 async function renderPage() {
@@ -786,5 +797,259 @@ describe('ParticipantsPage · historial de respuestas', () => {
     expect(await screen.findByText('Esa respuesta ya es la vigente.')).toBeInTheDocument()
     // La confirmación sigue abierta para reintentar o cancelar
     expect(within(items[1]).getByRole('button', { name: 'Cancelar' })).toBeInTheDocument()
+  })
+})
+
+// ---------- Cancelar la invitación y avisar al invitado ----------
+
+describe('ParticipantsPage · cancelar y avisar', () => {
+  afterEach(() => {
+    toast.dismiss()
+  })
+
+  type User = Awaited<ReturnType<typeof renderPage>>['user']
+
+  async function openCancel(user: User) {
+    await openMenu(user, 'Ana Torres')
+    await user.click(screen.getByRole('menuitem', { name: 'Cancelar invitación' }))
+    return screen.findByRole('alertdialog')
+  }
+
+  const noticeCheckbox = (dialog: HTMLElement) =>
+    within(dialog).getByRole('checkbox', { name: 'Avisar al invitado' })
+
+  it('cancela sin avisar: la casilla empieza desmarcada y sin canal', async () => {
+    const { user } = await renderPageWithToasts()
+    const dialog = await openCancel(user)
+
+    expect(noticeCheckbox(dialog)).not.toBeChecked()
+    expect(within(dialog).queryByLabelText('Canal del aviso')).not.toBeInTheDocument()
+    await user.click(within(dialog).getByRole('button', { name: 'Cancelar invitación' }))
+
+    expect(await screen.findByText('Invitación de "Ana Torres" cancelada')).toBeInTheDocument()
+    expect(screen.queryByText(/aviso enviado/)).not.toBeInTheDocument()
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument())
+  })
+
+  it('cancela y avisa por el canal preferido', async () => {
+    const { user } = await renderPageWithToasts()
+    const dialog = await openCancel(user)
+
+    await user.click(noticeCheckbox(dialog))
+    expect(within(dialog).getByLabelText('Canal del aviso')).toHaveValue('auto')
+    await user.click(within(dialog).getByRole('button', { name: 'Cancelar invitación' }))
+
+    expect(await screen.findByText('1 aviso enviado por WhatsApp')).toBeInTheDocument()
+  })
+
+  it('al volver sin cancelar, la casilla se desmarca', async () => {
+    const { user } = await renderPage()
+    const dialog = await openCancel(user)
+    await user.click(noticeCheckbox(dialog))
+    await user.click(within(dialog).getByRole('button', { name: 'Volver' }))
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument())
+
+    expect(noticeCheckbox(await openCancel(user))).not.toBeChecked()
+  })
+
+  it('si el aviso falla, la invitación queda cancelada y muestra el error', async () => {
+    server.use(cancelInvitationHandlerWith(NOTICE_FAILED))
+    const { user } = await renderPageWithToasts()
+    const dialog = await openCancel(user)
+    await user.click(noticeCheckbox(dialog))
+    await user.click(within(dialog).getByRole('button', { name: 'Cancelar invitación' }))
+
+    expect(
+      await screen.findByText('Invitación de "Ana Torres" cancelada, pero no se pudo avisar'),
+    ).toBeInTheDocument()
+    expect(screen.getByText('Plantilla pendiente')).toBeInTheDocument()
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument())
+  })
+
+  it('si el backend omite el aviso, explica por qué', async () => {
+    server.use(cancelInvitationHandlerWith(NOTICE_SKIPPED))
+    const { user } = await renderPageWithToasts()
+    const dialog = await openCancel(user)
+    await user.click(noticeCheckbox(dialog))
+    await user.click(within(dialog).getByRole('button', { name: 'Cancelar invitación' }))
+
+    expect(
+      await screen.findByText('1 sin avisar (no había recibido la invitación)'),
+    ).toBeInTheDocument()
+  })
+
+  it('si el backend rechaza cancelar (409), muestra su motivo y no cierra', async () => {
+    server.use(responseConflictHandler('cancelar', 'ingreso_registrado', 'Ya registró su ingreso.'))
+    const { user } = await renderPageWithToasts()
+    const dialog = await openCancel(user)
+    await user.click(within(dialog).getByRole('button', { name: 'Cancelar invitación' }))
+
+    expect(await screen.findByText('Ya registró su ingreso.')).toBeInTheDocument()
+    expect(screen.getByRole('alertdialog')).toBeInTheDocument()
+  })
+
+  it('un cancelado solo se puede reactivar, y tiene su filtro', async () => {
+    server.use(cancelledParticipantsHandler)
+    const { user } = await renderPageWithToasts()
+
+    expect(
+      screen.queryByRole('button', { name: 'Enviar invitación por WhatsApp a Ana Torres' }),
+    ).not.toBeInTheDocument()
+    expect(
+      screen.queryByRole('button', { name: 'Copiar enlace de invitación de Ana Torres' }),
+    ).not.toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: /Cancelados/ }))
+    expect(screen.queryByText('Bruno Díaz')).not.toBeInTheDocument()
+
+    await openMenu(user, 'Ana Torres')
+    expect(screen.getAllByRole('menuitem').map((i) => i.textContent?.trim())).toEqual([
+      'Reactivar invitación',
+      'Historial de respuestas',
+    ])
+    await user.click(screen.getByRole('menuitem', { name: 'Reactivar invitación' }))
+    const dialog = await screen.findByRole('alertdialog')
+    expect(dialog).toHaveTextContent(/No se le envía ningún mensaje/)
+    await user.click(within(dialog).getByRole('button', { name: 'Reactivar invitación' }))
+    expect(await screen.findByText('Invitación de "Ana Torres" reactivada')).toBeInTheDocument()
+  })
+
+  it('editar a un cancelado no envía su estado ni ofrece avisarle', async () => {
+    const bodies: object[] = []
+    server.use(
+      cancelledParticipantsHandler,
+      updateCancelledParticipantHandler((body) => bodies.push(body)),
+    )
+    const { user } = await renderPageWithToasts()
+
+    await user.click(screen.getByRole('button', { name: 'Editar datos de Ana Torres' }))
+    const dialog = await screen.findByRole('dialog')
+    expect(within(dialog).getByText('Invitación cancelada')).toBeInTheDocument()
+    expect(within(dialog).queryByLabelText('Estado de confirmación')).not.toBeInTheDocument()
+    expect(within(dialog).queryByRole('checkbox')).not.toBeInTheDocument()
+    await user.click(within(dialog).getByRole('button', { name: 'Guardar cambios' }))
+
+    await waitFor(() => expect(bodies).toHaveLength(1))
+    expect(bodies[0]).not.toHaveProperty('estado')
+    expect(bodies[0]).not.toHaveProperty('pases_confirmados')
+  })
+
+  it('al editar, avisa de los datos actualizados si se marca la casilla', async () => {
+    const { user } = await renderPageWithToasts()
+    await user.click(screen.getByRole('button', { name: 'Editar datos de Ana Torres' }))
+    const dialog = await screen.findByRole('dialog')
+    await user.click(noticeCheckbox(dialog))
+    await user.selectOptions(within(dialog).getByLabelText('Canal del aviso'), 'whatsapp')
+    await user.click(within(dialog).getByRole('button', { name: 'Guardar cambios' }))
+
+    expect(await screen.findByText('"Ana Torres" actualizado')).toBeInTheDocument()
+    expect(screen.getByText('1 aviso enviado por WhatsApp')).toBeInTheDocument()
+  })
+
+  it('al editar, si la petición del aviso falla, los cambios quedan guardados', async () => {
+    server.use(notifyUpdatedDataErrorHandler)
+    const { user } = await renderPageWithToasts()
+    await user.click(screen.getByRole('button', { name: 'Editar datos de Ana Torres' }))
+    const dialog = await screen.findByRole('dialog')
+    await user.click(noticeCheckbox(dialog))
+    await user.click(within(dialog).getByRole('button', { name: 'Guardar cambios' }))
+
+    expect(
+      await screen.findByText('"Ana Torres" actualizado, pero no se pudo avisar'),
+    ).toBeInTheDocument()
+    expect(screen.getByText('Servicio no disponible.')).toBeInTheDocument()
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+  })
+
+  it('al eliminar a uno con aviso fallido, lo elimina y muestra el error', async () => {
+    server.use(deleteParticipantsNoticeFailedHandler)
+    const { user } = await renderPageWithToasts()
+    await user.click(screen.getByRole('button', { name: 'Eliminar a Ana Torres' }))
+    const dialog = await screen.findByRole('alertdialog')
+    await user.click(noticeCheckbox(dialog))
+    await user.click(within(dialog).getByRole('button', { name: 'Eliminar' }))
+
+    expect(
+      await screen.findByText('"Ana Torres" eliminado, pero no se pudo avisar'),
+    ).toBeInTheDocument()
+    expect(screen.getByText('Plantilla pendiente')).toBeInTheDocument()
+  })
+
+  it('al eliminar a varios, ofrece avisar a los invitados', async () => {
+    const { user } = await renderPageWithToasts()
+    await user.click(screen.getByRole('checkbox', { name: 'Seleccionar a Ana Torres' }))
+    await user.click(screen.getByRole('checkbox', { name: 'Seleccionar a Bruno Díaz' }))
+    await user.click(screen.getByRole('button', { name: /Eliminar seleccionados/ }))
+    const dialog = await screen.findByRole('alertdialog')
+    await user.click(within(dialog).getByRole('checkbox', { name: 'Avisar a los invitados' }))
+    await user.click(within(dialog).getByRole('button', { name: 'Eliminar' }))
+
+    expect(await screen.findByText('2 participantes eliminados')).toBeInTheDocument()
+    expect(screen.getByText('1 aviso enviado por WhatsApp')).toBeInTheDocument()
+  })
+
+  // Selecciona los 12 invitados (dos páginas) y confirma eliminarlos con aviso
+  async function deleteTwelve(user: User) {
+    const page = () =>
+      screen.getByRole('checkbox', { name: 'Seleccionar los participantes de esta página' })
+    await user.click(page())
+    act(() => useParticipantsFiltersStore.getState().setPage(2))
+    await user.click(page())
+    expect(screen.getByText('12 seleccionados')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: /Eliminar seleccionados/ }))
+    const dialog = await screen.findByRole('alertdialog')
+    await user.click(within(dialog).getByRole('checkbox', { name: 'Avisar a los invitados' }))
+    await user.click(within(dialog).getByRole('button', { name: 'Eliminar' }))
+  }
+
+  it('con aviso, elimina por tandas de 5 y suma los resultados', async () => {
+    const sizes: number[] = []
+    server.use(
+      manyParticipantsHandler,
+      deleteBatchesHandler((ids) => sizes.push(ids.length)),
+    )
+    const { user } = await renderPageWithToasts()
+    await deleteTwelve(user)
+
+    expect(await screen.findByText('12 participantes eliminados')).toBeInTheDocument()
+    expect(screen.getByText('3 avisos enviados')).toBeInTheDocument()
+    expect(sizes).toEqual([5, 5, 2])
+  })
+
+  it('al eliminar a varios, nombra a todos los que no se pudo avisar', async () => {
+    const error = 'No se alcanzó a enviar el aviso: se agotó el tiempo.'
+    server.use(namelessParticipantsHandler, deleteParticipantsOutOfTimeHandler)
+    const { user } = await renderPageWithToasts()
+    await user.click(
+      screen.getByRole('checkbox', { name: 'Seleccionar los participantes de esta página' }),
+    )
+    await user.click(screen.getByRole('button', { name: /Eliminar seleccionados/ }))
+    const dialog = await screen.findByRole('alertdialog')
+    await user.click(within(dialog).getByRole('checkbox', { name: 'Avisar a los invitados' }))
+    await user.click(within(dialog).getByRole('button', { name: 'Eliminar' }))
+
+    expect(
+      await screen.findByText('4 participantes eliminados, pero no se pudo avisar'),
+    ).toBeInTheDocument()
+    // Sin nombre: se identifica por su celular
+    expect(
+      screen.getByText(`Ana Torres, Bruno Díaz, Carla Ruiz, Sin nombre · +51987654000: ${error}`),
+    ).toBeInTheDocument()
+  })
+
+  it('si falla una tanda, muestra lo hecho y conserva la selección', async () => {
+    server.use(
+      manyParticipantsHandler,
+      deleteBatchesHandler(() => {}, 2),
+    )
+    const { user } = await renderPageWithToasts()
+    await deleteTwelve(user)
+
+    expect(
+      await screen.findByText('5 participantes eliminados, 7 sin procesar'),
+    ).toBeInTheDocument()
+    expect(screen.getByText(/1 aviso enviado por WhatsApp/)).toBeInTheDocument()
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument())
+    expect(screen.getByText('12 seleccionados')).toBeInTheDocument()
   })
 })
