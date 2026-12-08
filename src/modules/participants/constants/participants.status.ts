@@ -11,7 +11,11 @@ import {
 
 import type { Tone } from '@/shared/types/tone'
 
-import type { DeliveryStatus, ParticipantStatus } from '../types/participants.schemas'
+import type {
+  DeliveryStatus,
+  NoticeChannel,
+  ParticipantStatus,
+} from '../types/participants.schemas'
 
 interface IStatusConfig {
   tone: Tone
@@ -40,5 +44,12 @@ export const EDITABLE_STATUS_OPTIONS = [
   { value: 'confirmado', label: 'Confirmado' },
   { value: 'rechazado', label: 'No asistirá' },
 ] as const
+
+/** Canal del aviso al invitado (invitación cancelada o datos actualizados). */
+export const NOTICE_CHANNEL_OPTIONS: { value: NoticeChannel; label: string }[] = [
+  { value: 'auto', label: 'Canal preferido (o WhatsApp)' },
+  { value: 'correo', label: 'Solo correo' },
+  { value: 'whatsapp', label: 'Solo WhatsApp' },
+]
 
 export const PARTICIPANTS_PAGE_SIZE = 10

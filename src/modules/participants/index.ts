@@ -27,7 +27,11 @@ export { participantsKeys } from './constants/participants.keys'
 export { PARTICIPANTS_ROUTES } from './constants/participants.routes'
 
 // Utils
-export { confirmedPasses, summarizeParticipants } from './utils/participants-stats'
+export {
+  activeParticipants,
+  confirmedPasses,
+  summarizeParticipants,
+} from './utils/participants-stats'
 export type { IParticipantsSummary, ParticipantFilter } from './utils/participants-stats'
 
 // Schemas y tipos
@@ -46,6 +50,7 @@ export type {
   LastDelivery,
   ParticipantPass,
   ParticipantResponse,
+  NoticeResult,
   CreateParticipantFormValues,
   EditParticipantFormValues,
 } from './types/participants.schemas'

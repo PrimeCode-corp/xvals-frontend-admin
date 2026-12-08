@@ -108,17 +108,19 @@ export function ResponseHistoryDialog({ participant, onClose }: IResponseHistory
                           Vigente
                         </ToneBadge>
                       )}
-                      {!r.vigente && confirmingId !== r.id && (
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          className={styles.historyAction}
-                          disabled={restore.isPending}
-                          onClick={() => setConfirmingId(r.id)}
-                        >
-                          Restaurar
-                        </Button>
-                      )}
+                      {!r.vigente &&
+                        participant.estado !== 'cancelado' &&
+                        confirmingId !== r.id && (
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            className={styles.historyAction}
+                            disabled={restore.isPending}
+                            onClick={() => setConfirmingId(r.id)}
+                          >
+                            Restaurar
+                          </Button>
+                        )}
                     </div>
 
                     {confirmingId === r.id && (

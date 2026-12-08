@@ -1,7 +1,12 @@
 import { LayoutDashboard, Percent, Ticket, UserCheck, UserPlus, Users } from 'lucide-react'
 import { Link } from 'react-router'
 
-import { PARTICIPANTS_ROUTES, summarizeParticipants, useParticipants } from '@/modules/participants'
+import {
+  activeParticipants,
+  PARTICIPANTS_ROUTES,
+  summarizeParticipants,
+  useParticipants,
+} from '@/modules/participants'
 import { usePermissions } from '@/modules/security'
 import { useSystemStatus } from '@/modules/system'
 import { PageHeader } from '@/shared/components/page-header'
@@ -74,7 +79,7 @@ export function DashboardPage() {
       <div className={styles.grid}>
         <div className={styles.stack}>
           <RsvpCard summary={summary} />
-          <ChannelsCard participants={participants} />
+          <ChannelsCard participants={activeParticipants(participants)} />
         </div>
         <div className={styles.stack}>
           <SystemStatusCard

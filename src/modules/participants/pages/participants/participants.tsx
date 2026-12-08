@@ -28,6 +28,7 @@ import {
 } from '../../stores/participants.store'
 import type { EditableParticipantStatus, Participant } from '../../types/participants.schemas'
 import { hasMissingData, summarizeParticipants } from '../../utils/participants-stats'
+import { CancelInvitationDialog } from './components/CancelInvitationDialog'
 import { ClearResponseDialog } from './components/ClearResponseDialog'
 import { CreateParticipantDialog } from './components/CreateParticipantDialog'
 import { DeleteParticipantDialog } from './components/DeleteParticipantDialog'
@@ -36,6 +37,7 @@ import { EditParticipantDialog } from './components/EditParticipantDialog'
 import { ImportParticipantsDialog } from './components/ImportParticipantsDialog'
 import { InvitationPreviewDialog } from './components/InvitationPreviewDialog'
 import { ParticipantsTable } from './components/ParticipantsTable'
+import { ReactivateInvitationDialog } from './components/ReactivateInvitationDialog'
 import {
   type IRequestMissingDataTarget,
   RequestMissingDataDialog,
@@ -92,6 +94,8 @@ export function ParticipantsPage() {
   const [historyId, setHistoryId] = useState<number | null>(null)
   const historyParticipant = participants.find((p) => p.id === historyId) ?? null
   const revertResponse = useRevertResponse()
+  const [cancelling, setCancelling] = useState<Participant | null>(null)
+  const [reactivating, setReactivating] = useState<Participant | null>(null)
 
   const summary = summarizeParticipants(participants)
 
@@ -119,7 +123,7 @@ export function ParticipantsPage() {
 
   /** Con selección: los seleccionados que tienen datos faltantes. Sin selección: todos. */
   const requestMissingData = () => {
-    const incomplete = participants.filter((p) => hasMissingData(p) && p.estado !== 'cancelado')
+    const incomplete = participants.filter(hasMissingData)
     if (selectedIds.length > 0) {
       const ids = incomplete.filter((p) => selected.has(p.id)).map((p) => p.id)
       setRequestTarget({ ids, count: ids.length })
@@ -208,6 +212,8 @@ export function ParticipantsPage() {
         onChangeStatus={changeStatus}
         onClearResponse={setClearing}
         onRevertResponse={(p) => revertResponse.mutate(p)}
+        onCancelInvitation={setCancelling}
+        onReactivateInvitation={setReactivating}
         onShowHistory={(p) => setHistoryId(p.id)}
         onSendWhatsApp={(p) => sendWhatsApp.mutate(p)}
         onSendEmail={(p) => sendEmail.mutate(p)}
@@ -220,8 +226,25 @@ export function ParticipantsPage() {
       <CreateParticipantDialog open={createOpen} onOpenChange={setCreateOpen} />
       <ImportParticipantsDialog open={importOpen} onOpenChange={setImportOpen} />
       <RequestMissingDataDialog target={requestTarget} onClose={() => setRequestTarget(null)} />
-      <EditParticipantDialog participant={editing} onClose={() => setEditing(null)} />
-      <DeleteParticipantDialog participant={deleting} onClose={() => setDeleting(null)} />
+      <EditParticipantDialog
+        participant={editing}
+        onClose={() => setEditing(null)}
+        canSend={canSend}
+      />
+      <DeleteParticipantDialog
+        participant={deleting}
+        onClose={() => setDeleting(null)}
+        canSend={canSend}
+      />
+      <CancelInvitationDialog
+        participant={cancelling}
+        onClose={() => setCancelling(null)}
+        canSend={canSend}
+      />
+      <ReactivateInvitationDialog
+        participant={reactivating}
+        onClose={() => setReactivating(null)}
+      />
       <ClearResponseDialog participant={clearing} onClose={() => setClearing(null)} />
       <ResponseHistoryDialog participant={historyParticipant} onClose={() => setHistoryId(null)} />
       <DeleteParticipantsDialog
@@ -229,6 +252,7 @@ export function ParticipantsPage() {
         ids={selectedIds}
         onClose={() => setDeleteSelectedOpen(false)}
         onDeleted={clearSelection}
+        canSend={canSend}
       />
       <InvitationPreviewDialog
         participant={preview}

@@ -2,6 +2,8 @@ import { apiClient } from '@/shared/api-client'
 import { filenameFromDisposition } from '@/shared/utils/download-file'
 
 import {
+  type CancelInvitationResult,
+  cancelInvitationResultSchema,
   type CreateParticipantRequest,
   type DeleteManyResult,
   deleteManyResultSchema,
@@ -12,6 +14,9 @@ import {
   type RequestMissingDataResult,
   requestMissingDataResultSchema,
   importResultSchema,
+  type NoticeChannel,
+  type NoticeResult,
+  noticeResultSchema,
   type Participant,
   participantListSchema,
   type ParticipantResponse,
@@ -27,6 +32,9 @@ import {
  * con su dominio de invitación (`INVITACION_BASE_URL`, https://www.xvals.net).
  */
 const baseUrl = () => window.location.origin
+
+/** Los avisos se envían de forma síncrona: la respuesta llega al terminar. */
+const NOTICE_TIMEOUT = 300_000
 
 /** El backend responde `{ success: false, error }` cuando el proveedor rechaza el envío. */
 function assertSent(result: SendInvitationResult): SendInvitationResult {
@@ -55,10 +63,43 @@ export const participantsService = {
     await apiClient.delete(`/invitados/${id}/`)
   },
 
-  /** Elimina (borrado lógico) varios participantes a la vez. */
-  async removeMany(ids: number[]): Promise<DeleteManyResult> {
-    const { data } = await apiClient.post<unknown>('/invitados/eliminar/', { ids })
+  /** Elimina (borrado lógico) varios participantes a la vez. Con `noticeChannel`, les avisa. */
+  async removeMany(ids: number[], noticeChannel?: NoticeChannel): Promise<DeleteManyResult> {
+    const { data } = await apiClient.post<unknown>(
+      '/invitados/eliminar/',
+      noticeChannel ? { ids, avisar: true, canal: noticeChannel } : { ids },
+      noticeChannel ? { timeout: NOTICE_TIMEOUT } : undefined,
+    )
     return deleteManyResultSchema.parse(data)
+  },
+
+  /** Cancela la invitación: estado `cancelado` y enlace anulado. Con `noticeChannel`, le avisa. */
+  async cancelInvitation(
+    id: number,
+    noticeChannel?: NoticeChannel,
+  ): Promise<CancelInvitationResult> {
+    const { data } = await apiClient.post<unknown>(
+      `/invitados/${id}/cancelar/`,
+      noticeChannel ? { avisar: true, canal: noticeChannel } : { avisar: false },
+      noticeChannel ? { timeout: NOTICE_TIMEOUT } : undefined,
+    )
+    return cancelInvitationResultSchema.parse(data)
+  },
+
+  /** Deshace la cancelación: vuelve al estado y los pases que tenía. No envía nada. */
+  async reactivateInvitation(id: number): Promise<Participant> {
+    const { data } = await apiClient.post<unknown>(`/invitados/${id}/reactivar/`)
+    return participantSchema.parse(data)
+  },
+
+  /** Envía a los invitados sus datos actualizados, con el enlace a su invitación. */
+  async notifyUpdatedData(ids: number[], canal: NoticeChannel): Promise<NoticeResult> {
+    const { data } = await apiClient.post<unknown>(
+      '/invitados/avisar-datos/',
+      { invitado_ids: ids, canal },
+      { timeout: NOTICE_TIMEOUT },
+    )
+    return noticeResultSchema.parse(data)
   },
 
   /**

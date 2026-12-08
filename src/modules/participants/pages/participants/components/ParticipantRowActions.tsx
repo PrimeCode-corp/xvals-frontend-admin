@@ -1,4 +1,5 @@
 import {
+  Ban,
   CircleCheck,
   CircleX,
   Ellipsis,
@@ -8,6 +9,7 @@ import {
   Pencil,
   RotateCcw,
   Send,
+  TicketCheck,
   Trash2,
   Undo2,
 } from 'lucide-react'
@@ -38,6 +40,10 @@ export interface IParticipantActions {
   onClearResponse: (participant: Participant) => void
   /** Vuelve a la respuesta anterior a la vigente. */
   onRevertResponse: (participant: Participant) => void
+  /** Cancela la invitación (pide confirmación). */
+  onCancelInvitation: (participant: Participant) => void
+  /** Reactiva una invitación cancelada (pide confirmación). */
+  onReactivateInvitation: (participant: Participant) => void
   /** Abre el historial de respuestas. */
   onShowHistory: (participant: Participant) => void
   onSendWhatsApp: (participant: Participant) => void
@@ -64,12 +70,16 @@ export function ParticipantRowActions({
   onRequestData,
   onClearResponse,
   onRevertResponse,
+  onCancelInvitation,
+  onReactivateInvitation,
   onShowHistory,
   canWrite,
   canSend,
 }: IParticipantRowActionsProps) {
-  const canClear = p.respuesta_vigente_id != null
-  const canRevert = Boolean(p.puede_revertir)
+  // Cancelado: nada que cambie su estado ni le envíe la invitación; solo se puede reactivar
+  const cancelled = p.estado === 'cancelado'
+  const canClear = !cancelled && p.respuesta_vigente_id != null
+  const canRevert = !cancelled && Boolean(p.puede_revertir)
   const hasHistory = (p.total_respuestas ?? 0) > 0
 
   // Solo lectura: lo único que queda es consultar el historial de respuestas.
@@ -142,7 +152,12 @@ export function ParticipantRowActions({
           <Ellipsis />
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
-          {hasMissingData(p) && (
+          {cancelled && (
+            <DropdownMenuItem onClick={() => onReactivateInvitation(p)}>
+              <TicketCheck /> Reactivar invitación
+            </DropdownMenuItem>
+          )}
+          {!cancelled && hasMissingData(p) && (
             <>
               {/* Invitación bloqueada: las dos salidas para desbloquearla, primero */}
               {p.invitacion_bloqueada && (
@@ -156,22 +171,27 @@ export function ParticipantRowActions({
               <DropdownMenuSeparator />
             </>
           )}
-          {p.estado !== 'confirmado' && (
+          {!cancelled && p.estado !== 'confirmado' && (
             <DropdownMenuItem onClick={() => onChangeStatus(p, 'confirmado')}>
               <CircleCheck /> Marcar como confirmado
             </DropdownMenuItem>
           )}
-          {p.estado !== 'rechazado' && (
+          {!cancelled && p.estado !== 'rechazado' && (
             <DropdownMenuItem onClick={() => onChangeStatus(p, 'rechazado')}>
               <CircleX /> Marcar como no asistirá
             </DropdownMenuItem>
           )}
-          {p.estado !== 'pendiente' && (
+          {!cancelled && p.estado !== 'pendiente' && (
             <DropdownMenuItem
               title='Cambia solo el estado. Para dejarlo como si no hubiera respondido, usa "Limpiar respuesta".'
               onClick={() => onChangeStatus(p, 'pendiente')}
             >
               <Undo2 /> Revertir a pendiente
+            </DropdownMenuItem>
+          )}
+          {!cancelled && (
+            <DropdownMenuItem variant="destructive" onClick={() => onCancelInvitation(p)}>
+              <Ban /> Cancelar invitación
             </DropdownMenuItem>
           )}
           {/* Historial de respuestas: la vigente decide el estado del invitado */}

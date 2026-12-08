@@ -1,7 +1,7 @@
 import { screen, within } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 
-import { clientStatusHandler } from '@/test/msw/handlers'
+import { cancelledParticipantsHandler, clientStatusHandler } from '@/test/msw/handlers'
 import { server } from '@/test/msw/server'
 import { renderWithProviders } from '@/test/render'
 import { loginAs } from '@/test/session'
@@ -43,5 +43,18 @@ describe('DashboardPage', () => {
     expect(screen.queryByText('Accesos rápidos')).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Ver invitados' })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Gestionar invitados' })).not.toBeInTheDocument()
+  })
+
+  it('los cancelados no cuentan en totales, pases, porcentajes ni envíos', async () => {
+    server.use(cancelledParticipantsHandler)
+    loginAs('superadmin')
+    renderWithProviders(<DashboardPage />)
+
+    // Ana cancelada: quedan Bruno (pendiente, 1 pase) y Carla (no asistirá, 3 pases)
+    expect(await screen.findByText('1 de 2 respondieron')).toBeInTheDocument()
+    expect(screen.getByText('4 pases asignados')).toBeInTheDocument()
+    expect(screen.getByText('Pendientes: 1 (50%)')).toBeInTheDocument()
+    // El WhatsApp leído de Ana no suma (el primer bloque de envíos es WhatsApp)
+    expect(screen.getAllByText('Enviados')[0].parentElement).toHaveTextContent('Enviados0')
   })
 })

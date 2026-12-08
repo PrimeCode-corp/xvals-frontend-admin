@@ -4,7 +4,13 @@ import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
 
 import { useAuthSessionStore } from '@/modules/auth'
-import { accountHandlerWith, createTestSession, TEST_USER } from '@/test/msw/handlers'
+import {
+  accountHandlerWith,
+  cancelledParticipantsHandler,
+  cancelledStatusHandler,
+  createTestSession,
+  TEST_USER,
+} from '@/test/msw/handlers'
 import { server } from '@/test/msw/server'
 import { createTestQueryClient } from '@/test/render'
 import { loginAs } from '@/test/session'
@@ -71,6 +77,26 @@ describe('AppRouter', () => {
       await screen.findByRole('heading', { level: 1, name: 'Participantes' }),
     ).toBeInTheDocument()
     expect(window.location.pathname).toBe('/participantes')
+  })
+
+  it('el contador de invitados del menú es el del backend', async () => {
+    login()
+    renderAt('/')
+    const menu = screen.getByLabelText('Menú principal')
+
+    expect(await within(menu).findByText('3')).toBeInTheDocument()
+  })
+
+  it('el contador de invitados del menú no cuenta a los cancelados', async () => {
+    // La lista trae a los 3 (Ana, cancelada); `stats.total_invitados`, a los 2 que siguen invitados
+    server.use(cancelledParticipantsHandler, cancelledStatusHandler)
+    login()
+    renderAt('/participantes')
+    const menu = screen.getByLabelText('Menú principal')
+
+    expect(await screen.findByRole('button', { name: /Cancelados/ })).toBeInTheDocument()
+    expect(await within(menu).findByText('2')).toBeInTheDocument()
+    expect(within(menu).queryByText('3')).not.toBeInTheDocument()
   })
 
   it('/recuperar y /restablecer/:token son rutas de invitado sin MainLayout', async () => {

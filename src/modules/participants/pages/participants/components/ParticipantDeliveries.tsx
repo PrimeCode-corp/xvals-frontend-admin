@@ -29,7 +29,8 @@ export function ParticipantDeliveries({
   // Con datos faltantes no se envían invitaciones (sí "Pedir datos faltantes")
   const blocked = p.invitacion_bloqueada
 
-  if (!canSend) {
+  // Sin permiso o con la invitación cancelada, solo se ve el estado
+  if (!canSend || p.estado === 'cancelado') {
     return (
       <div className={styles.channels}>
         <span className={styles.channelLine}>

@@ -1,10 +1,15 @@
 import type { Participant, ParticipantStatus } from '../types/participants.schemas'
 
-export type ParticipantFilter = 'todos' | Exclude<ParticipantStatus, 'cancelado'>
+export type ParticipantFilter = 'todos' | ParticipantStatus
 
 /** Pases confirmados efectivos: solo cuentan si el invitado está confirmado. */
 export function confirmedPasses(participant: Participant): number {
   return participant.estado === 'confirmado' ? (participant.pases_confirmados ?? 0) : 0
+}
+
+/** Los que siguen invitados: sin los cancelados. */
+export function activeParticipants(participants: Participant[]): Participant[] {
+  return participants.filter((p) => p.estado !== 'cancelado')
 }
 
 /** Pases extra confirmados: los confirmados sin contar el del titular. */
@@ -12,6 +17,7 @@ export function confirmedExtraPasses(participant: Participant): number {
   return Math.max(0, confirmedPasses(participant) - 1)
 }
 
+/** Los cancelados solo cuentan en `counts` (los filtros de la tabla, que sí los lista). */
 export interface IParticipantsSummary {
   total: number
   counts: Record<ParticipantFilter, number>
@@ -27,14 +33,18 @@ export function summarizeParticipants(participants: Participant[]): IParticipant
     confirmado: 0,
     pendiente: 0,
     rechazado: 0,
+    cancelado: 0,
   }
+  const active = activeParticipants(participants)
   let totalPasses = 0
   let confirmed = 0
   let sentWhatsApp = 0
   let sentEmail = 0
 
   for (const p of participants) {
-    if (p.estado !== 'cancelado') counts[p.estado]++
+    counts[p.estado]++
+  }
+  for (const p of active) {
     totalPasses += p.pases_totales
     confirmed += confirmedPasses(p)
     if (p.ultimo_envio?.estado && p.ultimo_envio.estado !== 'fallido') sentWhatsApp++
@@ -42,7 +52,7 @@ export function summarizeParticipants(participants: Participant[]): IParticipant
   }
 
   return {
-    total: participants.length,
+    total: active.length,
     counts,
     totalPasses,
     confirmedPasses: confirmed,
