@@ -13,10 +13,12 @@ interface INoticeFieldsProps {
   form: UseFormReturn<NoticeFormValues>
   /** Varios invitados: cambia la etiqueta. */
   plural?: boolean
+  /** Qué se le envía, si el diálogo necesita aclararlo. */
+  hint?: string
 }
 
 /** Casilla "Avisar al invitado" y, al marcarla, el canal del aviso. */
-export function NoticeFields({ idPrefix, form, plural = false }: INoticeFieldsProps) {
+export function NoticeFields({ idPrefix, form, plural = false, hint }: INoticeFieldsProps) {
   const { control, register } = form
   const notify = useWatch({ control, name: 'avisar' })
 
@@ -32,6 +34,7 @@ export function NoticeFields({ idPrefix, form, plural = false }: INoticeFieldsPr
           </label>
         )}
       />
+      {hint && <p className={styles.noticeHint}>{hint}</p>}
       {notify && (
         <Field>
           <FieldLabel htmlFor={`${idPrefix}_canal`}>Canal del aviso</FieldLabel>

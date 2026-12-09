@@ -26,6 +26,7 @@ import {
   getEditParticipantFormSchema,
   type Participant,
 } from '../../../types/participants.schemas'
+import { needsEnrollment } from '../../../utils/enrollment'
 import { omitInactiveFields } from '../../../utils/inactive-fields'
 import { participantsStyles as styles } from '../participants.styles'
 import { DialogHeading } from './DialogHeading'
@@ -91,6 +92,8 @@ function EditParticipantForm({ participant, onDone, canSend }: IEditParticipantF
   const update = useEditParticipant()
   const notice = useNoticeForm()
   const cancelled = participant.estado === 'cancelado'
+  // Sin inscripción no se puede pasar a confirmado desde aquí (el backend lo rechaza)
+  const confirmBlocked = participant.estado !== 'confirmado' && needsEnrollment(participant)
   const fields = useParticipantFields()
 
   const {
@@ -162,11 +165,20 @@ function EditParticipantForm({ participant, onDone, canSend }: IEditParticipantF
                     {...register('estado')}
                   >
                     {EDITABLE_STATUS_OPTIONS.map((option) => (
-                      <NativeSelectOption key={option.value} value={option.value}>
+                      <NativeSelectOption
+                        key={option.value}
+                        value={option.value}
+                        disabled={confirmBlocked && option.value === 'confirmado'}
+                      >
                         {option.label}
                       </NativeSelectOption>
                     ))}
                   </NativeSelect>
+                  {confirmBlocked && (
+                    <FieldDescription>
+                      Para confirmarlo, registra antes su inscripción (botón "Inscribir").
+                    </FieldDescription>
+                  )}
                   <FieldError errors={[errors.estado]} />
                 </Field>
 

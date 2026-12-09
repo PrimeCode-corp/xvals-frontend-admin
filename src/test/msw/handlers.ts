@@ -3,7 +3,12 @@ import { http, HttpResponse } from 'msw/http'
 import type { LoginRequest, Session, TwoFactorChallenge } from '@/modules/auth'
 import type { Delivery } from '@/modules/deliveries'
 import type { Invitation } from '@/modules/invitation'
-import type { NoticeResult, Participant, ParticipantResponse } from '@/modules/participants'
+import type {
+  EnrollmentInfo,
+  NoticeResult,
+  Participant,
+  ParticipantResponse,
+} from '@/modules/participants'
 import type { Account, ActiveSession, ManagedUser } from '@/modules/security'
 import type { AppSettings } from '@/modules/settings'
 import type { SystemStatus } from '@/modules/system'
@@ -603,6 +608,9 @@ export const TEST_PARTICIPANTS: Participant[] = [
     ultimo_envio_correo: null,
     datos_faltantes: [],
     invitacion_bloqueada: false,
+    // Confirmó con sus datos en el formulario público: ya está inscrita
+    inscripcion_registrada: true,
+    puede_inscribir: false,
     // Dos respuestas: la vigente (asistirá) y una anterior (no asistirá)
     respuesta_vigente_id: 7,
     puede_revertir: true,
@@ -628,6 +636,9 @@ export const TEST_PARTICIPANTS: Participant[] = [
     // backend real solo marca así a quien ya confirmó con un obligatorio vacío.
     datos_faltantes: ['dni'],
     invitacion_bloqueada: true,
+    // Nunca respondió: se le puede inscribir desde el panel
+    inscripcion_registrada: false,
+    puede_inscribir: true,
   },
   {
     id: 3,
@@ -646,6 +657,9 @@ export const TEST_PARTICIPANTS: Participant[] = [
     // Sin celular, pero no asistirá: la validación de datos faltantes no le aplica
     datos_faltantes: [],
     invitacion_bloqueada: false,
+    // Dijo que no, sin datos de confirmación: se le puede inscribir
+    inscripcion_registrada: false,
+    puede_inscribir: true,
     // Una sola respuesta, la vigente: no hay a cuál revertir
     respuesta_vigente_id: 9,
     puede_revertir: false,
@@ -677,6 +691,8 @@ export const NAMELESS_PENDING_PARTICIPANT: Participant = {
   ultimo_envio_correo: null,
   datos_faltantes: [],
   invitacion_bloqueada: false,
+  inscripcion_registrada: false,
+  puede_inscribir: true,
 }
 
 export const namelessParticipantsHandler = http.get(apiUrl('/invitados/'), () =>
@@ -701,6 +717,8 @@ export const createParticipantHandler = http.post(apiUrl('/invitados/'), async (
     pases_totales: (body.pases_asignados ?? 0) + 1,
     datos_faltantes: [],
     invitacion_bloqueada: false,
+    inscripcion_registrada: false,
+    puede_inscribir: true,
     estado: 'pendiente',
   }
   return HttpResponse.json(created, { status: 201 })
@@ -845,7 +863,12 @@ export const restoreResponseHandler = http.post(
 
 /** 409 del backend con su motivo y el texto para el usuario. Úsalo con `server.use(...)`. */
 export function responseConflictHandler(
-  action: 'cancelar' | 'limpiar-respuesta' | 'revertir-respuesta' | 'respuestas/:rid/restaurar',
+  action:
+    | 'cancelar'
+    | 'inscribir'
+    | 'limpiar-respuesta'
+    | 'revertir-respuesta'
+    | 'respuestas/:rid/restaurar',
   motivo: string,
   error: string,
 ) {
@@ -951,6 +974,109 @@ export const deleteParticipantsHandler = http.post(
   },
 )
 
+// ---------- Inscripción desde el panel ----------
+
+/** Bruno: tiene nombres y apellido paterno, le falta el DNI (obligatorio) y el materno es opcional. */
+export const TEST_ENROLLMENT: EnrollmentInfo = {
+  invitado: { nombres: 'Bruno', ap_paterno: 'Díaz', ap_materno: null },
+  campos: { ap_materno: true, alergias: true, mensaje: true },
+  campos_obligatorios: { alergias: false, mensaje: false },
+  datos_faltantes_si_asiste: ['dni'],
+  datos_opcionales: ['ap_materno'],
+  edad_minima: 14,
+  inscripcion_registrada: false,
+  puede_inscribir: true,
+}
+
+/** `GET /invitados/:id/inscripcion/` con lo que se indique sobre `TEST_ENROLLMENT`. */
+export function enrollmentHandlerWith(overrides: Partial<EnrollmentInfo> = {}) {
+  return http.get(apiUrl('/invitados/:id/inscripcion/'), () =>
+    HttpResponse.json({ ...TEST_ENROLLMENT, ...overrides }),
+  )
+}
+
+export const enrollmentHandler = enrollmentHandlerWith()
+
+interface IEnrollHandlerOptions {
+  /** Resultado del envío de la confirmación cuando se pide avisar (`null`: no se intentó). */
+  confirmacion?: { canal: string; enviada: boolean; error?: string } | null
+  onBody?: (body: object) => void
+}
+
+/** Registra la inscripción: el invitado queda confirmado e inscrito. */
+export function enrollHandlerWith({
+  confirmacion = { canal: 'whatsapp', enviada: true },
+  onBody,
+}: IEnrollHandlerOptions = {}) {
+  return http.post(apiUrl('/invitados/:id/inscribir/'), async ({ params, request }) => {
+    const current = TEST_PARTICIPANTS.find((p) => String(p.id) === params.id)
+    if (!current) return HttpResponse.json({ detail: 'No encontrado.' }, { status: 404 })
+    const body = (await request.json()) as { avisar?: boolean }
+    onBody?.(body)
+    return HttpResponse.json({
+      invitado: {
+        ...current,
+        estado: 'confirmado',
+        pases_confirmados: 1,
+        datos_faltantes: [],
+        invitacion_bloqueada: false,
+        inscripcion_registrada: true,
+        puede_inscribir: false,
+      },
+      confirmacion: body.avisar ? confirmacion : null,
+    })
+  })
+}
+
+export const enrollHandler = enrollHandlerWith()
+
+/** El backend rechaza un campo de la inscripción. Úsalo con `server.use(...)`. */
+export const enrollInvalidDniHandler = http.post(apiUrl('/invitados/:id/inscribir/'), () =>
+  HttpResponse.json(
+    { error: 'Revisa los datos.', errores: { dni: ['Ya hay un participante con este DNI.'] } },
+    { status: 400 },
+  ),
+)
+
+/** Confirmar a mano a alguien sin inscripción: el backend lo rechaza. Úsalo con `server.use(...)`. */
+export const updateNotEnrolledHandler = http.patch(apiUrl('/invitados/:id/'), () =>
+  HttpResponse.json(
+    { motivo: 'sin_inscripcion', error: 'Registra antes su inscripción.' },
+    { status: 409 },
+  ),
+)
+
+/**
+ * La lista con Carla ("No asistirá") que antes confirmó con sus datos: ya tiene inscripción, así
+ * que se puede confirmar directo, y también registrarle una nueva. Úsalo con `server.use(...)`.
+ */
+export const enrolledDeclinedParticipantsHandler = http.get(apiUrl('/invitados/'), () =>
+  HttpResponse.json([
+    ...TEST_PARTICIPANTS.slice(0, 2),
+    { ...TEST_PARTICIPANTS[2], inscripcion_registrada: true, puede_inscribir: true },
+  ]),
+)
+
+/** Historial con una inscripción registrada desde el panel. Úsalo con `server.use(...)`. */
+export const panelResponsesHandler = http.get(apiUrl('/invitados/:id/respuestas/'), () =>
+  HttpResponse.json([
+    {
+      id: 12,
+      asistencia: 'si',
+      edad: 32,
+      alergias: '',
+      mensaje: '',
+      consentimiento: 'on',
+      verificado_por: 'panel',
+      registrado_por: 'Ana Pérez',
+      canal_confirmacion: null,
+      confirmacion_enviada: null,
+      creado_en: '2026-12-05T15:00:00Z',
+      vigente: true,
+    },
+  ]),
+)
+
 // ---------- Avisos al invitado (invitación cancelada, datos actualizados) ----------
 
 const NOTICE_SENT: NoticeResult & { canal: string } = {
@@ -1034,6 +1160,7 @@ export function cancelInvitationHandlerWith(notice: NoticeResult = NOTICE_SENT) 
         estado: 'cancelado',
         datos_faltantes: [],
         invitacion_bloqueada: false,
+        puede_inscribir: false,
       },
       aviso: avisar ? notice : null,
     })
@@ -1322,4 +1449,6 @@ export const handlers = [
   cancelInvitationHandler,
   reactivateInvitationHandler,
   notifyUpdatedDataHandler,
+  enrollmentHandler,
+  enrollHandler,
 ]

@@ -2,7 +2,7 @@ import { type ExternalToast, toast } from 'sonner'
 
 import type { NoticeResult } from '../types/participants.schemas'
 
-const CHANNEL_LABELS: Record<string, string> = { correo: 'correo', whatsapp: 'WhatsApp' }
+export const CHANNEL_LABELS: Record<string, string> = { correo: 'correo', whatsapp: 'WhatsApp' }
 
 /** Un aviso con fallos da tiempo a leer el motivo. */
 const FAILURE_DURATION = 15_000

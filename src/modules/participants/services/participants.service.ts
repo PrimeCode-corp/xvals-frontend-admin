@@ -7,6 +7,11 @@ import {
   type CreateParticipantRequest,
   type DeleteManyResult,
   deleteManyResultSchema,
+  type EnrollmentInfo,
+  enrollmentInfoSchema,
+  type EnrollResult,
+  enrollResultSchema,
+  type IEnrollRequest,
   type ImportFixRow,
   type ImportMode,
   type ImportResult,
@@ -182,6 +187,25 @@ export const participantsService = {
       `/invitados/${id}/respuestas/${responseId}/restaurar/`,
     )
     return participantSchema.parse(data)
+  },
+
+  /** Qué debe pedir el formulario de inscripción de este invitado (reglas del backend). */
+  async enrollment(id: number): Promise<EnrollmentInfo> {
+    const { data } = await apiClient.get<unknown>(`/invitados/${id}/inscripcion/`)
+    return enrollmentInfoSchema.parse(data)
+  },
+
+  /**
+   * Registra la inscripción en nombre del invitado (queda confirmado). Con `avisar`, el backend le
+   * envía la confirmación de asistencia antes de responder.
+   */
+  async enroll(id: number, payload: IEnrollRequest): Promise<EnrollResult> {
+    const { data } = await apiClient.post<unknown>(
+      `/invitados/${id}/inscribir/`,
+      payload,
+      payload.avisar ? { timeout: NOTICE_TIMEOUT } : undefined,
+    )
+    return enrollResultSchema.parse(data)
   },
 
   async sendWhatsApp(id: number): Promise<SendInvitationResult> {
