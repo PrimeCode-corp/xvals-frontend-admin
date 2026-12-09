@@ -3,7 +3,7 @@ import { act, screen, waitFor, within } from '@testing-library/react'
 import { toast, Toaster } from 'sonner'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
-import type { AppSettings } from '@/modules/settings'
+import { type AppSettings, settingsKeys } from '@/modules/settings'
 import { getErrorMessage } from '@/shared/api-client'
 import {
   cancelInvitationHandlerWith,
@@ -23,11 +23,13 @@ import {
   NOTICE_SKIPPED,
   notifyUpdatedDataErrorHandler,
   panelResponsesHandler,
+  participantsHandlerWith,
   requestMissingDataWithPendingHandler,
   requestMissingDataWithNotAttendingHandler,
   responseConflictHandler,
   settingsHandlerWith,
   settingsWithoutDniHandler,
+  TEST_PARTICIPANTS,
   updateCancelledParticipantHandler,
   updateNotEnrolledHandler,
 } from '@/test/msw/handlers'
@@ -1363,5 +1365,107 @@ describe('ParticipantsPage · inscripción desde el panel', () => {
     expect(
       await within(dialog).findByText('Inscrito desde el panel por Ana Pérez'),
     ).toBeInTheDocument()
+  })
+})
+
+describe('ParticipantsPage · recordatorio por WhatsApp Web', () => {
+  const reminderLink = (name: string) => screen.queryByLabelText(`Recordar por WhatsApp a ${name}`)
+
+  it('lo ofrece a un pendiente con teléfono, con el mensaje ya escrito', async () => {
+    await renderPage()
+
+    const link = await screen.findByLabelText('Recordar por WhatsApp a Bruno Díaz')
+    const url = new URL(link.getAttribute('href')!)
+
+    expect(`${url.origin}${url.pathname}`).toBe('https://web.whatsapp.com/send')
+    expect(url.searchParams.get('phone')).toBe('51912345678')
+    expect(url.searchParams.get('text')).toBe(
+      'Hola, buen dia Bruno Díaz. Nos comunicamos de parte de XVals - Invitaciones digitales. ' +
+        'Para el XV años de la señorita Amanda. Por el momento su asistencia nos figura como ' +
+        'pendiente ¿Podria comentarnos si ha tenido algún inconveniente al momento de la ' +
+        'confirmación? 😃',
+    )
+    expect(link).toHaveAttribute('target', 'xvals-whatsapp-web')
+    expect(link).toHaveAttribute('rel', 'noopener noreferrer')
+
+    // Ana confirmó y Carla no asistirá (y no tiene teléfono): sin recordatorio
+    expect(reminderLink('Ana Torres')).not.toBeInTheDocument()
+    expect(reminderLink('Carla Ruiz')).not.toBeInTheDocument()
+  })
+
+  it('no lo ofrece a un pendiente sin teléfono', async () => {
+    const bruno = TEST_PARTICIPANTS[1]
+    server.use(
+      participantsHandlerWith([
+        TEST_PARTICIPANTS[0],
+        { ...bruno, telefono: '' },
+        // Pendiente con teléfono: confirma que el recordatorio ya se puede mostrar
+        {
+          ...bruno,
+          id: 5,
+          token: 'tok-diana',
+          nombre_completo: 'Diana Paz',
+          nombre_visible: 'Diana Paz',
+          nombres: 'Diana',
+          ap_paterno: 'Paz',
+        },
+      ]),
+    )
+    await renderPage()
+
+    expect(await screen.findByLabelText('Recordar por WhatsApp a Diana Paz')).toBeInTheDocument()
+    expect(reminderLink('Bruno Díaz')).not.toBeInTheDocument()
+  })
+
+  it('no lo ofrece sin permiso de envío', async () => {
+    loginAs('cliente')
+    await renderPage()
+
+    expect(screen.queryAllByLabelText(/^Recordar por WhatsApp a/)).toHaveLength(0)
+  })
+
+  it('no lo ofrece si la configuración no trae el nombre de la quinceañera', async () => {
+    // Sin DNI activo: el "Sin notas" de Ana desaparece cuando llega la configuración
+    server.use(settingsHandlerWith({ nombre_quinceanera: null, dni_activo: false }))
+    await renderPage()
+    await waitFor(() => expect(screen.queryByText('Sin notas')).not.toBeInTheDocument())
+
+    expect(reminderLink('Bruno Díaz')).not.toBeInTheDocument()
+  })
+})
+
+describe('ParticipantsPage · vista previa del evento', () => {
+  it('nombra el evento por la quinceañera de la configuración', async () => {
+    server.use(settingsHandlerWith({ nombre_quinceanera: 'Valentina Ríos' }))
+    const { user } = await renderPage()
+
+    await user.click(screen.getByRole('button', { name: 'Vista previa de Bruno Díaz' }))
+    const dialog = await screen.findByRole('dialog')
+
+    expect(
+      await within(dialog).findByText('XV de Valentina · Invitación oficial'),
+    ).toBeInTheDocument()
+    expect(within(dialog).getByText('Invitación oficial — XV de Valentina')).toBeInTheDocument()
+    expect(within(dialog).queryByText(/Amanda/)).not.toBeInTheDocument()
+  })
+
+  // "XV años" es también el título mientras carga: se parte de un nombre ya aplicado y se espera
+  // la transición, que solo ocurre al aplicarse la respuesta sin nombre.
+  it('sin nombre de la quinceañera, usa un título genérico', async () => {
+    server.use(settingsHandlerWith({ nombre_quinceanera: 'Valentina Ríos' }))
+    const { user, queryClient } = await renderPage()
+
+    await user.click(screen.getByRole('button', { name: 'Vista previa de Bruno Díaz' }))
+    const dialog = await screen.findByRole('dialog')
+    expect(
+      await within(dialog).findByText('XV de Valentina · Invitación oficial'),
+    ).toBeInTheDocument()
+
+    server.use(settingsHandlerWith({ nombre_quinceanera: null }))
+    await act(() => queryClient.invalidateQueries({ queryKey: settingsKeys.detail() }))
+
+    expect(await within(dialog).findByText('XV años · Invitación oficial')).toBeInTheDocument()
+    expect(within(dialog).getByText('Invitación oficial — XV años')).toBeInTheDocument()
+    expect(within(dialog).queryByText(/Valentina|Amanda/)).not.toBeInTheDocument()
   })
 })

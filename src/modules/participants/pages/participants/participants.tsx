@@ -5,6 +5,7 @@ import { toast } from 'sonner'
 
 import { buildInvitationUrl } from '@/modules/invitation'
 import { usePermissions } from '@/modules/security'
+import { useAppSettings } from '@/modules/settings'
 import { PageHeader } from '@/shared/components/page-header'
 import { Button } from '@/shared/components/ui/button'
 import {
@@ -59,6 +60,7 @@ export function ParticipantsPage() {
   const canWrite = can('participants.write')
   const canSend = can('deliveries.send')
   const canExport = can('participants.export')
+  const { data: settings } = useAppSettings()
   const [searchParams, setSearchParams] = useSearchParams()
 
   // Enlace desde Ajustes (`?incompletos=1`): activa el filtro y limpia la URL
@@ -236,6 +238,7 @@ export function ParticipantsPage() {
         sendingEmailId={sendingEmailId}
         canWrite={canWrite}
         canSend={canSend}
+        quinceaneraName={settings?.nombre_quinceanera ?? null}
       />
 
       <CreateParticipantDialog open={createOpen} onOpenChange={setCreateOpen} />

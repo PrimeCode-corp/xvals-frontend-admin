@@ -57,6 +57,13 @@ export const appSettingsSchema = z
      * `total` (con al menos uno faltante).
      */
     faltantes: z.record(z.string(), z.number()).nullish(),
+    /**
+     * Nombre completo de la quinceañera del evento. Solo lectura (el PATCH lo ignora). El backend
+     * siempre lo manda, pero un backend anterior no lo trae: quien lo use debe tolerar que falte.
+     */
+    nombre_quinceanera: z.string().nullish(),
+    /** Fecha del evento (`YYYY-MM-DD`). Solo lectura; `null` si el evento no tiene fecha. */
+    fecha_evento: z.string().nullish(),
   })
   .transform(({ solicitar_dni, dni_activo, ...settings }) => ({
     ...settings,

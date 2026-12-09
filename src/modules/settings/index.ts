@@ -2,7 +2,13 @@
 export { SettingsPage } from './pages/settings'
 
 // Hooks
-export { useAppSettings, useParticipantFields, useResponseFields } from './hooks/useAppSettings'
+export {
+  useAppSettings,
+  useEventInfo,
+  useParticipantFields,
+  useResponseFields,
+} from './hooks/useAppSettings'
+export type { IEventInfo } from './hooks/useAppSettings'
 export { useUpdateAppSettings } from './hooks/useUpdateAppSettings'
 
 // Constants
@@ -25,6 +31,7 @@ export {
   toPanelFields,
   toParticipantFields,
 } from './utils/participant-fields'
+export { eventTitle, formatEventDate, quinceaneraFirstName } from './utils/event-info'
 
 // Schemas y tipos
 export {

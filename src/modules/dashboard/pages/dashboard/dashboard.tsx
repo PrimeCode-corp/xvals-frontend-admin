@@ -8,6 +8,7 @@ import {
   useParticipants,
 } from '@/modules/participants'
 import { usePermissions } from '@/modules/security'
+import { useEventInfo } from '@/modules/settings'
 import { useSystemStatus } from '@/modules/system'
 import { PageHeader } from '@/shared/components/page-header'
 import { StatCard } from '@/shared/components/stat-card'
@@ -26,6 +27,7 @@ export function DashboardPage() {
   const { data: status, apiOnline } = useSystemStatus()
   const { can } = usePermissions()
   const canManageGuests = can('participants.write')
+  const { firstName } = useEventInfo()
 
   const summary = summarizeParticipants(participants)
   const answered = summary.counts.confirmado + summary.counts.rechazado
@@ -36,7 +38,9 @@ export function DashboardPage() {
       <PageHeader
         icon={LayoutDashboard}
         title="Resumen del evento"
-        description="Estado de confirmaciones, envíos y servicios para los XV de Amanda."
+        description={`Estado de confirmaciones, envíos y servicios para ${
+          firstName ? `los XV de ${firstName}` : 'el evento'
+        }.`}
         actions={
           <Button nativeButton={false} render={<Link to={PARTICIPANTS_ROUTES.LIST} />}>
             {canManageGuests ? <UserPlus /> : <Users />}
