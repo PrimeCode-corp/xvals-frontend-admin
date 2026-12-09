@@ -190,6 +190,13 @@ function RequestSummary({ result }: { result: RequestMissingDataResult }) {
             : `${result.omitidos_no_asistiran} omitidos (no asistirán).`}
         </Callout>
       )}
+      {result.omitidos_cancelados > 0 && (
+        <Callout tone="info" icon={CircleAlert}>
+          {result.omitidos_cancelados === 1
+            ? '1 omitido (invitación cancelada).'
+            : `${result.omitidos_cancelados} omitidos (invitación cancelada).`}
+        </Callout>
+      )}
       {failures.length > 0 && (
         <Callout tone="danger" icon={CircleAlert} title={`${failures.length} envío(s) fallaron`}>
           <ul className={styles.requestFailures}>

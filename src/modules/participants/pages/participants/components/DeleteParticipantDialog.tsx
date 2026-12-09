@@ -8,26 +8,46 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/shared/components/ui/alert-dialog'
+import { Spinner } from '@/shared/components/ui/spinner'
 
 import { useDeleteParticipant } from '../../../hooks/useDeleteParticipant'
-import type { Participant } from '../../../types/participants.schemas'
+import { useNoticeForm } from '../../../hooks/useNoticeForm'
+import type { NoticeFormValues, Participant } from '../../../types/participants.schemas'
+import { NoticeFields } from './NoticeFields'
 
 interface IDeleteParticipantDialogProps {
   participant: Participant | null
   onClose: () => void
+  /** Con `deliveries.send` se puede avisar al invitado. */
+  canSend: boolean
 }
 
 /** Confirmación antes de eliminar un invitado. */
-export function DeleteParticipantDialog({ participant, onClose }: IDeleteParticipantDialogProps) {
+export function DeleteParticipantDialog({
+  participant,
+  onClose,
+  canSend,
+}: IDeleteParticipantDialogProps) {
   const remove = useDeleteParticipant()
 
-  const onConfirm = () => {
+  const notice = useNoticeForm()
+
+  const close = () => {
+    onClose()
+    notice.reset()
+  }
+
+  const onConfirm = ({ avisar, canal }: NoticeFormValues) => {
     if (!participant) return
-    remove.mutate(participant, { onSuccess: onClose })
+    remove.mutate({ participant, noticeChannel: avisar ? canal : undefined }, { onSuccess: close })
   }
 
   return (
-    <AlertDialog open={participant !== null} onOpenChange={(open) => !open && onClose()}>
+    <AlertDialog
+      open={participant !== null}
+      // Con aviso puede tardar: mientras tanto no se cierra
+      onOpenChange={(open) => !open && !remove.isPending && close()}
+    >
       <AlertDialogContent>
         <AlertDialogHeader>
           <AlertDialogTitle>¿Eliminar a "{participant?.nombre_visible}"?</AlertDialogTitle>
@@ -36,10 +56,15 @@ export function DeleteParticipantDialog({ participant, onClose }: IDeletePartici
             funcionar. Su historial se conserva.
           </AlertDialogDescription>
         </AlertDialogHeader>
+        {canSend && <NoticeFields idPrefix="delete" form={notice} />}
         <AlertDialogFooter>
-          <AlertDialogCancel>Cancelar</AlertDialogCancel>
-          <AlertDialogAction variant="destructive" onClick={onConfirm} disabled={remove.isPending}>
-            Eliminar
+          <AlertDialogCancel disabled={remove.isPending}>Cancelar</AlertDialogCancel>
+          <AlertDialogAction
+            variant="destructive"
+            onClick={notice.handleSubmit(onConfirm)}
+            disabled={remove.isPending}
+          >
+            {remove.isPending && <Spinner />} Eliminar
           </AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>

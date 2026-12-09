@@ -1,0 +1,57 @@
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/shared/components/ui/alert-dialog'
+import { Spinner } from '@/shared/components/ui/spinner'
+
+import { useReactivateInvitation } from '../../../hooks/useReactivateInvitation'
+import type { Participant } from '../../../types/participants.schemas'
+
+interface IReactivateInvitationDialogProps {
+  participant: Participant | null
+  onClose: () => void
+}
+
+/** Confirmación antes de reactivar una invitación cancelada. */
+export function ReactivateInvitationDialog({
+  participant,
+  onClose,
+}: IReactivateInvitationDialogProps) {
+  const reactivate = useReactivateInvitation()
+
+  const onConfirm = () => {
+    if (!participant) return
+    reactivate.mutate(participant, { onSuccess: onClose })
+  }
+
+  return (
+    <AlertDialog
+      open={participant !== null}
+      onOpenChange={(open) => !open && !reactivate.isPending && onClose()}
+    >
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>
+            ¿Reactivar la invitación de "{participant?.nombre_visible}"?
+          </AlertDialogTitle>
+          <AlertDialogDescription>
+            Su enlace volverá a funcionar y recuperará el estado y los pases que tenía antes de
+            cancelarla. No se le envía ningún mensaje.
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel disabled={reactivate.isPending}>Volver</AlertDialogCancel>
+          <AlertDialogAction onClick={onConfirm} disabled={reactivate.isPending}>
+            {reactivate.isPending && <Spinner />} Reactivar invitación
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+  )
+}

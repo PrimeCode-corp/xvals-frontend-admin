@@ -1,10 +1,10 @@
 import { zodResolver } from '@hookform/resolvers/zod'
-import { CircleCheck, UserRoundPen } from 'lucide-react'
+import { Ban, CircleCheck, UserRoundPen } from 'lucide-react'
 import { useForm } from 'react-hook-form'
-import { toast } from 'sonner'
 
 import { useParticipantFields } from '@/modules/settings'
 import { getFieldErrors } from '@/shared/api-client'
+import { Callout } from '@/shared/components/callout'
 import { Button } from '@/shared/components/ui/button'
 import { Dialog, DialogClose, DialogContent, DialogFooter } from '@/shared/components/ui/dialog'
 import {
@@ -19,7 +19,8 @@ import { NativeSelect, NativeSelectOption } from '@/shared/components/ui/native-
 import { Spinner } from '@/shared/components/ui/spinner'
 
 import { EDITABLE_STATUS_OPTIONS } from '../../../constants/participants.status'
-import { useUpdateParticipant } from '../../../hooks/useUpdateParticipant'
+import { useEditParticipant } from '../../../hooks/useEditParticipant'
+import { useNoticeForm } from '../../../hooks/useNoticeForm'
 import {
   type EditParticipantFormValues,
   getEditParticipantFormSchema,
@@ -28,12 +29,14 @@ import {
 import { omitInactiveFields } from '../../../utils/inactive-fields'
 import { participantsStyles as styles } from '../participants.styles'
 import { DialogHeading } from './DialogHeading'
+import { NoticeFields } from './NoticeFields'
 import {
   ParticipantCommonFields,
   ParticipantFormSection,
   ParticipantNotesField,
 } from './ParticipantFormFields'
 
+/** De un cancelado no se editan ni se envían el estado y los pases confirmados (van de relleno). */
 function toFormValues(p: Participant): EditParticipantFormValues {
   return {
     nombres: p.nombres ?? '',
@@ -44,7 +47,7 @@ function toFormValues(p: Participant): EditParticipantFormValues {
     dni: p.dni ?? '',
     pases_asignados: p.pases_asignados,
     estado: p.estado === 'cancelado' ? 'pendiente' : p.estado,
-    pases_confirmados: p.pases_confirmados ?? 0,
+    pases_confirmados: p.estado === 'cancelado' ? 0 : (p.pases_confirmados ?? 0),
     notas_internas: p.notas_internas ?? '',
   }
 }
@@ -52,15 +55,26 @@ function toFormValues(p: Participant): EditParticipantFormValues {
 interface IEditParticipantDialogProps {
   participant: Participant | null
   onClose: () => void
+  /** Con `deliveries.send` se puede avisar al invitado. */
+  canSend: boolean
 }
 
 /** Edición de datos y estado de confirmación. Se monta un formulario por participante. */
-export function EditParticipantDialog({ participant, onClose }: IEditParticipantDialogProps) {
+export function EditParticipantDialog({
+  participant,
+  onClose,
+  canSend,
+}: IEditParticipantDialogProps) {
   return (
     <Dialog open={participant !== null} onOpenChange={(open) => !open && onClose()}>
       <DialogContent className={styles.dialogWide}>
         {participant && (
-          <EditParticipantForm key={participant.id} participant={participant} onDone={onClose} />
+          <EditParticipantForm
+            key={participant.id}
+            participant={participant}
+            onDone={onClose}
+            canSend={canSend}
+          />
         )}
       </DialogContent>
     </Dialog>
@@ -70,10 +84,13 @@ export function EditParticipantDialog({ participant, onClose }: IEditParticipant
 interface IEditParticipantFormProps {
   participant: Participant
   onDone: () => void
+  canSend: boolean
 }
 
-function EditParticipantForm({ participant, onDone }: IEditParticipantFormProps) {
-  const update = useUpdateParticipant()
+function EditParticipantForm({ participant, onDone, canSend }: IEditParticipantFormProps) {
+  const update = useEditParticipant()
+  const notice = useNoticeForm()
+  const cancelled = participant.estado === 'cancelado'
   const fields = useParticipantFields()
 
   const {
@@ -88,13 +105,20 @@ function EditParticipantForm({ participant, onDone }: IEditParticipantFormProps)
   })
 
   const onSubmit = (values: EditParticipantFormValues) => {
+    const { estado, pases_confirmados, ...data } = values
+    const { avisar, canal } = notice.getValues()
     update.mutate(
-      { id: participant.id, payload: omitInactiveFields(values, fields) },
       {
-        onSuccess: (updated) => {
-          toast.success(`"${updated.nombre_visible}" actualizado`)
-          onDone()
-        },
+        id: participant.id,
+        // Un cancelado solo cambia de estado al reactivar su invitación
+        payload: omitInactiveFields(
+          cancelled ? data : { ...data, estado, pases_confirmados },
+          fields,
+        ),
+        noticeChannel: avisar ? canal : undefined,
+      },
+      {
+        onSuccess: onDone,
         onError: (error) => {
           for (const [field, message] of Object.entries(getFieldErrors(error))) {
             if (field in values) setError(field as keyof EditParticipantFormValues, { message })
@@ -122,34 +146,55 @@ function EditParticipantForm({ participant, onDone }: IEditParticipantFormProps)
           />
 
           <ParticipantFormSection>
-            <Field data-invalid={!!errors.estado}>
-              <FieldLabel htmlFor="edit_estado">Estado de confirmación</FieldLabel>
-              <NativeSelect id="edit_estado" aria-invalid={!!errors.estado} {...register('estado')}>
-                {EDITABLE_STATUS_OPTIONS.map((option) => (
-                  <NativeSelectOption key={option.value} value={option.value}>
-                    {option.label}
-                  </NativeSelectOption>
-                ))}
-              </NativeSelect>
-              <FieldError errors={[errors.estado]} />
-            </Field>
+            {cancelled ? (
+              <div className={styles.span2}>
+                <Callout tone="info" icon={Ban} title="Invitación cancelada">
+                  Para cambiar su estado, usa "Reactivar invitación" en el menú del participante.
+                </Callout>
+              </div>
+            ) : (
+              <>
+                <Field data-invalid={!!errors.estado}>
+                  <FieldLabel htmlFor="edit_estado">Estado de confirmación</FieldLabel>
+                  <NativeSelect
+                    id="edit_estado"
+                    aria-invalid={!!errors.estado}
+                    {...register('estado')}
+                  >
+                    {EDITABLE_STATUS_OPTIONS.map((option) => (
+                      <NativeSelectOption key={option.value} value={option.value}>
+                        {option.label}
+                      </NativeSelectOption>
+                    ))}
+                  </NativeSelect>
+                  <FieldError errors={[errors.estado]} />
+                </Field>
 
-            <Field data-invalid={!!errors.pases_confirmados}>
-              <FieldLabel htmlFor="edit_pconf">Pases confirmados</FieldLabel>
-              <Input
-                id="edit_pconf"
-                type="number"
-                min={0}
-                max={participant.pases_totales}
-                aria-invalid={!!errors.pases_confirmados}
-                {...register('pases_confirmados', { valueAsNumber: true })}
-              />
-              <FieldDescription>Hasta titular + pases extra</FieldDescription>
-              <FieldError errors={[errors.pases_confirmados]} />
-            </Field>
+                <Field data-invalid={!!errors.pases_confirmados}>
+                  <FieldLabel htmlFor="edit_pconf">Pases confirmados</FieldLabel>
+                  <Input
+                    id="edit_pconf"
+                    type="number"
+                    min={0}
+                    max={participant.pases_totales}
+                    aria-invalid={!!errors.pases_confirmados}
+                    {...register('pases_confirmados', { valueAsNumber: true })}
+                  />
+                  <FieldDescription>Hasta titular + pases extra</FieldDescription>
+                  <FieldError errors={[errors.pases_confirmados]} />
+                </Field>
+              </>
+            )}
 
             <ParticipantNotesField idPrefix="edit" register={register} />
           </ParticipantFormSection>
+
+          {/* El enlace de un cancelado no abre: no se le avisa */}
+          {canSend && !cancelled && (
+            <div className={styles.span2}>
+              <NoticeFields idPrefix="edit_notice" form={notice} />
+            </div>
+          )}
         </FieldGroup>
         <DialogFooter className={styles.dialogFooter}>
           <DialogClose render={<Button type="button" variant="outline" />}>Cancelar</DialogClose>
