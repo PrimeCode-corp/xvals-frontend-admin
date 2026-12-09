@@ -18,4 +18,7 @@ export const participantsKeys = {
   clearResponse: () => [...participantsKeys.all, 'clear-response'] as const,
   revertResponse: () => [...participantsKeys.all, 'revert-response'] as const,
   restoreResponse: () => [...participantsKeys.all, 'restore-response'] as const,
+  /** Qué pide el formulario de inscripción de un invitado. */
+  enrollment: (id: number) => [...participantsKeys.all, 'enrollment', id] as const,
+  enroll: () => [...participantsKeys.all, 'enroll'] as const,
 } as const

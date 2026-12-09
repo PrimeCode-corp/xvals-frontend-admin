@@ -50,6 +50,7 @@ export type {
   LastDelivery,
   ParticipantPass,
   ParticipantResponse,
+  EnrollmentInfo,
   NoticeResult,
   CreateParticipantFormValues,
   EditParticipantFormValues,

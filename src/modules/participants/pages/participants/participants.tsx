@@ -27,6 +27,7 @@ import {
   useParticipantsFiltersStore,
 } from '../../stores/participants.store'
 import type { EditableParticipantStatus, Participant } from '../../types/participants.schemas'
+import { isNotEnrolledError, needsEnrollment } from '../../utils/enrollment'
 import { hasMissingData, summarizeParticipants } from '../../utils/participants-stats'
 import { CancelInvitationDialog } from './components/CancelInvitationDialog'
 import { ClearResponseDialog } from './components/ClearResponseDialog'
@@ -34,6 +35,7 @@ import { CreateParticipantDialog } from './components/CreateParticipantDialog'
 import { DeleteParticipantDialog } from './components/DeleteParticipantDialog'
 import { DeleteParticipantsDialog } from './components/DeleteParticipantsDialog'
 import { EditParticipantDialog } from './components/EditParticipantDialog'
+import { EnrollParticipantDialog, type IEnrollTarget } from './components/EnrollParticipantDialog'
 import { ImportParticipantsDialog } from './components/ImportParticipantsDialog'
 import { InvitationPreviewDialog } from './components/InvitationPreviewDialog'
 import { ParticipantsTable } from './components/ParticipantsTable'
@@ -96,6 +98,7 @@ export function ParticipantsPage() {
   const revertResponse = useRevertResponse()
   const [cancelling, setCancelling] = useState<Participant | null>(null)
   const [reactivating, setReactivating] = useState<Participant | null>(null)
+  const [enrolling, setEnrolling] = useState<IEnrollTarget | null>(null)
 
   const summary = summarizeParticipants(participants)
 
@@ -106,6 +109,11 @@ export function ParticipantsPage() {
   }
 
   const changeStatus = (p: Participant, estado: EditableParticipantStatus) => {
+    // Sin inscripción no se confirma: primero se registran sus datos
+    if (estado === 'confirmado' && needsEnrollment(p)) {
+      setEnrolling({ participant: p, toConfirm: true })
+      return
+    }
     const payload = {
       estado,
       pases_confirmados: estado === 'confirmado' ? p.pases_confirmados || p.pases_totales : 0,
@@ -117,6 +125,12 @@ export function ParticipantsPage() {
           toast.success(
             `${p.nombre_visible}: estado cambiado a "${PARTICIPANT_STATUS[estado].label}"`,
           ),
+        // La lista estaba desactualizada: el backend exige la inscripción
+        onError: (error) => {
+          if (!isNotEnrolledError(error)) return
+          setEnrolling({ participant: p, toConfirm: true })
+          void refetch()
+        },
       },
     )
   }
@@ -210,6 +224,7 @@ export function ParticipantsPage() {
         onDelete={setDeleting}
         onCopyLink={copyLink}
         onChangeStatus={changeStatus}
+        onEnroll={(p) => setEnrolling({ participant: p })}
         onClearResponse={setClearing}
         onRevertResponse={(p) => revertResponse.mutate(p)}
         onCancelInvitation={setCancelling}
@@ -244,6 +259,11 @@ export function ParticipantsPage() {
       <ReactivateInvitationDialog
         participant={reactivating}
         onClose={() => setReactivating(null)}
+      />
+      <EnrollParticipantDialog
+        target={enrolling}
+        onClose={() => setEnrolling(null)}
+        canSend={canSend}
       />
       <ClearResponseDialog participant={clearing} onClose={() => setClearing(null)} />
       <ResponseHistoryDialog participant={historyParticipant} onClose={() => setHistoryId(null)} />

@@ -12,18 +12,24 @@ import {
   deleteBatchesHandler,
   deleteParticipantsNoticeFailedHandler,
   deleteParticipantsOutOfTimeHandler,
+  enrolledDeclinedParticipantsHandler,
+  enrollHandlerWith,
+  enrollInvalidDniHandler,
+  enrollmentHandlerWith,
   importParticipantsHandlerWith,
   manyParticipantsHandler,
   namelessParticipantsHandler,
   NOTICE_FAILED,
   NOTICE_SKIPPED,
   notifyUpdatedDataErrorHandler,
+  panelResponsesHandler,
   requestMissingDataWithPendingHandler,
   requestMissingDataWithNotAttendingHandler,
   responseConflictHandler,
   settingsHandlerWith,
   settingsWithoutDniHandler,
   updateCancelledParticipantHandler,
+  updateNotEnrolledHandler,
 } from '@/test/msw/handlers'
 import { server } from '@/test/msw/server'
 import { renderWithProviders } from '@/test/render'
@@ -63,6 +69,7 @@ describe('ParticipantsPage · cliente (solo lectura)', () => {
     expect(screen.queryByRole('checkbox')).not.toBeInTheDocument()
     for (const name of [
       /^Editar datos de/,
+      /^Inscribir a/,
       /^Eliminar a/,
       /^Más acciones para/,
       /^Vista previa de/,
@@ -1051,5 +1058,310 @@ describe('ParticipantsPage · cancelar y avisar', () => {
     expect(screen.getByText(/1 aviso enviado por WhatsApp/)).toBeInTheDocument()
     await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument())
     expect(screen.getByText('12 seleccionados')).toBeInTheDocument()
+  })
+})
+
+// ---------- Inscripción desde el panel ----------
+
+describe('ParticipantsPage · inscripción desde el panel', () => {
+  afterEach(() => {
+    toast.dismiss()
+  })
+
+  type User = Awaited<ReturnType<typeof renderPage>>['user']
+
+  /** Abre "Inscribir" y espera a que cargue el formulario. */
+  async function openEnroll(user: User, name = 'Bruno Díaz') {
+    await user.click(screen.getByRole('button', { name: `Inscribir a ${name}` }))
+    const dialog = await screen.findByRole('dialog')
+    await within(dialog).findByLabelText('Edad')
+    return dialog
+  }
+
+  const consent = (dialog: HTMLElement) =>
+    within(dialog).getByRole('checkbox', { name: /Declaro que el invitado me autorizó/ })
+
+  const submit = (user: User, dialog: HTMLElement) =>
+    user.click(within(dialog).getByRole('button', { name: 'Registrar inscripción' }))
+
+  /** Lo mínimo que pide el formulario de Bruno: DNI, edad y la declaración. */
+  async function fillAdult(user: User, dialog: HTMLElement) {
+    await user.type(within(dialog).getByLabelText('DNI'), '12345678')
+    await user.type(within(dialog).getByLabelText('Edad'), '32')
+    await user.click(consent(dialog))
+  }
+
+  it('solo ofrece "Inscribir" a quien el backend indica', async () => {
+    await renderPage()
+
+    // Ana ya confirmó con sus datos; a Bruno y a Carla se les puede inscribir
+    expect(screen.queryByRole('button', { name: 'Inscribir a Ana Torres' })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Inscribir a Bruno Díaz' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Inscribir a Carla Ruiz' })).toBeInTheDocument()
+  })
+
+  it('a un cancelado no le ofrece inscribirlo', async () => {
+    server.use(cancelledParticipantsHandler)
+    const { user } = await renderPage()
+
+    expect(screen.queryByRole('button', { name: 'Inscribir a Ana Torres' })).not.toBeInTheDocument()
+    await openMenu(user, 'Ana Torres')
+    expect(screen.queryByRole('menuitem', { name: /Inscribir|confirmado/ })).not.toBeInTheDocument()
+  })
+
+  it('inscribe a un adulto con los datos que le faltan', async () => {
+    const bodies: object[] = []
+    server.use(enrollHandlerWith({ onBody: (body) => bodies.push(body) }))
+    const { user } = await renderPageWithToasts()
+    const dialog = await openEnroll(user)
+
+    // Ya tiene nombres y apellido paterno: se muestran sin editar. Sin correo ni celular.
+    expect(within(dialog).getByLabelText('Nombres')).toHaveValue('Bruno')
+    expect(within(dialog).getByLabelText('Nombres')).toBeDisabled()
+    expect(within(dialog).getByLabelText('Apellido paterno')).toBeDisabled()
+    expect(within(dialog).queryByLabelText(/Celular|Correo/)).not.toBeInTheDocument()
+    expect(within(dialog).queryByText(/tutor/i)).not.toBeInTheDocument()
+
+    await fillAdult(user, dialog)
+    await user.type(within(dialog).getByLabelText('Palabras para la quinceañera'), '¡Felicidades!')
+    await submit(user, dialog)
+
+    expect(await screen.findByText('Inscripción de "Bruno Díaz" registrada')).toBeInTheDocument()
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    // Solo lo que el formulario pidió; la edad va como texto y sin avisar al invitado
+    expect(bodies).toEqual([
+      { edad: '32', consentimiento: 'on', dni: '12345678', alergias: '', mensaje: '¡Felicidades!' },
+    ])
+  })
+
+  it('exige la edad, el dato obligatorio que falta y la declaración', async () => {
+    const { user } = await renderPage()
+    const dialog = await openEnroll(user)
+    await submit(user, dialog)
+
+    expect(await within(dialog).findByText('Ingresa la edad')).toBeInTheDocument()
+    expect(within(dialog).getByText('El DNI es obligatorio')).toBeInTheDocument()
+    expect(
+      within(dialog).getByText('Marca la casilla para registrar la inscripción'),
+    ).toBeInTheDocument()
+    expect(within(dialog).getByLabelText('Edad')).toHaveAttribute('aria-invalid', 'true')
+  })
+
+  it('a un menor de la edad mínima no lo inscribe y explica qué hacer', async () => {
+    const bodies: object[] = []
+    server.use(
+      enrollmentHandlerWith({ edad_minima: 16 }),
+      enrollHandlerWith({ onBody: (body) => bodies.push(body) }),
+    )
+    const { user } = await renderPage()
+    const dialog = await openEnroll(user)
+
+    await user.type(within(dialog).getByLabelText('DNI'), '12345678')
+    await user.type(within(dialog).getByLabelText('Edad'), '15')
+    await user.click(consent(dialog))
+    await submit(user, dialog)
+
+    // La edad mínima es la que responde el backend
+    expect(
+      await within(dialog).findByText(
+        'Los menores de 16 años no se pueden inscribir desde el panel: deben confirmar desde su invitación, con la autorización de su madre, padre o tutor.',
+      ),
+    ).toBeInTheDocument()
+    expect(within(dialog).getByLabelText('Edad')).toHaveAttribute('aria-invalid', 'true')
+    expect(bodies).toHaveLength(0)
+  })
+
+  it('muestra y exige los campos según la respuesta del backend', async () => {
+    server.use(
+      enrollmentHandlerWith({
+        invitado: { nombres: null, ap_paterno: null, ap_materno: null },
+        campos: { ap_materno: false, alergias: false, mensaje: true },
+        campos_obligatorios: { alergias: false, mensaje: true },
+        datos_faltantes_si_asiste: ['nombres', 'ap_paterno'],
+        datos_opcionales: ['dni'],
+      }),
+    )
+    const { user } = await renderPage()
+    const dialog = await openEnroll(user)
+
+    expect(within(dialog).getByLabelText('Nombres')).toBeEnabled()
+    expect(within(dialog).getByLabelText('Apellido paterno')).toBeEnabled()
+    expect(within(dialog).queryByLabelText('Apellido materno')).not.toBeInTheDocument()
+    expect(within(dialog).queryByLabelText(/Alergias/)).not.toBeInTheDocument()
+
+    await user.type(within(dialog).getByLabelText('Edad'), '40')
+    await user.click(consent(dialog))
+    await submit(user, dialog)
+
+    expect(await within(dialog).findByText('Los nombres son obligatorios')).toBeInTheDocument()
+    expect(within(dialog).getByText('El apellido paterno es obligatorio')).toBeInTheDocument()
+    expect(within(dialog).getByText('Escribe sus palabras para la quinceañera')).toBeInTheDocument()
+    // El DNI es opcional: se ofrece, pero no se exige
+    expect(within(dialog).getByLabelText('DNI')).toHaveAttribute('aria-invalid', 'false')
+  })
+
+  it('el apellido materno se puede corregir; si se vacía, no se envía', async () => {
+    const bodies: object[] = []
+    server.use(
+      enrollmentHandlerWith({
+        invitado: { nombres: 'Bruno', ap_paterno: 'Díaz', ap_materno: 'Rojas' },
+        datos_opcionales: [],
+      }),
+      enrollHandlerWith({ onBody: (body) => bodies.push(body) }),
+    )
+    const { user } = await renderPageWithToasts()
+    const dialog = await openEnroll(user)
+
+    const materno = within(dialog).getByLabelText('Apellido materno')
+    expect(materno).toHaveValue('Rojas')
+    await user.clear(materno)
+    await fillAdult(user, dialog)
+    await submit(user, dialog)
+
+    await waitFor(() => expect(bodies).toHaveLength(1))
+    expect(bodies[0]).not.toHaveProperty('ap_materno')
+  })
+
+  it('marca en el campo el error que devuelve el backend', async () => {
+    server.use(enrollInvalidDniHandler)
+    const { user } = await renderPageWithToasts()
+    const dialog = await openEnroll(user)
+    await fillAdult(user, dialog)
+    await submit(user, dialog)
+
+    expect(
+      await within(dialog).findByText('Ya hay un participante con este DNI.'),
+    ).toBeInTheDocument()
+    expect(within(dialog).getByLabelText('DNI')).toHaveAttribute('aria-invalid', 'true')
+  })
+
+  it('si ya estaba inscrito (409), muestra el motivo y cierra el formulario', async () => {
+    server.use(responseConflictHandler('inscribir', 'ya_inscrito', 'Ya tiene una inscripción.'))
+    const { user } = await renderPageWithToasts()
+    const dialog = await openEnroll(user)
+    await fillAdult(user, dialog)
+    await submit(user, dialog)
+
+    expect(await screen.findByText('Ya tiene una inscripción.')).toBeInTheDocument()
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+  })
+
+  it('si la lista estaba desactualizada, avisa que ya no se puede inscribir', async () => {
+    server.use(enrollmentHandlerWith({ inscripcion_registrada: true, puede_inscribir: false }))
+    const { user } = await renderPage()
+    await user.click(screen.getByRole('button', { name: 'Inscribir a Bruno Díaz' }))
+    const dialog = await screen.findByRole('dialog')
+
+    expect(await within(dialog).findByText('Ya no se puede inscribir')).toBeInTheDocument()
+    expect(within(dialog).queryByLabelText('Edad')).not.toBeInTheDocument()
+  })
+
+  it('con aviso, le envía la confirmación de asistencia', async () => {
+    const { user } = await renderPageWithToasts()
+    const dialog = await openEnroll(user)
+    await fillAdult(user, dialog)
+
+    const notice = within(dialog).getByRole('checkbox', { name: 'Avisar al invitado' })
+    expect(notice).not.toBeChecked()
+    await user.click(notice)
+    await submit(user, dialog)
+
+    expect(await screen.findByText('Confirmación enviada por WhatsApp')).toBeInTheDocument()
+  })
+
+  it('si la confirmación no sale, la inscripción queda hecha y muestra el error', async () => {
+    server.use(
+      enrollHandlerWith({
+        confirmacion: { canal: 'whatsapp', enviada: false, error: 'Plantilla pendiente' },
+      }),
+    )
+    const { user } = await renderPageWithToasts()
+    const dialog = await openEnroll(user)
+    await fillAdult(user, dialog)
+    await user.click(within(dialog).getByRole('checkbox', { name: 'Avisar al invitado' }))
+    await submit(user, dialog)
+
+    expect(
+      await screen.findByText('Inscripción de "Bruno Díaz" registrada, pero no se pudo avisar'),
+    ).toBeInTheDocument()
+    expect(screen.getByText('Plantilla pendiente')).toBeInTheDocument()
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+  })
+
+  it('si el backend no llega a enviar la confirmación, no la da por enviada', async () => {
+    server.use(enrollHandlerWith({ confirmacion: null }))
+    const { user } = await renderPageWithToasts()
+    const dialog = await openEnroll(user)
+    await fillAdult(user, dialog)
+    await user.click(within(dialog).getByRole('checkbox', { name: 'Avisar al invitado' }))
+    await submit(user, dialog)
+
+    expect(await screen.findByText('Inscripción de "Bruno Díaz" registrada')).toBeInTheDocument()
+    expect(screen.getByText(/No se le envió la confirmación/)).toBeInTheDocument()
+  })
+
+  it('"Marcar como confirmado" sin inscripción abre el formulario en vez de confirmar', async () => {
+    const { user } = await renderPageWithToasts()
+    await openMenu(user, 'Bruno Díaz')
+    await user.click(screen.getByRole('menuitem', { name: 'Marcar como confirmado' }))
+
+    const dialog = await screen.findByRole('dialog')
+    expect(dialog).toHaveTextContent('Inscribir participante')
+    expect(await within(dialog).findByText('Falta su inscripción')).toBeInTheDocument()
+    expect(dialog).toHaveTextContent(/Para marcarlo como confirmado, registra antes su inscripción/)
+    expect(screen.queryByText(/estado cambiado/)).not.toBeInTheDocument()
+  })
+
+  it('con inscripción previa, "Marcar como confirmado" confirma directo', async () => {
+    server.use(enrolledDeclinedParticipantsHandler)
+    const { user } = await renderPageWithToasts()
+
+    // Dijo que sí con sus datos y después que no: también se le puede inscribir de nuevo
+    expect(screen.getByRole('button', { name: 'Inscribir a Carla Ruiz' })).toBeInTheDocument()
+    await openMenu(user, 'Carla Ruiz')
+    await user.click(screen.getByRole('menuitem', { name: 'Marcar como confirmado' }))
+
+    expect(
+      await screen.findByText('Carla Ruiz: estado cambiado a "Confirmado"'),
+    ).toBeInTheDocument()
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
+
+  it('si el backend exige la inscripción al confirmar (409), abre el formulario', async () => {
+    server.use(enrolledDeclinedParticipantsHandler, updateNotEnrolledHandler)
+    const { user } = await renderPageWithToasts()
+    await openMenu(user, 'Carla Ruiz')
+    await user.click(screen.getByRole('menuitem', { name: 'Marcar como confirmado' }))
+
+    expect(await screen.findByText('Registra antes su inscripción.')).toBeInTheDocument()
+    const dialog = await screen.findByRole('dialog')
+    expect(await within(dialog).findByText('Falta su inscripción')).toBeInTheDocument()
+  })
+
+  it('al editar, no deja elegir "Confirmado" a quien no tiene inscripción', async () => {
+    const { user } = await renderPage()
+
+    await user.click(screen.getByRole('button', { name: 'Editar datos de Bruno Díaz' }))
+    let dialog = await screen.findByRole('dialog')
+    expect(within(dialog).getByRole('option', { name: 'Confirmado' })).toBeDisabled()
+    expect(dialog).toHaveTextContent(/Para confirmarlo, registra antes su inscripción/)
+    await user.click(within(dialog).getByRole('button', { name: 'Cancelar' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+
+    await user.click(screen.getByRole('button', { name: 'Editar datos de Ana Torres' }))
+    dialog = await screen.findByRole('dialog')
+    expect(within(dialog).getByRole('option', { name: 'Confirmado' })).toBeEnabled()
+  })
+
+  it('el historial indica la inscripción hecha desde el panel y quién la registró', async () => {
+    server.use(panelResponsesHandler)
+    const { user } = await renderPage()
+    await openMenu(user, 'Ana Torres')
+    await user.click(screen.getByRole('menuitem', { name: 'Historial de respuestas' }))
+    const dialog = await screen.findByRole('dialog')
+
+    expect(
+      await within(dialog).findByText('Inscrito desde el panel por Ana Pérez'),
+    ).toBeInTheDocument()
   })
 })

@@ -77,11 +77,23 @@ export const participantSchema = z
     respuesta_vigente_id: z.number().nullish(),
     puede_revertir: z.boolean().nullish(),
     total_respuestas: z.number().nullish(),
+    /**
+     * Ya tiene los datos de una confirmación (la hizo él en el formulario público o el anfitrión
+     * con "Inscribir"). Lo decide el backend: el panel no lo deduce del estado ni de las respuestas.
+     */
+    inscripcion_registrada: z.boolean().nullish(),
+    /**
+     * Se le puede registrar una inscripción desde el panel (no está cancelado ni inscrito). Lo
+     * decide el backend; con uno anterior vale `false` y el panel se comporta como antes.
+     */
+    puede_inscribir: z.boolean().nullish(),
   })
   // Si el backend aún no envía `pases_totales`, se calcula: titular + pases extra.
   .transform((p) => ({
     ...p,
     pases_totales: p.pases_totales ?? p.pases_asignados + 1,
+    inscripcion_registrada: p.inscripcion_registrada ?? false,
+    puede_inscribir: p.puede_inscribir ?? false,
     datos_faltantes: p.datos_faltantes ?? [],
     invitacion_bloqueada: p.invitacion_bloqueada ?? false,
     /**
@@ -256,9 +268,9 @@ function personFields(fields: ParticipantFieldsConfig) {
 }
 
 /** Un schema por configuración de Ajustes: se arma una sola vez y se reutiliza entre renders. */
-function memoByFields<T>(build: (fields: ParticipantFieldsConfig) => T) {
+function memoByFields<T, F = ParticipantFieldsConfig>(build: (fields: F) => T) {
   const cache = new Map<string, T>()
-  return (fields: ParticipantFieldsConfig): T => {
+  return (fields: F): T => {
     const key = JSON.stringify(fields)
     let schema = cache.get(key)
     if (!schema) {
@@ -449,6 +461,124 @@ export const requestMissingDataResultSchema = z.object({
     .nullish(),
 })
 
+// Inscripción desde el panel (GET /invitados/:id/inscripcion/, POST /invitados/:id/inscribir/)
+
+/**
+ * Lo que el formulario de inscripción debe mostrar. Las reglas las calcula el backend con la
+ * configuración de Ajustes: el panel solo las refleja.
+ */
+export const enrollmentInfoSchema = z.object({
+  /** Lo que el invitado ya tiene (`null` si está vacío o el campo está inactivo). */
+  invitado: z.object({
+    nombres: z.string().nullish(),
+    ap_paterno: z.string().nullish(),
+    ap_materno: z.string().nullish(),
+  }),
+  /** Campos que existen en el formulario. */
+  campos: z.object({ ap_materno: z.boolean(), alergias: z.boolean(), mensaje: z.boolean() }),
+  campos_obligatorios: z.object({ alergias: z.boolean(), mensaje: z.boolean() }),
+  /** Obligatorios que tiene vacíos: se exigen. */
+  datos_faltantes_si_asiste: z.array(z.string()),
+  /** Activos, no obligatorios y vacíos: se ofrecen sin exigirlos. */
+  datos_opcionales: z.array(z.string()),
+  /** Edad mínima para inscribir desde el panel: un menor confirma en su invitación, con su tutor. */
+  edad_minima: z.number(),
+  inscripcion_registrada: z.boolean().nullish(),
+  puede_inscribir: z.boolean().nullish(),
+})
+
+export const MAX_AGE = 120
+export const MAX_ALLERGIES_LENGTH = 120
+export const MAX_MESSAGE_LENGTH = 150
+
+/** `off`: el campo no se pide (inactivo, o el invitado ya tiene el dato). */
+export type EnrollmentFieldRule = 'required' | 'optional' | 'off'
+
+export interface IEnrollmentRules {
+  nombres: EnrollmentFieldRule
+  ap_paterno: EnrollmentFieldRule
+  ap_materno: EnrollmentFieldRule
+  dni: EnrollmentFieldRule
+  alergias: EnrollmentFieldRule
+  mensaje: EnrollmentFieldRule
+  /** `edad_minima` de la respuesta del backend. */
+  minAge: number
+}
+
+/** A quien no llega a la edad mínima se le explica qué hacer (mismo texto que el 400 del backend). */
+export const underAgeMessage = (minAge: number) =>
+  `Los menores de ${minAge} años no se pueden inscribir desde el panel: deben confirmar desde su invitación, con la autorización de su madre, padre o tutor.`
+
+/**
+ * Formulario de inscripción según las reglas que devolvió el backend. Todo se valida en un solo
+ * `superRefine` para marcar todos los campos a la vez.
+ */
+export const getEnrollmentFormSchema = memoByFields((rules: IEnrollmentRules) =>
+  z
+    .object({
+      nombres: z.string().trim(),
+      ap_paterno: z.string().trim(),
+      ap_materno: z.string().trim(),
+      dni: z.string().trim(),
+      edad: z.string().trim(),
+      alergias: z.string().trim(),
+      mensaje: z.string().trim(),
+      /** Declaración del anfitrión: el invitado autorizó el tratamiento de sus datos. */
+      consentimiento: z.boolean(),
+    })
+    .superRefine((data, ctx) => {
+      const fail = (path: keyof typeof data, message: string) =>
+        ctx.addIssue({ code: 'custom', path: [path], message, input: data[path] })
+      type TextField = Exclude<keyof IEnrollmentRules, 'dni' | 'minAge'>
+      /** Obligatorio vacío o más largo que `max`. */
+      const text = (path: TextField, max: number, requiredMessage: string) => {
+        if (rules[path] === 'off') return
+        if (rules[path] === 'required' && !data[path]) fail(path, requiredMessage)
+        else if (data[path].length > max) fail(path, `Máximo ${max} caracteres`)
+      }
+
+      text('nombres', 60, 'Los nombres son obligatorios')
+      text('ap_paterno', 40, 'El apellido paterno es obligatorio')
+      text('ap_materno', 40, 'El apellido materno es obligatorio')
+      text(
+        'alergias',
+        MAX_ALLERGIES_LENGTH,
+        'Indica sus alergias o restricciones ("Ninguna" si no tiene)',
+      )
+      text('mensaje', MAX_MESSAGE_LENGTH, 'Escribe sus palabras para la quinceañera')
+
+      if (rules.dni !== 'off') {
+        if (rules.dni === 'required' && !data.dni) fail('dni', 'El DNI es obligatorio')
+        else if (data.dni && !DNI_REGEX.test(data.dni)) fail('dni', 'El DNI debe tener 8 dígitos')
+      }
+
+      const age = /^\d{1,3}$/.test(data.edad) ? Number(data.edad) : null
+      if (!data.edad) fail('edad', 'Ingresa la edad')
+      else if (age === null || age < 1 || age > MAX_AGE) {
+        fail('edad', `La edad debe estar entre 1 y ${MAX_AGE}`)
+      } else if (age < rules.minAge) fail('edad', underAgeMessage(rules.minAge))
+
+      if (!data.consentimiento) {
+        fail('consentimiento', 'Marca la casilla para registrar la inscripción')
+      }
+    }),
+)
+
+/**
+ * `null`: no se intentó enviar (no se pidió, el invitado no tiene ese medio de contacto o su
+ * invitación está anulada). `enviada: false`: se intentó y falló; la inscripción quedó hecha.
+ */
+export const enrollmentConfirmationSchema = z.object({
+  canal: z.string().nullish(),
+  enviada: z.boolean(),
+  error: z.string().nullish(),
+})
+
+export const enrollResultSchema = z.object({
+  invitado: participantSchema,
+  confirmacion: enrollmentConfirmationSchema.nullish(),
+})
+
 // Historial de respuestas (GET /invitados/:id/respuestas/)
 
 /** Una respuesta del invitado. Alergias y mensaje llegan en `null` si están inactivos en Ajustes. */
@@ -463,8 +593,10 @@ export const participantResponseSchema = z.object({
   tutor_parentesco: z.string().nullish(),
   tutor_nombre: z.string().nullish(),
   tutor_dni: z.string().nullish(),
-  /** Canal con el que el invitado verificó su código. */
+  /** Canal con el que el invitado verificó su código, o `panel` si la registró el anfitrión. */
   verificado_por: z.string().nullish(),
+  /** Usuario del panel que registró la inscripción (`null` si respondió el invitado). */
+  registrado_por: z.string().nullish(),
   /** Canal por el que se le envió la confirmación y si llegó a enviarse. */
   canal_confirmacion: z.string().nullish(),
   confirmacion_enviada: z.boolean().nullish(),
@@ -491,6 +623,24 @@ export type LastDelivery = z.infer<typeof lastDeliverySchema>
 export type ParticipantPass = z.infer<typeof participantPassSchema>
 export type Participant = z.infer<typeof participantSchema>
 export type ParticipantResponse = z.infer<typeof participantResponseSchema>
+export type EnrollmentInfo = z.infer<typeof enrollmentInfoSchema>
+export type EnrollmentFormValues = z.infer<ReturnType<typeof getEnrollmentFormSchema>>
+export type EnrollmentConfirmation = z.infer<typeof enrollmentConfirmationSchema>
+export type EnrollResult = z.infer<typeof enrollResultSchema>
+/** Los textos van como texto (también `edad`), igual que en la invitación pública. */
+export interface IEnrollRequest {
+  edad: string
+  nombres?: string
+  ap_paterno?: string
+  ap_materno?: string
+  dni?: string
+  alergias?: string
+  mensaje?: string
+  /** Siempre `on`: desde el panel no se inscribe a menores (irían con la autorización del tutor). */
+  consentimiento: 'on'
+  avisar?: boolean
+  canal?: NoticeChannel
+}
 export type SendInvitationResult = z.infer<typeof sendInvitationResultSchema>
 export type NoticeChannel = z.infer<typeof noticeChannelSchema>
 export type NoticeFormValues = z.infer<typeof noticeFormSchema>
