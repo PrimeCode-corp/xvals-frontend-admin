@@ -121,12 +121,6 @@ export function findCurrentNav(pathname: string): { group: string; item: INavIte
   return null
 }
 
-/** Datos del evento que se muestran en el menú. */
-export const EVENT_INFO = {
-  name: 'XV de Amanda',
-  date: '21 de diciembre, 2026',
-} as const
-
 const SIDEBAR_COOKIE = 'sidebar_state'
 
 /** El componente `Sidebar` guarda su estado en una cookie; se lee para abrirlo igual que se dejó. */

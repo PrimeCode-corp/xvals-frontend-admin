@@ -3,6 +3,7 @@ import { NavLink, useLocation } from 'react-router'
 
 import { selectUser, useAuthSessionStore, useLogout } from '@/modules/auth'
 import { SECURITY_ROUTES, useAccount, usePermissions } from '@/modules/security'
+import { eventTitle, useEventInfo } from '@/modules/settings'
 import { type SystemStatus, useSystemStatus } from '@/modules/system'
 import { AppIcon, Wordmark } from '@/shared/components/brand'
 import { InitialsAvatar } from '@/shared/components/initials-avatar'
@@ -22,7 +23,7 @@ import {
 } from '@/shared/components/ui/sidebar'
 
 import { appSidebarStyles as styles } from '../MainLayout.styles'
-import { EVENT_INFO, isNavItemActive, visibleNavGroups } from '../navigation'
+import { isNavItemActive, visibleNavGroups } from '../navigation'
 import { StatusDot, type StatusLevel } from './StatusDot'
 
 interface ISystemItem {
@@ -75,6 +76,7 @@ export function AppSidebar() {
   const { data: account } = useAccount()
   const userName = account?.name || sessionUser?.name || ''
   const { can } = usePermissions()
+  const event = useEventInfo()
 
   return (
     <Sidebar collapsible="icon" className={styles.sidebar} aria-label="Menú principal">
@@ -90,8 +92,9 @@ export function AppSidebar() {
             <CalendarHeart />
           </div>
           <div>
-            <span className={styles.eventName}>{EVENT_INFO.name}</span>
-            <span className={styles.eventDate}>{EVENT_INFO.date}</span>
+            <span className={styles.eventName}>{eventTitle(event.firstName)}</span>
+            {/* Sin fecha (evento sin fecha o configuración cargando): la línea no se muestra */}
+            {event.date && <span className={styles.eventDate}>{event.date}</span>}
           </div>
         </div>
 

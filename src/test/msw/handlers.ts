@@ -671,6 +671,11 @@ export const participantsHandler = http.get(apiUrl('/invitados/'), () =>
   HttpResponse.json(TEST_PARTICIPANTS),
 )
 
+/** Lista de invitados a medida. Úsalo con `server.use(...)`. */
+export function participantsHandlerWith(participants: Participant[]) {
+  return http.get(apiUrl('/invitados/'), () => HttpResponse.json(participants))
+}
+
 /**
  * Un pendiente registrado solo con su celular (sin nombre: lo completa al confirmar). El
  * backend no le reporta faltantes mientras no responda; Ana (confirmada) sí tiene uno.
@@ -1332,6 +1337,8 @@ export const TEST_SETTINGS: AppSettings = {
   mensaje_activo: true,
   mensaje_obligatorio: false,
   actualizado_en: '2026-11-30T12:00:00Z',
+  nombre_quinceanera: 'Amanda Claribel',
+  fecha_evento: '2026-12-21',
 }
 
 /** Configuración con cambios. Úsalo con `server.use(...)`. */

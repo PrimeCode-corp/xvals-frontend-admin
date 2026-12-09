@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import { settingsKeys } from '../constants/settings.keys'
 import { settingsService } from '../services/settings.service'
 import type { ParticipantFieldsConfig, ResponseFieldsConfig } from '../types/settings.schemas'
+import { formatEventDate, quinceaneraFirstName } from '../utils/event-info'
 import {
   DEFAULT_PARTICIPANT_FIELDS,
   DEFAULT_RESPONSE_FIELDS,
@@ -33,4 +34,20 @@ export function useParticipantFields(): ParticipantFieldsConfig {
 export function useResponseFields(): ResponseFieldsConfig {
   const { data } = useAppSettings()
   return data ? toResponseFields(data) : DEFAULT_RESPONSE_FIELDS
+}
+
+export interface IEventInfo {
+  /** Nombre de pila de la quinceañera. `null` mientras carga o si la configuración no lo trae. */
+  firstName: string | null
+  /** Fecha del evento ya formateada ("21 de diciembre, 2026"). `null` si no hay fecha. */
+  date: string | null
+}
+
+/** Nombre y fecha del evento, de la configuración. Sin respaldos: lo que falta queda en `null`. */
+export function useEventInfo(): IEventInfo {
+  const { data } = useAppSettings()
+  return {
+    firstName: quinceaneraFirstName(data?.nombre_quinceanera) || null,
+    date: formatEventDate(data?.fecha_evento),
+  }
 }

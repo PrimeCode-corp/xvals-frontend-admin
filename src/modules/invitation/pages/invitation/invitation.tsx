@@ -11,8 +11,11 @@ import { EventInfo } from './components/EventInfo'
 import { InvitationResponseForm } from './components/InvitationResponseForm'
 import { invitationStyles as styles } from './invitation.styles'
 
-/** Nombre por defecto si el backend no envía los datos del evento. */
-const DEFAULT_QUINCEANERA = 'Tamara Sangama Juruntu'
+/**
+ * Nombre por defecto si el backend no envía los datos del evento. Debe coincidir con el respaldo del
+ * backend (`NOMBRE_QUINCEANERA_DEFECTO`).
+ */
+const DEFAULT_QUINCEANERA = 'Amanda Claribel'
 
 /** Página pública de la invitación: datos del evento y confirmación de asistencia. */
 export function InvitationPage() {
