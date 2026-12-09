@@ -2,6 +2,7 @@ import {
   Ban,
   CircleCheck,
   CircleX,
+  ClipboardPen,
   Ellipsis,
   Eraser,
   Eye,
@@ -34,6 +35,8 @@ export interface IParticipantActions {
   onDelete: (participant: Participant) => void
   onCopyLink: (participant: Participant) => void
   onChangeStatus: (participant: Participant, status: EditableParticipantStatus) => void
+  /** Registra la inscripción del invitado en su nombre (solo si `puede_inscribir`). */
+  onEnroll: (participant: Participant) => void
   /** Pide al invitado sus datos faltantes (solo si tiene `datos_faltantes`). */
   onRequestData: (participant: Participant) => void
   /** Deja al invitado sin respuesta vigente (pide confirmación). */
@@ -60,13 +63,17 @@ interface IParticipantRowActionsProps extends IParticipantActions {
   participant: Participant
 }
 
-/** Vista previa, editar, eliminar y menú con el resto (los envíos están en la columna "Envíos"). */
+/**
+ * Inscribir, vista previa, editar, eliminar y menú con el resto (los envíos están en la columna
+ * "Envíos").
+ */
 export function ParticipantRowActions({
   participant: p,
   onPreview,
   onEdit,
   onDelete,
   onChangeStatus,
+  onEnroll,
   onRequestData,
   onClearResponse,
   onRevertResponse,
@@ -104,6 +111,19 @@ export function ParticipantRowActions({
 
   return (
     <div className={styles.rowActions}>
+      {/* Con texto: es la acción para quien no puede confirmar desde su celular */}
+      {p.puede_inscribir && (
+        <Button
+          variant="outline"
+          size="sm"
+          className={styles.enrollButton}
+          title="Registrar su inscripción en su nombre"
+          aria-label={`Inscribir a ${p.nombre_visible}`}
+          onClick={() => onEnroll(p)}
+        >
+          <ClipboardPen /> Inscribir
+        </Button>
+      )}
       {canSend && (
         <Button
           variant="ghost"

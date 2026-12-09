@@ -125,6 +125,12 @@ export const participantsStyles = {
   // Aviso al invitado (casilla y canal)
   notice: cn('flex flex-col gap-3 rounded-lg border px-3 py-2.5'),
   noticeToggle: cn('flex cursor-pointer items-center gap-2.5 text-[13.5px] font-medium'),
+  noticeHint: cn('-mt-1.5 text-[13px] text-muted-foreground'),
+  // Inscripción desde el panel
+  enrollButton: cn('mr-1'),
+  enrollStatus: cn('flex items-center gap-2 text-[13px] text-muted-foreground'),
+  consent: cn('flex cursor-pointer items-start gap-2.5 text-[13.5px] text-foreground'),
+  consentBox: cn('mt-0.5'),
   // Historial de respuestas
   historyStatus: cn('flex items-center gap-2 text-[13px] text-muted-foreground'),
   historyList: cn('flex max-h-[60vh] flex-col gap-3 overflow-y-auto'),

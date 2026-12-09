@@ -36,6 +36,16 @@ function authorization(r: ParticipantResponse): string {
   return 'Sin autorización'
 }
 
+/** Canal con el que verificó su código, o quién registró su inscripción desde el panel. */
+function verification(r: ParticipantResponse): string {
+  if (r.verificado_por === 'panel') {
+    return r.registrado_por
+      ? `Inscrito desde el panel por ${r.registrado_por}`
+      : 'Inscrito desde el panel'
+  }
+  return r.verificado_por ? channelLabel(r.verificado_por) : '—'
+}
+
 function confirmation(r: ParticipantResponse): string {
   if (!r.canal_confirmacion) return 'No se envió'
   const sent =
@@ -151,10 +161,7 @@ export function ResponseHistoryDialog({ participant, onClose }: IResponseHistory
                         <HistoryDetail label="Alergias" value={r.alergias || '—'} />
                       )}
                       <HistoryDetail label="Autorización" value={authorization(r)} />
-                      <HistoryDetail
-                        label="Verificación"
-                        value={r.verificado_por ? channelLabel(r.verificado_por) : '—'}
-                      />
+                      <HistoryDetail label="Verificación" value={verification(r)} />
                       <HistoryDetail label="Confirmación" value={confirmation(r)} />
                       {r.mensaje !== null && r.mensaje !== undefined && (
                         <HistoryDetail label="Mensaje" value={r.mensaje || '—'} wide />
