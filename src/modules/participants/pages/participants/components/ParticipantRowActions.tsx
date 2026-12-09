@@ -1,5 +1,6 @@
 import {
   Ban,
+  BellRing,
   CircleCheck,
   CircleX,
   ClipboardPen,
@@ -27,6 +28,10 @@ import { cn } from '@/shared/utils/cn'
 
 import type { EditableParticipantStatus, Participant } from '../../../types/participants.schemas'
 import { hasMissingData } from '../../../utils/participants-stats'
+import {
+  buildWhatsAppReminderUrl,
+  WHATSAPP_REMINDER_TARGET,
+} from '../../../utils/whatsapp-reminder'
 import { participantsStyles as styles } from '../participants.styles'
 
 export interface IParticipantActions {
@@ -57,6 +62,11 @@ export interface IParticipantActions {
   /** Permisos del rol (`participants.write`, `deliveries.send`): sin ellos, solo lectura. */
   canWrite: boolean
   canSend: boolean
+  /**
+   * Nombre completo de la quinceañera (`nombre_quinceanera` de la configuración), para el
+   * recordatorio por WhatsApp Web. Sin él no se ofrece el recordatorio.
+   */
+  quinceaneraName: string | null
 }
 
 interface IParticipantRowActionsProps extends IParticipantActions {
@@ -64,8 +74,8 @@ interface IParticipantRowActionsProps extends IParticipantActions {
 }
 
 /**
- * Inscribir, vista previa, editar, eliminar y menú con el resto (los envíos están en la columna
- * "Envíos").
+ * Inscribir, recordar por WhatsApp, vista previa, editar, eliminar y menú con el resto (los envíos
+ * están en la columna "Envíos").
  */
 export function ParticipantRowActions({
   participant: p,
@@ -82,12 +92,18 @@ export function ParticipantRowActions({
   onShowHistory,
   canWrite,
   canSend,
+  quinceaneraName,
 }: IParticipantRowActionsProps) {
   // Cancelado: nada que cambie su estado ni le envíe la invitación; solo se puede reactivar
   const cancelled = p.estado === 'cancelado'
   const canClear = !cancelled && p.respuesta_vigente_id != null
   const canRevert = !cancelled && Boolean(p.puede_revertir)
   const hasHistory = (p.total_respuestas ?? 0) > 0
+  // Recordatorio a un pendiente por WhatsApp Web: lo envía la persona desde su WhatsApp, sin WABA
+  const reminderUrl =
+    canSend && p.estado === 'pendiente' && quinceaneraName?.trim()
+      ? buildWhatsAppReminderUrl(p, quinceaneraName)
+      : null
 
   // Solo lectura: lo único que queda es consultar el historial de respuestas.
   if (!canWrite) {
@@ -111,17 +127,32 @@ export function ParticipantRowActions({
 
   return (
     <div className={styles.rowActions}>
-      {/* Con texto: es la acción para quien no puede confirmar desde su celular */}
+      {/* Con borde: destaca la acción para quien no puede confirmar desde su celular */}
       {p.puede_inscribir && (
         <Button
           variant="outline"
-          size="sm"
+          size="icon"
           className={styles.enrollButton}
-          title="Registrar su inscripción en su nombre"
+          title="Inscribir"
           aria-label={`Inscribir a ${p.nombre_visible}`}
           onClick={() => onEnroll(p)}
         >
-          <ClipboardPen /> Inscribir
+          <ClipboardPen />
+        </Button>
+      )}
+      {reminderUrl && (
+        <Button
+          variant="ghost"
+          size="icon"
+          className={cn(styles.iconButton, styles.whatsappButton)}
+          title="Recordar por WhatsApp"
+          aria-label={`Recordar por WhatsApp a ${p.nombre_visible}`}
+          nativeButton={false}
+          render={
+            <a href={reminderUrl} target={WHATSAPP_REMINDER_TARGET} rel="noopener noreferrer" />
+          }
+        >
+          <BellRing />
         </Button>
       )}
       {canSend && (

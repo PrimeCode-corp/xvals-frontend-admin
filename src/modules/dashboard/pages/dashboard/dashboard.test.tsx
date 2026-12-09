@@ -1,7 +1,12 @@
-import { screen, within } from '@testing-library/react'
+import { act, screen, within } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 
-import { cancelledParticipantsHandler, clientStatusHandler } from '@/test/msw/handlers'
+import { settingsKeys } from '@/modules/settings'
+import {
+  cancelledParticipantsHandler,
+  clientStatusHandler,
+  settingsHandlerWith,
+} from '@/test/msw/handlers'
 import { server } from '@/test/msw/server'
 import { renderWithProviders } from '@/test/render'
 import { loginAs } from '@/test/session'
@@ -56,5 +61,38 @@ describe('DashboardPage', () => {
     expect(screen.getByText('Pendientes: 1 (50%)')).toBeInTheDocument()
     // El WhatsApp leído de Ana no suma (el primer bloque de envíos es WhatsApp)
     expect(screen.getAllByText('Enviados')[0].parentElement).toHaveTextContent('Enviados0')
+  })
+})
+
+describe('DashboardPage · evento', () => {
+  it('nombra el evento por la quinceañera de la configuración', async () => {
+    server.use(settingsHandlerWith({ nombre_quinceanera: 'Valentina Ríos' }))
+    loginAs('superadmin')
+    renderWithProviders(<DashboardPage />)
+
+    expect(
+      await screen.findByText(
+        'Estado de confirmaciones, envíos y servicios para los XV de Valentina.',
+      ),
+    ).toBeInTheDocument()
+  })
+
+  // "…para el evento." es también el texto mientras carga: se parte de un nombre ya aplicado y se
+  // espera la transición, que solo ocurre al aplicarse la respuesta sin nombre.
+  it('sin nombre de la quinceañera, habla del evento en genérico', async () => {
+    server.use(settingsHandlerWith({ nombre_quinceanera: 'Valentina Ríos' }))
+    loginAs('superadmin')
+    const { queryClient } = renderWithProviders(<DashboardPage />)
+    const withName = 'Estado de confirmaciones, envíos y servicios para los XV de Valentina.'
+    expect(await screen.findByText(withName)).toBeInTheDocument()
+
+    server.use(settingsHandlerWith({ nombre_quinceanera: null }))
+    await act(() => queryClient.invalidateQueries({ queryKey: settingsKeys.detail() }))
+
+    expect(
+      await screen.findByText('Estado de confirmaciones, envíos y servicios para el evento.'),
+    ).toBeInTheDocument()
+    expect(screen.queryByText(withName)).not.toBeInTheDocument()
+    expect(screen.queryByText(/Amanda/)).not.toBeInTheDocument()
   })
 })

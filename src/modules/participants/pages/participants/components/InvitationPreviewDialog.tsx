@@ -12,7 +12,13 @@ import { useState } from 'react'
 
 import { DEFAULT_WABA_TEMPLATE, useWabaConfig } from '@/modules/integrations'
 import { buildInvitationUrl } from '@/modules/invitation'
-import { formatFieldNames, useParticipantFields, useResponseFields } from '@/modules/settings'
+import {
+  eventTitle,
+  formatFieldNames,
+  useEventInfo,
+  useParticipantFields,
+  useResponseFields,
+} from '@/modules/settings'
 import { Callout } from '@/shared/components/callout'
 import { SegmentedControl } from '@/shared/components/segmented-control'
 import { ToneBadge } from '@/shared/components/tone-badge'
@@ -144,6 +150,7 @@ function WhatsAppPreview({ participant }: { participant: Participant }) {
   const { data: wabaConfig } = useWabaConfig()
   const templateName = wabaConfig?.template_name || DEFAULT_WABA_TEMPLATE.TEMPLATE_NAME
   const languageCode = wabaConfig?.language_code || DEFAULT_WABA_TEMPLATE.LANGUAGE_CODE
+  const title = eventTitle(useEventInfo().firstName)
 
   return (
     <>
@@ -151,7 +158,7 @@ function WhatsAppPreview({ participant }: { participant: Participant }) {
         <div className={styles.waHeader}>
           <span className={styles.waAvatar}>XV</span>
           <div>
-            <strong className={styles.waHeaderName}>XV de Amanda · Invitación oficial</strong>
+            <strong className={styles.waHeaderName}>{title} · Invitación oficial</strong>
             <small className={styles.waHeaderSub}>Cuenta comercial</small>
           </div>
         </div>
@@ -163,7 +170,7 @@ function WhatsAppPreview({ participant }: { participant: Participant }) {
               className={styles.waImage}
             />
             <div className={styles.waText}>
-              <strong>Invitación oficial — XV de Amanda</strong>
+              <strong>Invitación oficial — {title}</strong>
               <span>
                 Hola <strong>{participant.nombre_completo || 'querido(a) invitado(a)'}</strong>,
                 estás cordialmente invitado(a) a celebrar este momento especial.

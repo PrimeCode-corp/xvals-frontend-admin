@@ -9,6 +9,7 @@ import {
   cancelledParticipantsHandler,
   cancelledStatusHandler,
   createTestSession,
+  settingsHandlerWith,
   TEST_USER,
 } from '@/test/msw/handlers'
 import { server } from '@/test/msw/server'
@@ -230,5 +231,42 @@ describe('AppRouter · roles', () => {
 
     expect(await screen.findByText('Cargando permisos…')).toBeInTheDocument()
     expect(await screen.findByText('No tienes acceso a esta sección')).toBeInTheDocument()
+  })
+})
+
+describe('AppRouter · evento en el menú', () => {
+  const login = () => useAuthSessionStore.getState().login(createTestSession())
+
+  it('muestra el nombre de pila y la fecha del evento que manda la configuración', async () => {
+    server.use(
+      settingsHandlerWith({ nombre_quinceanera: 'Valentina Ríos', fecha_evento: '2027-01-01' }),
+    )
+    login()
+    renderAt('/')
+
+    const name = await screen.findByText('XV de Valentina')
+    // Sin corrimiento de día: el 1 de enero no pasa al 31 de diciembre
+    expect(name.parentElement).toHaveTextContent(/^XV de Valentina1 de enero, 2027$/)
+  })
+
+  it('sin fecha del evento, oculta esa línea', async () => {
+    server.use(settingsHandlerWith({ nombre_quinceanera: 'Valentina Ríos', fecha_evento: null }))
+    login()
+    renderAt('/')
+
+    const name = await screen.findByText('XV de Valentina')
+    // Solo el nombre: ni fecha ni separador suelto
+    expect(name.parentElement).toHaveTextContent(/^XV de Valentina$/)
+    expect(name.parentElement?.children).toHaveLength(1)
+  })
+
+  it('sin nombre de la quinceañera, muestra un título genérico', async () => {
+    server.use(settingsHandlerWith({ nombre_quinceanera: null, fecha_evento: '2026-12-21' }))
+    login()
+    renderAt('/')
+
+    // La fecha confirma que ya llegó la configuración
+    const date = await screen.findByText('21 de diciembre, 2026')
+    expect(date.parentElement).toHaveTextContent(/^XV años21 de diciembre, 2026$/)
   })
 })
