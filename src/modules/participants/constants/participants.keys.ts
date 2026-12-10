@@ -11,6 +11,8 @@ export const participantsKeys = {
   sendWhatsApp: () => [...participantsKeys.all, 'send-whatsapp'] as const,
   sendEmail: () => [...participantsKeys.all, 'send-email'] as const,
   exportExcel: () => [...participantsKeys.all, 'export-excel'] as const,
+  /** Catálogo de columnas que el usuario puede exportar. */
+  exportColumns: () => [...participantsKeys.all, 'export-columns'] as const,
   importExcel: () => [...participantsKeys.all, 'import-excel'] as const,
   requestMissingData: () => [...participantsKeys.all, 'request-missing-data'] as const,
   /** Historial de respuestas de un invitado (bajo `all`: se refresca con la lista). */

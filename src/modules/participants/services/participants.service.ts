@@ -11,9 +11,11 @@ import {
   enrollmentInfoSchema,
   type EnrollResult,
   enrollResultSchema,
+  type ExportColumn,
+  exportColumnsSchema,
   type IEnrollRequest,
+  type IExportRequest,
   type ImportFixRow,
-  type ImportMode,
   type ImportResult,
   type IRequestMissingDataRequest,
   type RequestMissingDataResult,
@@ -107,13 +109,27 @@ export const participantsService = {
     return noticeResultSchema.parse(data)
   },
 
+  /** Columnas que este usuario puede exportar, en el orden del Excel. */
+  async exportColumns(): Promise<ExportColumn[]> {
+    const { data } = await apiClient.get<unknown>('/invitados/exportar/columnas/')
+    return exportColumnsSchema.parse(data).columnas
+  },
+
   /**
-   * Excel (.xlsx) con las columnas de los campos activos. Con `onlyIncomplete`, solo los
-   * participantes con datos faltantes (`?incompletos=1`).
+   * Excel (.xlsx) con las columnas elegidas. Con `onlyIncomplete`, solo los participantes con datos
+   * faltantes (`incompletos=1`); con `status`, solo los de ese estado.
    */
-  async exportExcel(onlyIncomplete = false): Promise<{ blob: Blob; filename: string }> {
+  async exportExcel({
+    columns,
+    onlyIncomplete,
+    status,
+  }: IExportRequest): Promise<{ blob: Blob; filename: string }> {
     const response = await apiClient.get<Blob>('/invitados/exportar/', {
-      params: onlyIncomplete ? { incompletos: 1 } : undefined,
+      params: {
+        columnas: columns.join(','),
+        incompletos: onlyIncomplete ? 1 : undefined,
+        estado: status,
+      },
       responseType: 'blob',
       timeout: 60_000,
     })
@@ -128,10 +144,9 @@ export const participantsService = {
   },
 
   /** Importa participantes desde un Excel con el formato de la exportación. */
-  async importExcel(file: File, mode: ImportMode = 'registrar'): Promise<ImportResult> {
+  async importExcel(file: File): Promise<ImportResult> {
     const form = new FormData()
     form.append('archivo', file)
-    if (mode === 'completar') form.append('modo', 'completar')
     const { data } = await apiClient.post<unknown>('/invitados/importar/', form, {
       headers: { 'Content-Type': 'multipart/form-data' },
       timeout: 120_000,
@@ -140,10 +155,10 @@ export const participantsService = {
   },
 
   /** Reintenta las filas corregidas en el panel (las que no se pudieron importar). */
-  async importRows(rows: ImportFixRow[], mode: ImportMode = 'registrar'): Promise<ImportResult> {
+  async importRows(rows: ImportFixRow[]): Promise<ImportResult> {
     const { data } = await apiClient.post<unknown>(
       '/invitados/importar/',
-      mode === 'completar' ? { filas: rows, modo: 'completar' } : { filas: rows },
+      { filas: rows },
       { timeout: 120_000 },
     )
     return importResultSchema.parse(data)

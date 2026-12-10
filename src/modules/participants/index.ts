@@ -51,6 +51,7 @@ export type {
   ParticipantPass,
   ParticipantResponse,
   EnrollmentInfo,
+  ExportColumn,
   NoticeResult,
   CreateParticipantFormValues,
   EditParticipantFormValues,

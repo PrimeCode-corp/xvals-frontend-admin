@@ -1,4 +1,4 @@
-import { ChevronDown, FileSpreadsheet, FileUp, Loader2, UserPlus, Users } from 'lucide-react'
+import { FileSpreadsheet, FileUp, UserPlus, Users } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router'
 import { toast } from 'sonner'
@@ -8,16 +8,9 @@ import { usePermissions } from '@/modules/security'
 import { useAppSettings } from '@/modules/settings'
 import { PageHeader } from '@/shared/components/page-header'
 import { Button } from '@/shared/components/ui/button'
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from '@/shared/components/ui/dropdown-menu'
 import { copyToClipboard } from '@/shared/utils/clipboard'
 
 import { PARTICIPANT_STATUS } from '../../constants/participants.status'
-import { useExportParticipants } from '../../hooks/useExportParticipants'
 import { useParticipants } from '../../hooks/useParticipants'
 import { useRevertResponse } from '../../hooks/useRevertResponse'
 import { useSendParticipantEmail } from '../../hooks/useSendParticipantEmail'
@@ -37,6 +30,7 @@ import { DeleteParticipantDialog } from './components/DeleteParticipantDialog'
 import { DeleteParticipantsDialog } from './components/DeleteParticipantsDialog'
 import { EditParticipantDialog } from './components/EditParticipantDialog'
 import { EnrollParticipantDialog, type IEnrollTarget } from './components/EnrollParticipantDialog'
+import { ExportParticipantsDialog } from './components/ExportParticipantsDialog'
 import { ImportParticipantsDialog } from './components/ImportParticipantsDialog'
 import { InvitationPreviewDialog } from './components/InvitationPreviewDialog'
 import { ParticipantsTable } from './components/ParticipantsTable'
@@ -53,7 +47,6 @@ export function ParticipantsPage() {
   const update = useUpdateParticipant()
   const sendWhatsApp = useSendParticipantWhatsApp()
   const sendEmail = useSendParticipantEmail()
-  const exportExcel = useExportParticipants()
   const setOnlyIncomplete = useParticipantsFiltersStore(selectSetOnlyIncomplete)
   // Cliente: solo lectura (sin escribir, enviar ni exportar)
   const { can } = usePermissions()
@@ -71,6 +64,7 @@ export function ParticipantsPage() {
   }, [searchParams, setSearchParams, setOnlyIncomplete])
 
   const [createOpen, setCreateOpen] = useState(false)
+  const [exportOpen, setExportOpen] = useState(false)
   const [importOpen, setImportOpen] = useState(false)
   const [selected, setSelected] = useState<ReadonlySet<number>>(new Set())
   const [deleteSelectedOpen, setDeleteSelectedOpen] = useState(false)
@@ -164,35 +158,13 @@ export function ParticipantsPage() {
         actions={
           <>
             {canExport && (
-              <DropdownMenu>
-                <DropdownMenuTrigger
-                  render={
-                    <Button
-                      variant="outline"
-                      disabled={exportExcel.isPending || participants.length === 0}
-                    />
-                  }
-                >
-                  {exportExcel.isPending ? (
-                    <Loader2 className="animate-spin" />
-                  ) : (
-                    <FileSpreadsheet />
-                  )}
-                  {exportExcel.isPending ? 'Generando…' : 'Exportar Excel'}
-                  <ChevronDown />
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="end">
-                  <DropdownMenuItem onClick={() => exportExcel.mutate(false)}>
-                    Todos los participantes
-                  </DropdownMenuItem>
-                  <DropdownMenuItem
-                    disabled={!participants.some(hasMissingData)}
-                    onClick={() => exportExcel.mutate(true)}
-                  >
-                    Solo con datos faltantes
-                  </DropdownMenuItem>
-                </DropdownMenuContent>
-              </DropdownMenu>
+              <Button
+                variant="outline"
+                disabled={participants.length === 0}
+                onClick={() => setExportOpen(true)}
+              >
+                <FileSpreadsheet /> Exportar Excel
+              </Button>
             )}
             {canWrite && (
               <>
@@ -242,6 +214,12 @@ export function ParticipantsPage() {
       />
 
       <CreateParticipantDialog open={createOpen} onOpenChange={setCreateOpen} />
+      <ExportParticipantsDialog
+        open={exportOpen}
+        onOpenChange={setExportOpen}
+        participants={participants}
+        counts={summary.counts}
+      />
       <ImportParticipantsDialog open={importOpen} onOpenChange={setImportOpen} />
       <RequestMissingDataDialog target={requestTarget} onClose={() => setRequestTarget(null)} />
       <EditParticipantDialog

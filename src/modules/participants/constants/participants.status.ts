@@ -23,11 +23,16 @@ interface IStatusConfig {
   label: string
 }
 
-export const PARTICIPANT_STATUS: Record<ParticipantStatus, IStatusConfig> = {
-  confirmado: { tone: 'success', icon: CircleCheck, label: 'Confirmado' },
-  pendiente: { tone: 'warning', icon: Clock, label: 'Pendiente' },
-  rechazado: { tone: 'danger', icon: CircleX, label: 'No asistirá' },
-  cancelado: { tone: 'neutral', icon: Ban, label: 'Cancelado' },
+interface IParticipantStatusConfig extends IStatusConfig {
+  /** Cómo se nombra en una frase a todos los de este estado ("Todos los confirmados"). */
+  group: string
+}
+
+export const PARTICIPANT_STATUS: Record<ParticipantStatus, IParticipantStatusConfig> = {
+  confirmado: { tone: 'success', icon: CircleCheck, label: 'Confirmado', group: 'los confirmados' },
+  pendiente: { tone: 'warning', icon: Clock, label: 'Pendiente', group: 'los pendientes' },
+  rechazado: { tone: 'danger', icon: CircleX, label: 'No asistirá', group: 'los que no asistirán' },
+  cancelado: { tone: 'neutral', icon: Ban, label: 'Cancelado', group: 'los cancelados' },
 }
 
 export const DELIVERY_STATUS: Record<DeliveryStatus, IStatusConfig> = {

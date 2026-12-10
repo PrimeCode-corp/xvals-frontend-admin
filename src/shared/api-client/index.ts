@@ -2,6 +2,8 @@ import axios, { AxiosError, type InternalAxiosRequestConfig } from 'axios'
 
 import { env } from '@/shared/constants/env'
 
+import { unwrapBlobError } from './blob-error'
+
 export { getErrorMessage } from './get-error-message'
 export {
   getErrorResponseData,
@@ -93,6 +95,7 @@ apiClient.interceptors.request.use((config) => {
 apiClient.interceptors.response.use(
   (response) => response,
   async (error: unknown) => {
+    await unwrapBlobError(error)
     if (!(error instanceof AxiosError) || error.response?.status !== 401 || !error.config) {
       throw error
     }
