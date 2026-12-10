@@ -91,6 +91,22 @@ export const participantsStyles = {
   miniTable: cn('overflow-x-auto rounded-[10px] border'),
   message: cn('mt-3'),
   previewLinks: cn('mt-4 flex flex-wrap gap-2'),
+  // Exportación a Excel
+  exportStatus: cn('flex items-center gap-2 text-[13px] text-muted-foreground'),
+  exportScopes: cn('grid grid-cols-1 gap-2 sm:grid-cols-2'),
+  exportScope: cn(
+    'flex cursor-pointer items-center gap-2.5 rounded-lg border px-3 py-2.5 text-[13.5px] font-medium has-data-checked:border-primary has-data-checked:bg-accent has-data-disabled:cursor-not-allowed has-data-disabled:opacity-50',
+  ),
+  exportSummary: cn(
+    'mt-4 flex min-h-8 items-center justify-between gap-3 text-[13px] text-muted-foreground tabular-nums',
+  ),
+  exportGroups: cn(
+    'mt-1 flex max-h-[45vh] flex-col gap-4 overflow-y-auto rounded-lg border px-3 py-2.5',
+  ),
+  exportGroupHead: cn('flex items-center justify-between gap-3'),
+  exportColumns: cn('mt-1 grid grid-cols-1 gap-x-4 gap-y-2.5 sm:grid-cols-2'),
+  exportColumn: cn('flex cursor-pointer items-center gap-2.5 text-[13.5px]'),
+  exportBlocked: cn('mt-2.5 text-[13px] text-destructive'),
   // Importación desde Excel
   dialogImport: cn('sm:max-w-[1100px]'),
   importPicker: cn('flex flex-col gap-2.5'),

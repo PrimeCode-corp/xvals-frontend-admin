@@ -330,6 +330,33 @@ export const createParticipantFormSchema = getCreateParticipantFormSchema(
 )
 export const editParticipantFormSchema = getEditParticipantFormSchema(DEFAULT_PARTICIPANT_FIELDS)
 
+// Exportación a Excel
+
+/**
+ * Columna que el usuario puede exportar. El backend ya las filtra por rol y por Ajustes, y puede
+ * agregar más: `clave` es texto opaco.
+ */
+export const exportColumnSchema = z.object({
+  clave: z.string(),
+  /** Texto de la casilla. */
+  etiqueta: z.string(),
+  /** Encabezado en el Excel. */
+  titulo: z.string(),
+  /** Título de la sección que la agrupa. */
+  grupo: z.string(),
+  preseleccionada: z.boolean(),
+})
+
+export const exportColumnsSchema = z.object({ columnas: z.array(exportColumnSchema) })
+
+/** A quiénes: todos o solo los que tienen datos faltantes. */
+export const exportScopeSchema = z.enum(['todos', 'incompletos'])
+
+export const exportFormSchema = z.object({
+  alcance: exportScopeSchema,
+  columnas: z.array(z.string()).min(1, 'Marca al menos una columna'),
+})
+
 // Importación desde Excel (mismo formato que la exportación)
 
 /** Datos de una fila del Excel, como los devuelve el backend (los campos inactivos, en `null`). */
@@ -351,10 +378,6 @@ export const importResultSchema = z.object({
   ids_importados: z.array(z.number()),
   /** Ya registrados (mismo DNI, o mismo nombre y correo o celular): no se duplican. */
   omitidos: z.array(z.object({ fila: z.number(), datos: importRowDataSchema, motivo: z.string() })),
-  /** Modo "completar": participantes existentes a los que se les llenaron campos vacíos. */
-  completados: z
-    .array(z.object({ fila: z.number(), id: z.number(), campos: z.array(z.string()) }))
-    .nullish(),
   /** Filas que no se importaron, con el error de cada campo (o `general`) para corregirlas. */
   errores: z.array(
     z.object({
@@ -367,8 +390,7 @@ export const importResultSchema = z.object({
 
 /**
  * Corrección de las filas que no se importaron: las mismas reglas que el registro manual (correo
- * o celular, y el formato de lo que se llene). Los pases extra no dependen de Ajustes; son
- * opcionales en el tipo porque el modo "completar" no los lleva.
+ * o celular, y el formato de lo que se llene). Los pases extra no dependen de Ajustes.
  */
 export const getImportFixFormSchema = memoByFields((fields) =>
   z.object({
@@ -377,7 +399,7 @@ export const getImportFixFormSchema = memoByFields((fields) =>
         z.object({
           fila: z.number(),
           ...panelPersonFields(fields),
-          pases_asignados: pasesAsignadosTextSchema.optional(),
+          pases_asignados: pasesAsignadosTextSchema,
         }),
       ),
     ),
@@ -385,40 +407,6 @@ export const getImportFixFormSchema = memoByFields((fields) =>
 )
 
 export const importFixFormSchema = getImportFixFormSchema(DEFAULT_PARTICIPANT_FIELDS)
-
-/**
- * Modo "Completar datos faltantes": las filas solo llenan campos vacíos de participantes que ya
- * existen. No se exigen los obligatorios; solo lo que el backend necesita para encontrar al
- * participante (DNI, o nombre + apellido paterno + correo o celular) y el formato del DNI, el
- * correo y lo que se llene. Los nombres no tienen límite de largo (el backend no lo valida aquí).
- * Sin pases extra: el backend los ignora en este modo, así que el schema los descarta del envío.
- */
-export const IMPORT_IDENTIFY_MESSAGE =
-  'Para encontrar al participante, indica su DNI, o su nombre, apellido paterno y correo o celular.'
-
-export const getCompleteFixFormSchema = memoByFields((fields) => {
-  const filled = (value: unknown) => typeof value === 'string' && value.trim() !== ''
-  return z.object({
-    filas: z.array(
-      z
-        .object({
-          fila: z.number(),
-          ...panelPersonFields(fields),
-          nombres: z.string().trim(),
-          ap_paterno: z.string().trim(),
-        })
-        .refine(
-          (row) =>
-            (fields.dni.active && filled(row.dni)) ||
-            (filled(row.nombres) &&
-              filled(row.ap_paterno) &&
-              (filled(row.correo) || filled(row.telefono))),
-          // En la columna Nombres, que siempre se ve (el DNI puede estar inactivo)
-          { error: IMPORT_IDENTIFY_MESSAGE, path: ['nombres'], when: () => true },
-        ),
-    ),
-  })
-})
 
 // Pedir datos faltantes (POST /invitados/pedir-datos/)
 
@@ -649,6 +637,15 @@ export type CancelInvitationResult = z.infer<typeof cancelInvitationResultSchema
 export type DeleteManyResult = z.infer<typeof deleteManyResultSchema>
 export type CreateParticipantFormValues = z.infer<typeof createParticipantFormSchema>
 export type EditParticipantFormValues = z.infer<typeof editParticipantFormSchema>
+export type ExportColumn = z.infer<typeof exportColumnSchema>
+export type ExportFormValues = z.infer<typeof exportFormSchema>
+export interface IExportRequest {
+  /** Claves del catálogo. */
+  columns: string[]
+  onlyIncomplete: boolean
+  /** Solo los de este estado. Sin él, todos. */
+  status?: ParticipantStatus
+}
 export type ImportRowData = z.infer<typeof importRowDataSchema>
 export type ImportResult = z.infer<typeof importResultSchema>
 export type ImportFixFormValues = z.infer<typeof importFixFormSchema>
@@ -661,5 +658,3 @@ export interface IRequestMissingDataRequest {
   invitado_ids?: number[]
   canal: RequestDataChannel
 }
-/** `registrar`: crea los nuevos (por defecto). `completar`: solo llena campos vacíos de existentes. */
-export type ImportMode = 'registrar' | 'completar'
