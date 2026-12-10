@@ -5,6 +5,7 @@ import type { Delivery } from '@/modules/deliveries'
 import type { Invitation } from '@/modules/invitation'
 import type {
   EnrollmentInfo,
+  ExportColumn,
   NoticeResult,
   Participant,
   ParticipantResponse,
@@ -887,9 +888,114 @@ export const createParticipantInvalidPhoneHandler = http.post(apiUrl('/invitados
   HttpResponse.json({ telefono: ['Número de celular no válido.'] }, { status: 400 }),
 )
 
+// ---------- Exportación a Excel ----------
+
+const exportColumn = (
+  clave: string,
+  etiqueta: string,
+  grupo: string,
+  preseleccionada = false,
+): ExportColumn => ({ clave, etiqueta, titulo: etiqueta.toUpperCase(), grupo, preseleccionada })
+
+/** Lo que puede exportar un administrador: los datos del participante, todos preseleccionados. */
+export const TEST_EXPORT_COLUMNS: ExportColumn[] = [
+  exportColumn('dni', 'DNI', 'Datos del participante', true),
+  exportColumn('nombres', 'Nombres', 'Datos del participante', true),
+  exportColumn('ap_paterno', 'Apellido paterno', 'Datos del participante', true),
+  exportColumn('ap_materno', 'Apellido materno', 'Datos del participante', true),
+  exportColumn('correo', 'Correo', 'Datos del participante', true),
+  exportColumn('telefono', 'Celular', 'Datos del participante', true),
+  exportColumn('pases_asignados', 'Pases extra', 'Datos del participante', true),
+]
+
+/**
+ * El superadministrador recibe además las informativas, algunas preseleccionadas. Van en el orden del
+ * Excel: las de un mismo grupo no siempre llegan seguidas.
+ */
+export const TEST_EXPORT_COLUMNS_SUPERADMIN: ExportColumn[] = [
+  ...TEST_EXPORT_COLUMNS,
+  exportColumn('tipo_documento', 'Tipo de documento', 'Datos del participante'),
+  exportColumn('estado', 'Estado', 'Respuesta', true),
+  exportColumn('pases_totales', 'Pases totales', 'Respuesta'),
+  exportColumn('pases_confirmados', 'Pases confirmados', 'Respuesta'),
+  exportColumn('acompanantes', 'Acompañantes', 'Respuesta', true),
+  exportColumn('edad', 'Edad', 'Respuesta', true),
+  exportColumn('fecha_nacimiento', 'Fecha de nacimiento', 'Datos del participante'),
+  exportColumn('alergias', 'Alergias o restricciones', 'Respuesta'),
+  exportColumn('mensaje', 'Palabras para la quinceañera', 'Respuesta', true),
+  exportColumn('respondido_en', 'Fecha de respuesta', 'Respuesta'),
+  exportColumn('verificado_por', 'Respuesta verificada por', 'Respuesta'),
+  exportColumn('inscrito_por', 'Inscrito por', 'Respuesta'),
+  exportColumn('canal_preferido', 'Canal preferido', 'Respuesta'),
+  exportColumn('consentimiento', 'Consentimiento', 'Tutor y consentimiento', true),
+  exportColumn('consentimiento_en', 'Fecha del consentimiento', 'Tutor y consentimiento'),
+  exportColumn('tutor_nombre', 'Nombre del tutor', 'Tutor y consentimiento', true),
+  exportColumn('tutor_parentesco', 'Parentesco del tutor', 'Tutor y consentimiento', true),
+  exportColumn('tutor_dni', 'DNI del tutor', 'Tutor y consentimiento', true),
+  exportColumn('datos_faltantes', 'Datos faltantes', 'Otros'),
+  exportColumn('invitacion_bloqueada', 'Invitación bloqueada', 'Otros'),
+  exportColumn('envio_whatsapp', 'Último envío por WhatsApp', 'Envíos'),
+  exportColumn('envio_whatsapp_en', 'Fecha del último envío por WhatsApp', 'Envíos'),
+  exportColumn('envio_correo', 'Último envío por correo', 'Envíos'),
+  exportColumn('envio_correo_en', 'Fecha del último envío por correo', 'Envíos'),
+  exportColumn('ingreso_en', 'Ingreso al evento', 'Otros'),
+  exportColumn('enlace', 'Enlace de invitación', 'Otros'),
+  exportColumn('notas_internas', 'Notas internas', 'Otros'),
+  exportColumn('origen', 'Origen del registro', 'Otros'),
+  exportColumn('creado_en', 'Fecha de registro', 'Otros'),
+]
+
+/** Catálogo de columnas. `columns` se lee en cada petición (para simular que cambió). */
+export function exportColumnsHandlerWith(columns: () => ExportColumn[]) {
+  return http.get(apiUrl('/invitados/exportar/columnas/'), () =>
+    HttpResponse.json({ columnas: columns() }),
+  )
+}
+
+export const exportColumnsHandler = exportColumnsHandlerWith(() => TEST_EXPORT_COLUMNS)
+
+/** Falla el catálogo. Úsalo con `server.use(...)`. */
+export const exportColumnsErrorHandler = http.get(apiUrl('/invitados/exportar/columnas/'), () =>
+  HttpResponse.json({ error: 'No se pudo leer la configuración.' }, { status: 500 }),
+)
+
+/** Backend anterior, sin la ruta del catálogo. Úsalo con `server.use(...)`. */
+export const exportColumnsNotFoundHandler = http.get(apiUrl('/invitados/exportar/columnas/'), () =>
+  HttpResponse.html('<h1>Not Found</h1>', { status: 404 }),
+)
+
+/** Descarga del Excel. `onExport` recibe los parámetros de la petición. */
+export function exportParticipantsHandlerWith(onExport?: (params: URLSearchParams) => void) {
+  return http.get(apiUrl('/invitados/exportar/'), ({ request }) => {
+    onExport?.(new URL(request.url).searchParams)
+    return HttpResponse.arrayBuffer(new ArrayBuffer(8), {
+      headers: {
+        'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      },
+    })
+  })
+}
+
+export const exportParticipantsHandler = exportParticipantsHandlerWith()
+
+export const EXPORT_INVALID_COLUMNS_MESSAGE = 'Estas columnas ya no se pueden exportar: DNI.'
+
+/** Una columna ya no vale (Ajustes cambió con el diálogo abierto). Úsalo con `server.use(...)`. */
+export const exportInvalidColumnsHandler = http.get(apiUrl('/invitados/exportar/'), () =>
+  HttpResponse.json(
+    {
+      error: EXPORT_INVALID_COLUMNS_MESSAGE,
+      motivo: 'columnas_invalidas',
+      errores: { columnas: ['dni'] },
+    },
+    { status: 400 },
+  ),
+)
+
+// ---------- Importación desde Excel ----------
+
 interface IImportRetryBody {
   filas: Record<string, unknown>[]
-  modo?: string
 }
 
 const IMPORT_ROW_ERRORS = {
@@ -933,6 +1039,8 @@ export function importParticipantsHandlerWith({
             motivo: 'Ya hay un participante con este DNI.',
           },
         ],
+        // El backend aún manda esta clave (siempre vacía aquí); el panel no la usa
+        completados: [],
         errores: [
           {
             fila: 5,
@@ -959,6 +1067,7 @@ export function importParticipantsHandlerWith({
       importados: ok.length,
       ids_importados: ok.map((_, i) => 20 + i),
       omitidos: [],
+      completados: [],
       errores: [],
     })
   })
@@ -1439,6 +1548,8 @@ export const handlers = [
   participantsHandler,
   createParticipantHandler,
   updateParticipantHandler,
+  exportColumnsHandler,
+  exportParticipantsHandler,
   importParticipantsHandler,
   deleteParticipantsHandler,
   deliveriesHandler,

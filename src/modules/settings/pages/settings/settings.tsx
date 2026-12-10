@@ -101,8 +101,8 @@ export function SettingsPage({ incompleteParticipantsHref }: ISettingsPageProps)
             <span className={styles.missingRow}>
               <span>
                 {missingSummary} Mientras les falten, su invitación está bloqueada: no se les envía
-                y su enlace muestra que aún no está lista. Complétalos al editarlos, con la
-                importación "Completar datos faltantes" o pídeselos con "Pedir datos faltantes".
+                y su enlace muestra que aún no está lista. Complétalos al editarlos o pídeselos con
+                "Pedir datos faltantes".
               </span>
               {incompleteParticipantsHref && (
                 <Button

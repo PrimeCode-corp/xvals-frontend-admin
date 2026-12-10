@@ -1,24 +1,30 @@
-import { useMutation } from '@tanstack/react-query'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 
+import { parseApiError } from '@/shared/api-client'
 import { downloadBlob } from '@/shared/utils/download-file'
 
 import { participantsKeys } from '../constants/participants.keys'
+import { PARTICIPANT_STATUS } from '../constants/participants.status'
 import { participantsService } from '../services/participants.service'
+import type { IExportRequest } from '../types/participants.schemas'
 
-/** Descarga el Excel de participantes (columnas de los campos activos). `true`: solo los incompletos. */
+/** Descarga el Excel de participantes con las columnas elegidas. */
 export function useExportParticipants() {
+  const queryClient = useQueryClient()
+
   return useMutation({
     mutationKey: participantsKeys.exportExcel(),
-    mutationFn: (onlyIncomplete: boolean = false) =>
-      participantsService.exportExcel(onlyIncomplete),
-    onSuccess: ({ blob, filename }, onlyIncomplete) => {
+    mutationFn: (request: IExportRequest) => participantsService.exportExcel(request),
+    onSuccess: ({ blob, filename }, { onlyIncomplete, status }) => {
       downloadBlob(blob, filename)
-      toast.success(
-        onlyIncomplete
-          ? 'Excel de participantes con datos faltantes descargado'
-          : 'Excel de participantes descargado',
-      )
+      const group = status ? PARTICIPANT_STATUS[status].group : 'participantes'
+      toast.success(`Excel de ${group}${onlyIncomplete ? ' con datos faltantes' : ''} descargado`)
+    },
+    onError: (error) => {
+      // El catálogo cambió con el diálogo abierto (p. ej. un campo desactivado en Ajustes)
+      if (parseApiError(error)?.motivo !== 'columnas_invalidas') return
+      void queryClient.invalidateQueries({ queryKey: participantsKeys.exportColumns() })
     },
   })
 }
