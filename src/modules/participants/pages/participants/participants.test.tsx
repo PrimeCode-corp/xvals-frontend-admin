@@ -301,6 +301,27 @@ describe('ParticipantsPage', () => {
     expect(within(screen.getByRole('table')).getAllByRole('row')).toHaveLength(3)
   })
 
+  it('avisa, sin bloquear nada, cuando cerró el plazo para responder', async () => {
+    server.use(settingsHandlerWith({ fecha_limite_respuesta: '2026-01-10T18:00:00-05:00' }))
+    await renderPage()
+
+    expect(
+      await screen.findByText(
+        'Las respuestas de los invitados cerraron el 10 de enero de 2026, 6:00 p. m. (hora de Lima).',
+      ),
+    ).toBeInTheDocument()
+    expect(screen.getAllByRole('button', { name: 'Nuevo participante' })[0]).toBeEnabled()
+    expect(screen.getByRole('button', { name: 'Inscribir a Bruno Díaz' })).toBeEnabled()
+  })
+
+  it('sin aviso de plazo si aún está abierto o no hay fecha límite', async () => {
+    server.use(settingsHandlerWith({ fecha_limite_respuesta: '2999-01-10T18:00:00-05:00' }))
+    await renderPage()
+    await waitFor(() => expect(screen.getByLabelText('Buscar participantes')).toBeInTheDocument())
+
+    expect(screen.queryByText(/Las respuestas de los invitados cerraron/)).not.toBeInTheDocument()
+  })
+
   it('filtra por estado y por búsqueda', async () => {
     const { user } = await renderPage()
 

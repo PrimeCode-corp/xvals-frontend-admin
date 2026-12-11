@@ -6,9 +6,10 @@ export {
   useAppSettings,
   useEventInfo,
   useParticipantFields,
+  useResponseDeadline,
   useResponseFields,
 } from './hooks/useAppSettings'
-export type { IEventInfo } from './hooks/useAppSettings'
+export type { IEventInfo, IResponseDeadline } from './hooks/useAppSettings'
 export { useUpdateAppSettings } from './hooks/useUpdateAppSettings'
 
 // Constants
@@ -31,7 +32,12 @@ export {
   toPanelFields,
   toParticipantFields,
 } from './utils/participant-fields'
-export { eventTitle, formatEventDate, quinceaneraFirstName } from './utils/event-info'
+export {
+  eventTitle,
+  formatEventDate,
+  formatEventDateTime,
+  quinceaneraFirstName,
+} from './utils/event-info'
 
 // Schemas y tipos
 export {
@@ -40,6 +46,7 @@ export {
   responseFieldSchema,
   toggleableFieldSchema,
   fieldsSettingsFormSchema,
+  responseDeadlineFormSchema,
 } from './types/settings.schemas'
 export type {
   AppSettings,
@@ -48,6 +55,7 @@ export type {
   IFieldConfig,
   ParticipantFieldsConfig,
   ResponseField,
+  ResponseDeadlineFormValues,
   ResponseFieldsConfig,
   ToggleableField,
   UpdateAppSettingsRequest,

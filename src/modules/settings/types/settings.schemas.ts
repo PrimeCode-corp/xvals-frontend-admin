@@ -1,5 +1,7 @@
 import { z } from 'zod'
 
+import { DEADLINE_INPUT_PATTERN } from '../utils/response-deadline'
+
 /**
  * Campos del participante. En Ajustes se configuran todos menos el correo y el celular, que son
  * datos de contacto: los registra el anfitrión en el panel y el formulario del invitado no los pide.
@@ -64,6 +66,14 @@ export const appSettingsSchema = z
     nombre_quinceanera: z.string().nullish(),
     /** Fecha del evento (`YYYY-MM-DD`). Solo lectura; `null` si el evento no tiene fecha. */
     fecha_evento: z.string().nullish(),
+    /**
+     * Hasta cuándo los invitados pueden responder desde su enlace. ISO con el desfase de la zona
+     * del evento ("2026-12-20T18:00:00-05:00") o `null` (sin límite). El PATCH recibe la fecha y
+     * la hora sin desfase ("2026-12-20T18:00"), que el backend interpreta en la zona del evento.
+     */
+    fecha_limite_respuesta: z.string().nullish(),
+    /** Zona horaria del evento (IANA, "America/Lima"). Solo lectura; un backend anterior no la manda. */
+    zona_horaria: z.string().nullish(),
   })
   .transform(({ solicitar_dni, dni_activo, ...settings }) => ({
     ...settings,
@@ -85,12 +95,24 @@ export const fieldsSettingsFormSchema = z.object({
   mensaje_obligatorio: z.boolean(),
 })
 
+/** Fecha límite para responder: vacía = sin límite. Mismo formato que el `datetime-local`. */
+export const responseDeadlineFormSchema = z.object({
+  fecha_limite_respuesta: z.union([
+    z.literal(''),
+    z.string().regex(DEADLINE_INPUT_PATTERN, { error: 'Ingresa una fecha y una hora válidas' }),
+  ]),
+})
+
 export type ConfigurableField = z.infer<typeof configurableFieldSchema>
 export type ToggleableField = z.infer<typeof toggleableFieldSchema>
 export type ResponseField = z.infer<typeof responseFieldSchema>
 export type AppSettings = z.infer<typeof appSettingsSchema>
 export type FieldsSettingsFormValues = z.infer<typeof fieldsSettingsFormSchema>
-export type UpdateAppSettingsRequest = Partial<FieldsSettingsFormValues>
+export type ResponseDeadlineFormValues = z.infer<typeof responseDeadlineFormSchema>
+export type UpdateAppSettingsRequest = Partial<FieldsSettingsFormValues> & {
+  /** Sin desfase ("2026-12-20T18:00") o `null` para quitar el límite. */
+  fecha_limite_respuesta?: string | null
+}
 
 /** Estado efectivo de un campo: un campo inactivo nunca es obligatorio. */
 export interface IFieldConfig {
