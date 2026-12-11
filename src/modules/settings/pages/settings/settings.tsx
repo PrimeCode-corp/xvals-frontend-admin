@@ -37,6 +37,7 @@ import {
   PARTICIPANT_FIELD_NAMES,
   toFieldsSettingsFormValues,
 } from '../../utils/participant-fields'
+import { ResponseDeadlineCard } from './components/ResponseDeadlineCard'
 import { settingsStyles as styles } from './settings.styles'
 
 /** Correo y celular no se configuran: los registra el anfitrión y el invitado no los llena. */
@@ -137,6 +138,8 @@ export function SettingsPage({ incompleteParticipantsHref }: ISettingsPageProps)
           )}
         </CardContent>
       </Card>
+
+      {settings && <ResponseDeadlineCard settings={settings} />}
     </section>
   )
 }

@@ -22,6 +22,10 @@ export const settingsStyles = {
   // Segundo bloque: preguntas del formulario de confirmación
   section: cn('mt-6 flex flex-col gap-0.5 border-t pt-5 pb-2'),
   sectionTitle: cn('font-semibold text-foreground'),
+  // Fecha límite para responder
+  deadlineRow: cn('flex flex-wrap items-center gap-2'),
+  deadlineInput: cn('w-auto min-w-[220px]'),
+  deadlineStatus: cn('mb-4 flex flex-wrap items-center gap-2 text-[13px] text-muted-foreground'),
   missingRow: cn('flex flex-wrap items-center justify-between gap-3'),
   actions: cn('mt-4 flex justify-end gap-2.5'),
 } as const

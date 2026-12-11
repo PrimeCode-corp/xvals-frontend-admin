@@ -16,9 +16,19 @@ Configuración general del evento: qué datos del participante existen (Activo) 
 - **Formulario** (`fieldsSettingsFormSchema`, RHF): una sola tabla "Dato / Activo / Obligatorio". Nombres y apellido paterno: "Siempre" en las dos columnas (`ALWAYS_REQUIRED_FIELDS`). Apellido materno y DNI con ambos interruptores ("Obligatorio" en gris si no está activo). Correo y celular no aparecen en la tabla (`isContactField`). Nota general: "Activo: el dato existe y se pide… Obligatorio: el invitado no puede confirmar su asistencia sin él. En el panel solo necesitas su correo o celular (al menos uno): los registras tú y no se le piden al invitado…".
 - Si `faltantes.total > 0`, un aviso con "Ver" lleva a la lista filtrada (`incompleteParticipantsHref`, lo pasa el router) y explica que su invitación está bloqueada mientras les falten datos. La nota de la tabla avisa que marcar un dato como obligatorio bloquea la invitación de quienes no lo tengan.
 
+## Fecha límite para responder
+
+- Tarjeta "Plazo para responder" (`ResponseDeadlineCard`), debajo de los datos de los participantes, con su propio "Guardar fecha límite". Una sola fecha y hora para todo el evento; vacía = sin límite ("Quitar fecha").
+- `fecha_limite_respuesta` llega como ISO con el desfase de la zona del evento (`"2026-12-20T18:00:00-05:00"`) o `null`; `zona_horaria` (IANA, opcional) rotula la hora ("hora de Lima"; sin ella, "hora del evento").
+- El campo es un `datetime-local` y el PATCH manda la fecha y la hora sin desfase (`"2026-12-20T18:00"`) o `null`: el backend la interpreta en la zona del evento. Para mostrar y precargar se usa la hora escrita en el ISO (`toDeadlineInputValue`, `formatEventDateTime` → "20 de diciembre de 2026, 6:00 p. m."), nunca la zona del navegador.
+- Estado de lo guardado: "Abierto · Cierra el …" o "Cerrado · Cerró el …". "Cerrado" compara instantes (`isDeadlinePassed`). Al guardar una fecha que ya pasó en la zona del evento (`isDeadlineInputPassed`: escribe "ahora" en esa zona y compara textos) se pide confirmación: las respuestas se cierran de inmediato.
+- Después de la fecha el invitado no puede responder desde su enlace (ni sí ni no); quien ya respondió sigue viendo su confirmación. El panel no cambia: inscribir, cambiar estados y enviar siguen igual. Lo valida el backend.
+- El 400 `errores.fecha_limite_respuesta` se marca en el campo (y el toast global avisa).
+- `useResponseDeadline()` da `{ date, zone, closed }`: lo usa `participants` para avisar que el plazo cerró.
+
 ## API pública (`index.ts`)
 
-`SettingsPage`, `useAppSettings`, `useParticipantFields`, `useUpdateAppSettings`, `settingsKeys`, `SETTINGS_ROUTES`, `CONFIGURABLE_FIELDS`, `DEFAULT_PARTICIPANT_FIELDS`, `TOGGLEABLE_FIELDS`, `isToggleableField`, `PARTICIPANT_FIELD_NAMES`, `formatFieldNames`, `toParticipantFields`, `toPanelFields`, los schemas (`appSettingsSchema`, `configurableFieldSchema`, `fieldsSettingsFormSchema`) y sus tipos.
+`SettingsPage`, `useAppSettings`, `useResponseDeadline`, `formatEventDateTime`, `useParticipantFields`, `useUpdateAppSettings`, `settingsKeys`, `SETTINGS_ROUTES`, `CONFIGURABLE_FIELDS`, `DEFAULT_PARTICIPANT_FIELDS`, `TOGGLEABLE_FIELDS`, `isToggleableField`, `PARTICIPANT_FIELD_NAMES`, `formatFieldNames`, `toParticipantFields`, `toPanelFields`, los schemas (`appSettingsSchema`, `configurableFieldSchema`, `fieldsSettingsFormSchema`) y sus tipos.
 
 ## Preguntas del formulario de confirmación
 

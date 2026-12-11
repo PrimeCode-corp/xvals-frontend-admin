@@ -1,11 +1,12 @@
-import { FileSpreadsheet, FileUp, UserPlus, Users } from 'lucide-react'
+import { CalendarX, FileSpreadsheet, FileUp, UserPlus, Users } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router'
 import { toast } from 'sonner'
 
 import { buildInvitationUrl } from '@/modules/invitation'
 import { usePermissions } from '@/modules/security'
-import { useAppSettings } from '@/modules/settings'
+import { useAppSettings, useResponseDeadline } from '@/modules/settings'
+import { Callout } from '@/shared/components/callout'
 import { PageHeader } from '@/shared/components/page-header'
 import { Button } from '@/shared/components/ui/button'
 import { copyToClipboard } from '@/shared/utils/clipboard'
@@ -54,6 +55,7 @@ export function ParticipantsPage() {
   const canSend = can('deliveries.send')
   const canExport = can('participants.export')
   const { data: settings } = useAppSettings()
+  const deadline = useResponseDeadline()
   const [searchParams, setSearchParams] = useSearchParams()
 
   // Enlace desde Ajustes (`?incompletos=1`): activa el filtro y limpia la URL
@@ -179,6 +181,18 @@ export function ParticipantsPage() {
           </>
         }
       />
+
+      {/* Informativo: el plazo solo cierra el enlace público, no limita nada del panel */}
+      {deadline.closed && (
+        <Callout
+          tone="info"
+          icon={CalendarX}
+          title={`Las respuestas de los invitados cerraron el ${deadline.date} (${deadline.zone}).`}
+        >
+          Ya no pueden responder desde su enlace. Puedes seguir inscribiendo y cambiando estados
+          desde aquí.
+        </Callout>
+      )}
 
       <ParticipantsTable
         participants={participants}

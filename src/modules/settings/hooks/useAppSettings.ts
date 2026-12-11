@@ -3,13 +3,14 @@ import { useQuery } from '@tanstack/react-query'
 import { settingsKeys } from '../constants/settings.keys'
 import { settingsService } from '../services/settings.service'
 import type { ParticipantFieldsConfig, ResponseFieldsConfig } from '../types/settings.schemas'
-import { formatEventDate, quinceaneraFirstName } from '../utils/event-info'
+import { formatEventDate, formatEventDateTime, quinceaneraFirstName } from '../utils/event-info'
 import {
   DEFAULT_PARTICIPANT_FIELDS,
   DEFAULT_RESPONSE_FIELDS,
   toParticipantFields,
   toResponseFields,
 } from '../utils/participant-fields'
+import { isDeadlinePassed, timeZoneLabel } from '../utils/response-deadline'
 
 /** Configuración general del evento (`GET /configuracion/`). */
 export function useAppSettings() {
@@ -49,5 +50,26 @@ export function useEventInfo(): IEventInfo {
   return {
     firstName: quinceaneraFirstName(data?.nombre_quinceanera) || null,
     date: formatEventDate(data?.fecha_evento),
+  }
+}
+
+export interface IResponseDeadline {
+  /** Fecha y hora del evento ya formateadas ("20 de diciembre de 2026, 6:00 p. m."). `null` = sin límite. */
+  date: string | null
+  /** "hora de Lima" (o "hora del evento" si el backend no manda la zona). */
+  zone: string
+  /** El plazo ya pasó: los invitados no pueden responder desde su enlace. */
+  closed: boolean
+}
+
+/** Fecha límite para que los invitados respondan. Mientras carga, sin límite. */
+export function useResponseDeadline(): IResponseDeadline {
+  const { data } = useAppSettings()
+  const iso = data?.fecha_limite_respuesta
+  const date = formatEventDateTime(iso)
+  return {
+    date,
+    zone: timeZoneLabel(data?.zona_horaria),
+    closed: date !== null && isDeadlinePassed(iso),
   }
 }
