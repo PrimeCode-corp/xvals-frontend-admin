@@ -26,6 +26,7 @@ export const dashboardStyles = {
     'font-display text-[30px] leading-tight font-semibold text-foreground lining-nums tabular-nums',
   ),
   legendPercent: cn('ml-1 font-sans text-xs font-medium text-muted-foreground'),
+  legendGuests: cn('text-xs text-muted-foreground'),
   // Canales
   channelBlock: cn('not-first:mt-[18px]'),
   channelHeading: cn('flex items-center gap-2.5'),

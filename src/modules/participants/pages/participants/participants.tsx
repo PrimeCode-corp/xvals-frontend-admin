@@ -183,6 +183,7 @@ export function ParticipantsPage() {
       <ParticipantsTable
         participants={participants}
         counts={summary.counts}
+        passCounts={summary.passCounts}
         isLoading={isPending}
         isFetching={isFetching}
         onRefresh={() => void refetch()}

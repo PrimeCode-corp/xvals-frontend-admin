@@ -4,6 +4,11 @@ export function percent(part: number, total: number): number {
   return total ? Math.round((part / total) * 100) : 0
 }
 
+/** Pases extra de un grupo de invitados: cada uno lleva un pase de titular, el resto son extra. */
+export function extraPasses(passes: number, guests: number): number {
+  return passes - guests
+}
+
 export interface IChannelSummary {
   sent: number
   failed: number

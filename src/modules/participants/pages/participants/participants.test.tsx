@@ -275,6 +275,32 @@ describe('ParticipantsPage', () => {
     expect(await screen.findByRole('dialog')).toHaveTextContent('Editar participante')
   })
 
+  it('los filtros por estado cuentan pases (titular + extra), no invitados', async () => {
+    const [ana, bruno, carla] = TEST_PARTICIPANTS
+    server.use(
+      participantsHandlerWith([
+        { ...ana, pases_asignados: 0, pases_totales: 1, pases_confirmados: 1 },
+        { ...bruno, estado: 'confirmado', pases_asignados: 3, pases_totales: 4 },
+        { ...carla, estado: 'cancelado' },
+      ]),
+    )
+    const { user } = await renderPage()
+
+    const confirmed = screen.getByRole('button', { name: /^Confirmados\s*5$/ })
+    expect(confirmed).toHaveAccessibleDescription('5 pases · 2 invitados')
+    expect(screen.getByRole('button', { name: /^Todos\s*8$/ })).toHaveAccessibleDescription(
+      '8 pases · 3 invitados',
+    )
+    expect(screen.getByRole('button', { name: /^Pendientes\s*0$/ })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /^Cancelados\s*3$/ })).toHaveAccessibleDescription(
+      '3 pases · 1 invitado',
+    )
+
+    // La tabla sigue con una fila por invitado (más el encabezado)
+    await user.click(confirmed)
+    expect(within(screen.getByRole('table')).getAllByRole('row')).toHaveLength(3)
+  })
+
   it('filtra por estado y por búsqueda', async () => {
     const { user } = await renderPage()
 
