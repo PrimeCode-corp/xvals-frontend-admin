@@ -1,4 +1,4 @@
-import { LayoutDashboard, Percent, Ticket, UserCheck, UserPlus, Users } from 'lucide-react'
+import { Clock, LayoutDashboard, Percent, Ticket, UserCheck, UserPlus, Users } from 'lucide-react'
 import { Link } from 'react-router'
 
 import {
@@ -13,8 +13,9 @@ import { useSystemStatus } from '@/modules/system'
 import { PageHeader } from '@/shared/components/page-header'
 import { StatCard } from '@/shared/components/stat-card'
 import { Button } from '@/shared/components/ui/button'
+import { countLabel } from '@/shared/utils/count-label'
 
-import { percent } from '../../utils/dashboard-stats'
+import { extraPasses, percent } from '../../utils/dashboard-stats'
 import { ChannelsCard } from './components/ChannelsCard'
 import { LatestResponsesCard } from './components/LatestResponsesCard'
 import { QuickActionsCard } from './components/QuickActionsCard'
@@ -30,7 +31,11 @@ export function DashboardPage() {
   const { firstName } = useEventInfo()
 
   const summary = summarizeParticipants(participants)
-  const answered = summary.counts.confirmado + summary.counts.rechazado
+  const { counts, passCounts, totalPasses } = summary
+  const answered = counts.confirmado + counts.rechazado
+  const guestsLabel = (n: number) => countLabel(n, 'invitado', 'invitados')
+  const extraLabel = (passes: number, guests: number) =>
+    countLabel(extraPasses(passes, guests), 'pase extra', 'pases extra')
   const value = (n: number | string) => (isPending ? '—' : n)
 
   return (
@@ -51,17 +56,17 @@ export function DashboardPage() {
 
       <div className={styles.stats}>
         <StatCard
-          icon={Users}
-          label="Invitados"
-          value={value(summary.total)}
-          hint={`${summary.totalPasses} pases asignados`}
+          icon={Ticket}
+          label="Pases totales"
+          value={value(totalPasses)}
+          hint={`${guestsLabel(summary.total)} · ${extraLabel(totalPasses, summary.total)}`}
           tone="primary"
         />
         <StatCard
           icon={UserCheck}
-          label="Pases confirmados"
-          value={value(summary.confirmedPasses)}
-          hint={`${percent(summary.confirmedPasses, summary.totalPasses)}% de los pases asignados`}
+          label="Confirmados"
+          value={value(passCounts.confirmado)}
+          hint={`${guestsLabel(counts.confirmado)} · ${extraLabel(passCounts.confirmado, counts.confirmado)} · ${percent(passCounts.confirmado, totalPasses)}% del total`}
           tone="success"
         />
         <StatCard
@@ -72,10 +77,10 @@ export function DashboardPage() {
           tone="accent"
         />
         <StatCard
-          icon={Ticket}
+          icon={Clock}
           label="Pendientes"
-          value={value(summary.counts.pendiente)}
-          hint="Aún sin responder"
+          value={value(passCounts.pendiente)}
+          hint={`${guestsLabel(counts.pendiente)} sin responder · ${extraLabel(passCounts.pendiente, counts.pendiente)}`}
           tone="warning"
         />
       </div>

@@ -106,6 +106,7 @@ export const participantsStyles = {
   exportGroupHead: cn('flex items-center justify-between gap-3'),
   exportColumns: cn('mt-1 grid grid-cols-1 gap-x-4 gap-y-2.5 sm:grid-cols-2'),
   exportColumn: cn('flex cursor-pointer items-center gap-2.5 text-[13.5px]'),
+  exportNote: cn('mt-2.5 text-[13px] text-muted-foreground'),
   exportBlocked: cn('mt-2.5 text-[13px] text-destructive'),
   // Importación desde Excel
   dialogImport: cn('sm:max-w-[1100px]'),

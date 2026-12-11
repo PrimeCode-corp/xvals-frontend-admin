@@ -11,6 +11,7 @@ import { Dialog, DialogClose, DialogContent, DialogFooter } from '@/shared/compo
 import { RadioGroup, RadioGroupItem } from '@/shared/components/ui/radio-group'
 import { Spinner } from '@/shared/components/ui/spinner'
 
+import { EXTRA_PASSES_COLUMN_KEY } from '../../../constants/participants.export'
 import { PARTICIPANT_STATUS } from '../../../constants/participants.status'
 import { useExportColumns } from '../../../hooks/useExportColumns'
 import { useExportParticipants } from '../../../hooks/useExportParticipants'
@@ -136,6 +137,10 @@ function ExportForm({ columns, refreshing, participants, counts, onExported }: I
     blockedReason = 'Marca al menos una columna para poder exportar.'
   }
 
+  // Con algo que impide exportar, manda ese motivo
+  const includesBalance =
+    blockedReason === null && selected.some((c) => c.clave === EXTRA_PASSES_COLUMN_KEY)
+
   const toggle = (targets: ExportColumn[], value: boolean) => {
     const keys = new Set(targets.map((c) => c.clave))
     setValue(
@@ -220,6 +225,15 @@ function ExportForm({ columns, refreshing, participants, counts, onExported }: I
             </div>
           </div>
         ))}
+      </div>
+
+      {/* Siempre montado: así el lector de pantalla anuncia la línea cuando aparece */}
+      <div aria-live="polite">
+        {includesBalance && (
+          <p className={styles.exportNote}>
+            El archivo incluirá una hoja «Balance» con el total de pases por estado.
+          </p>
+        )}
       </div>
 
       {blockedReason && (

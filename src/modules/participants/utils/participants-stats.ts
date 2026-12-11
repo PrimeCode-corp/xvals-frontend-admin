@@ -17,10 +17,13 @@ export function confirmedExtraPasses(participant: Participant): number {
   return Math.max(0, confirmedPasses(participant) - 1)
 }
 
-/** Los cancelados solo cuentan en `counts` (los filtros de la tabla, que sí los lista). */
+/** Los cancelados solo cuentan en `counts` y `passCounts` (la tabla sí los lista). */
 export interface IParticipantsSummary {
   total: number
+  /** Invitados por estado. */
   counts: Record<ParticipantFilter, number>
+  /** Pases asignados (titular + extra) por estado: los filtros de la tabla y el Resumen. */
+  passCounts: Record<ParticipantFilter, number>
   totalPasses: number
   confirmedPasses: number
   sentWhatsApp: number
@@ -35,6 +38,13 @@ export function summarizeParticipants(participants: Participant[]): IParticipant
     rechazado: 0,
     cancelado: 0,
   }
+  const passCounts: Record<ParticipantFilter, number> = {
+    todos: 0,
+    confirmado: 0,
+    pendiente: 0,
+    rechazado: 0,
+    cancelado: 0,
+  }
   const active = activeParticipants(participants)
   let totalPasses = 0
   let confirmed = 0
@@ -43,6 +53,8 @@ export function summarizeParticipants(participants: Participant[]): IParticipant
 
   for (const p of participants) {
     counts[p.estado]++
+    passCounts[p.estado] += p.pases_totales
+    passCounts.todos += p.pases_totales
   }
   for (const p of active) {
     totalPasses += p.pases_totales
@@ -54,6 +66,7 @@ export function summarizeParticipants(participants: Participant[]): IParticipant
   return {
     total: active.length,
     counts,
+    passCounts,
     totalPasses,
     confirmedPasses: confirmed,
     sentWhatsApp,
