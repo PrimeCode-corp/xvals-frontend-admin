@@ -88,6 +88,44 @@ describe('ExportParticipantsDialog', () => {
     expect(exported).toEqual([{ columnas: 'dni,nombres,ap_paterno,ap_materno,telefono' }])
   })
 
+  describe('hoja «Balance»', () => {
+    const BALANCE_NOTE = 'El archivo incluirá una hoja «Balance» con el total de pases por estado.'
+
+    it('la anuncia mientras "Pases extra" esté marcada', async () => {
+      const { user, dialog } = await openDialog()
+      const extraPasses = await within(dialog).findByRole('checkbox', { name: 'Pases extra' })
+
+      expect(extraPasses).toBeChecked()
+      expect(within(dialog).getByText(BALANCE_NOTE)).toBeInTheDocument()
+
+      await user.click(extraPasses)
+      expect(within(dialog).queryByText(BALANCE_NOTE)).not.toBeInTheDocument()
+
+      await user.click(extraPasses)
+      expect(within(dialog).getByText(BALANCE_NOTE)).toBeInTheDocument()
+    })
+
+    it('no la anuncia si el catálogo no trae esa columna', async () => {
+      server.use(
+        exportColumnsHandlerWith(() =>
+          TEST_EXPORT_COLUMNS.filter((c) => c.clave !== 'pases_asignados'),
+        ),
+      )
+      const { dialog } = await openDialog()
+
+      expect(await within(dialog).findByText('6 de 6 columnas')).toBeInTheDocument()
+      expect(within(dialog).queryByText(BALANCE_NOTE)).not.toBeInTheDocument()
+    })
+
+    it('no la anuncia si no hay a quién exportar', async () => {
+      server.use(participantsHandlerWith([TEST_PARTICIPANTS[0]]))
+      const { dialog } = await openDialog(/^Pendientes/)
+
+      expect(await within(dialog).findByText(/No hay nadie entre/)).toBeInTheDocument()
+      expect(within(dialog).queryByText(BALANCE_NOTE)).not.toBeInTheDocument()
+    })
+  })
+
   it('exporta solo a quienes tienen datos faltantes', async () => {
     const { user, dialog } = await openDialog()
 

@@ -9,6 +9,8 @@ export interface ISegmentedOption<T extends string> {
   label: string
   icon?: LucideIcon
   count?: number
+  /** Aclara qué mide `count` (tooltip y descripción accesible). */
+  title?: string
 }
 
 interface ISegmentedControlProps<T extends string> {
@@ -38,8 +40,13 @@ export function SegmentedControl<T extends string>({
         if (selected) onChange(selected.value)
       }}
     >
-      {options.map(({ value: optionValue, label, icon: Icon, count }) => (
-        <ToggleGroupItem key={optionValue} value={optionValue} className={styles.item}>
+      {options.map(({ value: optionValue, label, icon: Icon, count, title }) => (
+        <ToggleGroupItem
+          key={optionValue}
+          value={optionValue}
+          title={title}
+          className={styles.item}
+        >
           {Icon && <Icon data-icon="inline-start" />}
           {label}
           {count !== undefined && <span className={styles.count}>{count}</span>}

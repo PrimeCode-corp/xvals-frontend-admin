@@ -35,6 +35,7 @@ import {
   TableHeader,
   TableRow,
 } from '@/shared/components/ui/table'
+import { countLabel } from '@/shared/utils/count-label'
 import { formatDateTime } from '@/shared/utils/format-date'
 import { paginate } from '@/shared/utils/paginate'
 
@@ -68,7 +69,10 @@ const COLUMNS = 7
 
 interface IParticipantsTableProps extends IParticipantActions {
   participants: Participant[]
+  /** Invitados por estado. */
   counts: Record<ParticipantFilter, number>
+  /** Pases (titular + extra) por estado: el número que muestran los filtros. */
+  passCounts: Record<ParticipantFilter, number>
   isLoading: boolean
   isFetching: boolean
   onRefresh: () => void
@@ -82,10 +86,16 @@ interface IParticipantsTableProps extends IParticipantActions {
   onDeleteSelected: () => void
 }
 
+/** Ej.: "5 pases · 2 invitados". */
+function passesTitle(passes: number, guests: number): string {
+  return `${countLabel(passes, 'pase', 'pases')} · ${countLabel(guests, 'invitado', 'invitados')}`
+}
+
 /** Tabla de invitados con búsqueda, filtro por estado y paginación. */
 export function ParticipantsTable({
   participants,
   counts,
+  passCounts,
   isLoading,
   isFetching,
   onRefresh,
@@ -116,6 +126,14 @@ export function ParticipantsTable({
   const { canWrite } = actions
   const columns = canWrite ? COLUMNS : COLUMNS - 1
 
+  /** El número son pases; el `title` aclara cuántos invitados (filas) hay detrás. */
+  const statusOption = (value: ParticipantFilter, label: string) => ({
+    value,
+    label,
+    count: passCounts[value],
+    title: passesTitle(passCounts[value], counts[value]),
+  })
+
   return (
     <Card className={styles.card}>
       <div className={styles.toolbar}>
@@ -136,13 +154,13 @@ export function ParticipantsTable({
           value={filter}
           onChange={setFilter}
           options={[
-            { value: 'todos', label: 'Todos', count: counts.todos },
-            { value: 'confirmado', label: 'Confirmados', count: counts.confirmado },
-            { value: 'pendiente', label: 'Pendientes', count: counts.pendiente },
-            { value: 'rechazado', label: 'No asistirán', count: counts.rechazado },
+            statusOption('todos', 'Todos'),
+            statusOption('confirmado', 'Confirmados'),
+            statusOption('pendiente', 'Pendientes'),
+            statusOption('rechazado', 'No asistirán'),
             // Solo si hay alguno (o si el filtro quedó puesto)
             ...(counts.cancelado > 0 || filter === 'cancelado'
-              ? [{ value: 'cancelado' as const, label: 'Cancelados', count: counts.cancelado }]
+              ? [statusOption('cancelado', 'Cancelados')]
               : []),
           ]}
         />

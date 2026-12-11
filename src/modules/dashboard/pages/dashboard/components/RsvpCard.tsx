@@ -10,18 +10,20 @@ import {
   CardTitle,
 } from '@/shared/components/ui/card'
 import { cn } from '@/shared/utils/cn'
+import { countLabel } from '@/shared/utils/count-label'
 
 import { RSVP_SEGMENTS } from '../../../constants/dashboard.constants'
 import { percent } from '../../../utils/dashboard-stats'
 import { dashboardStyles as styles } from '../dashboard.styles'
 
-/** Distribución de invitados según su respuesta. */
+/** Pases (titular + extra) según la respuesta de cada invitado. Sin cancelados. */
 export function RsvpCard({ summary }: { summary: IParticipantsSummary }) {
-  const { total, counts } = summary
+  const { totalPasses, counts, passCounts } = summary
 
   // Segmentos de la barra apilada: cada uno empieza donde termina el anterior (en %).
-  const visible = RSVP_SEGMENTS.filter((s) => counts[s.key])
-  const widthOf = (key: (typeof RSVP_SEGMENTS)[number]['key']) => (counts[key] / total) * 100
+  const visible = RSVP_SEGMENTS.filter((s) => passCounts[s.key])
+  const widthOf = (key: (typeof RSVP_SEGMENTS)[number]['key']) =>
+    (passCounts[key] / totalPasses) * 100
   const segments = visible.map((s, i) => ({
     ...s,
     x: visible.slice(0, i).reduce((sum, prev) => sum + widthOf(prev.key), 0),
@@ -34,10 +36,12 @@ export function RsvpCard({ summary }: { summary: IParticipantsSummary }) {
         <CardTitle>
           <PieChart /> Estado de confirmaciones
         </CardTitle>
-        <CardDescription>Distribución de invitados según su respuesta</CardDescription>
+        <CardDescription>
+          Pases (titular + extra) según la respuesta de cada invitado
+        </CardDescription>
       </CardHeader>
       <CardContent>
-        {total === 0 ? (
+        {totalPasses === 0 ? (
           <EmptyState
             icon={Inbox}
             title="Sin invitados todavía"
@@ -59,7 +63,7 @@ export function RsvpCard({ summary }: { summary: IParticipantsSummary }) {
                   height="100%"
                   className={styles.rsvpSegments[s.key]}
                 >
-                  <title>{`${s.label}: ${counts[s.key]} (${percent(counts[s.key], total)}%)`}</title>
+                  <title>{`${s.label}: ${countLabel(passCounts[s.key], 'pase', 'pases')} (${percent(passCounts[s.key], totalPasses)}%) · ${countLabel(counts[s.key], 'invitado', 'invitados')}`}</title>
                 </rect>
               ))}
             </svg>
@@ -71,8 +75,13 @@ export function RsvpCard({ summary }: { summary: IParticipantsSummary }) {
                     {s.label}
                   </span>
                   <span className={styles.legendValue}>
-                    {counts[s.key]}
-                    <small className={styles.legendPercent}>{percent(counts[s.key], total)}%</small>
+                    {passCounts[s.key]}
+                    <small className={styles.legendPercent}>
+                      {percent(passCounts[s.key], totalPasses)}%
+                    </small>
+                  </span>
+                  <span className={styles.legendGuests}>
+                    {countLabel(counts[s.key], 'invitado', 'invitados')}
                   </span>
                 </div>
               ))}
