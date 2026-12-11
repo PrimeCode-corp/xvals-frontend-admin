@@ -1448,6 +1448,8 @@ export const TEST_SETTINGS: AppSettings = {
   actualizado_en: '2026-11-30T12:00:00Z',
   nombre_quinceanera: 'Amanda Claribel',
   fecha_evento: '2026-12-21',
+  fecha_limite_respuesta: null,
+  zona_horaria: 'America/Lima',
 }
 
 /** Configuración con cambios. Úsalo con `server.use(...)`. */
@@ -1461,10 +1463,34 @@ export const settingsHandler = http.get(apiUrl('/configuracion/'), () =>
   HttpResponse.json(TEST_SETTINGS),
 )
 
-export const updateSettingsHandler = http.patch(apiUrl('/configuracion/'), async ({ request }) => {
-  const settings = { ...TEST_SETTINGS, ...((await request.json()) as Partial<AppSettings>) }
-  return HttpResponse.json(settings)
-})
+/**
+ * `PATCH /configuracion/` como el backend: la fecha límite llega sin desfase ("2026-12-20T18:00") y
+ * vuelve con el de la zona del evento (Lima, -05:00). `onBody` recibe lo enviado.
+ */
+export function updateSettingsHandlerWith(onBody?: (body: Record<string, unknown>) => void) {
+  return http.patch(apiUrl('/configuracion/'), async ({ request }) => {
+    const body = (await request.json()) as Record<string, unknown>
+    onBody?.(body)
+    const settings: Record<string, unknown> = { ...TEST_SETTINGS, ...body }
+    if (typeof body.fecha_limite_respuesta === 'string') {
+      settings.fecha_limite_respuesta = `${body.fecha_limite_respuesta}:00-05:00`
+    }
+    return HttpResponse.json(settings)
+  })
+}
+
+export const updateSettingsHandler = updateSettingsHandlerWith()
+
+/** Rechaza la fecha límite (400 con el error en el campo). Úsalo con `server.use(...)`. */
+export const updateSettingsInvalidDeadlineHandler = http.patch(apiUrl('/configuracion/'), () =>
+  HttpResponse.json(
+    {
+      error: 'Revisa los datos enviados.',
+      errores: { fecha_limite_respuesta: ['Formato de fecha no válido.'] },
+    },
+    { status: 400 },
+  ),
+)
 
 /** Configuración sin DNI. Úsalo con `server.use(...)`. */
 export const settingsWithoutDniHandler = settingsHandlerWith({ dni_activo: false })
