@@ -17,6 +17,9 @@ export const ROLE_CAPABILITIES = {
   'seating.view': ALL,
   /** Crear, editar y eliminar mesas; sentar, mover o quitar invitados. */
   'seating.write': OPERATORS,
+  'attendance.view': ALL,
+  /** Registrar, corregir y deshacer el ingreso de los invitados en la puerta. */
+  'attendance.write': OPERATORS,
   'deliveries.view': ALL,
   /** Envío individual (fila, vista previa) y masivo. */
   'deliveries.send': OPERATORS,

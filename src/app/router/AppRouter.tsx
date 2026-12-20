@@ -3,6 +3,7 @@ import { BrowserRouter, Route, Routes } from 'react-router'
 import { MainLayout } from '@/app/layouts/MainLayout'
 import { NotFoundPage } from '@/app/pages/not-found'
 import { API_REFERENCE_ROUTES, ApiReferencePage } from '@/modules/api-reference'
+import { ATTENDANCE_ROUTES, AttendancePage } from '@/modules/attendance'
 import {
   AUTH_ROUTES,
   ForgotPasswordPage,
@@ -56,6 +57,14 @@ export function AppRouter() {
               element={
                 <RequirePermission capability="participants.view">
                   <ParticipantsPage />
+                </RequirePermission>
+              }
+            />
+            <Route
+              path={ATTENDANCE_ROUTES.PAGE}
+              element={
+                <RequirePermission capability="attendance.view">
+                  <AttendancePage />
                 </RequirePermission>
               }
             />
