@@ -1,5 +1,6 @@
 import { zodResolver } from '@hookform/resolvers/zod'
 import { Ban, CircleCheck, UserRoundPen } from 'lucide-react'
+import type { FormEvent } from 'react'
 import { useForm } from 'react-hook-form'
 
 import { useParticipantFields } from '@/modules/settings'
@@ -49,8 +50,15 @@ function toFormValues(p: Participant): EditParticipantFormValues {
     pases_asignados: p.pases_asignados,
     estado: p.estado === 'cancelado' ? 'pendiente' : p.estado,
     pases_confirmados: p.estado === 'cancelado' ? 0 : (p.pases_confirmados ?? 0),
+    edad: p.edad != null ? String(p.edad) : '',
     notas_internas: p.notas_internas ?? '',
   }
+}
+
+/** Deja solo dígitos mientras se escribe (edad). Se ejecuta antes del `onChange` de RHF. */
+function keepAgeDigits(event: FormEvent<HTMLInputElement>) {
+  const input = event.currentTarget
+  input.value = input.value.replace(/\D/g, '').slice(0, 3)
 }
 
 interface IEditParticipantDialogProps {
@@ -94,6 +102,8 @@ function EditParticipantForm({ participant, onDone, canSend }: IEditParticipantF
   const cancelled = participant.estado === 'cancelado'
   // Sin inscripción no se puede pasar a confirmado desde aquí (el backend lo rechaza)
   const confirmBlocked = participant.estado !== 'confirmado' && needsEnrollment(participant)
+  // Solo a un confirmado con su inscripción (lo decide el backend, no el estado de la fila)
+  const ageEditable = participant.puede_editar_edad === true
   const fields = useParticipantFields()
 
   const {
@@ -103,19 +113,21 @@ function EditParticipantForm({ participant, onDone, canSend }: IEditParticipantF
     formState: { errors },
   } = useForm<EditParticipantFormValues>({
     // Schema según los campos activos de Ajustes; solo exige correo o celular (memoizado)
-    resolver: zodResolver(getEditParticipantFormSchema(fields)),
+    resolver: zodResolver(getEditParticipantFormSchema(fields, ageEditable)),
     defaultValues: toFormValues(participant),
   })
 
   const onSubmit = (values: EditParticipantFormValues) => {
-    const { estado, pases_confirmados, ...data } = values
+    const { estado, pases_confirmados, edad, ...data } = values
     const { avisar, canal } = notice.getValues()
+    // La edad solo viaja si se corrigió: el backend la cambia en su respuesta vigente
+    const age = ageEditable && Number(edad) !== participant.edad ? { edad: Number(edad) } : {}
     update.mutate(
       {
         id: participant.id,
         // Un cancelado solo cambia de estado al reactivar su invitación
         payload: omitInactiveFields(
-          cancelled ? data : { ...data, estado, pases_confirmados },
+          cancelled ? data : { ...data, estado, pases_confirmados, ...age },
           fields,
         ),
         noticeChannel: avisar ? canal : undefined,
@@ -195,6 +207,23 @@ function EditParticipantForm({ participant, onDone, canSend }: IEditParticipantF
                   <FieldDescription>Hasta titular + pases extra</FieldDescription>
                   <FieldError errors={[errors.pases_confirmados]} />
                 </Field>
+
+                {ageEditable && (
+                  <Field data-invalid={!!errors.edad} className={styles.span2}>
+                    <FieldLabel htmlFor="edit_edad">Edad</FieldLabel>
+                    <Input
+                      id="edit_edad"
+                      inputMode="numeric"
+                      autoComplete="off"
+                      maxLength={3}
+                      aria-invalid={!!errors.edad}
+                      onInput={keepAgeDigits}
+                      {...register('edad')}
+                    />
+                    <FieldDescription>La que dio al confirmar</FieldDescription>
+                    <FieldError errors={[errors.edad]} />
+                  </Field>
+                )}
               </>
             )}
 
