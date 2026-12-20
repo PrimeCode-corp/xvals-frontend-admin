@@ -14,6 +14,9 @@ export const ROLE_CAPABILITIES = {
   /** Crear, editar, eliminar, importar, cambiar o limpiar respuestas y pedir datos. */
   'participants.write': OPERATORS,
   'participants.export': OPERATORS,
+  'seating.view': ALL,
+  /** Crear, editar y eliminar mesas; sentar, mover o quitar invitados. */
+  'seating.write': OPERATORS,
   'deliveries.view': ALL,
   /** Envío individual (fila, vista previa) y masivo. */
   'deliveries.send': OPERATORS,

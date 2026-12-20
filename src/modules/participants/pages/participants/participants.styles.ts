@@ -38,6 +38,8 @@ export const participantsStyles = {
   // Destaca la cantidad de pases extra; los confirmados van atenuados
   passesNumbers: cn('font-medium text-faint tabular-nums'),
   passesTotal: cn('font-semibold text-foreground'),
+  // Número de mesa del invitado
+  tableNumber: cn('font-semibold text-foreground tabular-nums'),
   channelLine: cn('inline-flex items-center gap-1'),
   actionsCell: cn('text-right'),
   rowActions: cn('inline-flex items-center justify-end gap-0.5'),

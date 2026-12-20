@@ -17,6 +17,7 @@ import { DELIVERIES_ROUTES, DeliveriesPage } from '@/modules/deliveries'
 import { INTEGRATIONS_ROUTES, IntegrationsPage } from '@/modules/integrations'
 import { INVITATION_ROUTES, InvitationPage } from '@/modules/invitation'
 import { PARTICIPANTS_ROUTES, ParticipantsPage } from '@/modules/participants'
+import { SEATING_ROUTES, SeatingPage } from '@/modules/seating'
 import { SECURITY_ROUTES, SecurityPage } from '@/modules/security'
 import { SETTINGS_ROUTES, SettingsPage } from '@/modules/settings'
 
@@ -55,6 +56,14 @@ export function AppRouter() {
               element={
                 <RequirePermission capability="participants.view">
                   <ParticipantsPage />
+                </RequirePermission>
+              }
+            />
+            <Route
+              path={SEATING_ROUTES.PAGE}
+              element={
+                <RequirePermission capability="seating.view">
+                  <SeatingPage />
                 </RequirePermission>
               }
             />

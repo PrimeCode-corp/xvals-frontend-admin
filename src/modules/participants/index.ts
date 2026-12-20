@@ -49,6 +49,7 @@ export type {
   DeliveryStatus,
   LastDelivery,
   ParticipantPass,
+  ParticipantTable,
   ParticipantResponse,
   EnrollmentInfo,
   ExportColumn,
