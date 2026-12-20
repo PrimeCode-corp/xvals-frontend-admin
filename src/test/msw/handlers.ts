@@ -10,6 +10,7 @@ import type {
   Participant,
   ParticipantResponse,
 } from '@/modules/participants'
+import type { SeatingTable } from '@/modules/seating'
 import type { Account, ActiveSession, ManagedUser } from '@/modules/security'
 import type { AppSettings } from '@/modules/settings'
 import type { SystemStatus } from '@/modules/system'
@@ -1572,8 +1573,192 @@ export const testWabaHandler = http.post(apiUrl('/waba/test/'), async ({ request
   })
 })
 
+// ---------- Mesas ----------
+
+/** Mesa 1 "Familia" (3 asientos): Ana, confirmada, y Carla, que no asistirá. Mesa 2, vacía. */
+export const TEST_TABLES: SeatingTable[] = [
+  {
+    id: 1,
+    numero: 1,
+    nombre: 'Familia',
+    capacidad: 3,
+    ocupados: 2,
+    disponibles: 1,
+    confirmados: 1,
+  },
+  { id: 2, numero: 2, nombre: '', capacidad: 10, ocupados: 0, disponibles: 10, confirmados: 0 },
+]
+
+/** A qué mesa va cada invitado de `TEST_PARTICIPANTS` (Bruno, pendiente, no tiene). */
+const TEST_SEATS: Record<number, number> = { 1: 1, 3: 1 }
+
+const tableNotFound = () =>
+  HttpResponse.json({ error: 'La mesa no existe.', motivo: 'mesa_no_encontrada' }, { status: 404 })
+
+/**
+ * Mesas con estado en memoria, como el backend: `GET/POST /mesas/`, `PATCH/DELETE /mesas/:id/`,
+ * `POST /mesas/asignar/` y la lista de invitados con su `mesa`. Cada llamada parte de
+ * `TEST_TABLES`. Úsalo con `server.use(...seatingHandlers())`.
+ */
+export function seatingHandlers({
+  tables: initialTables = TEST_TABLES,
+  participants = TEST_PARTICIPANTS,
+  seats: initialSeats = TEST_SEATS,
+}: {
+  tables?: SeatingTable[]
+  participants?: Participant[]
+  seats?: Record<number, number>
+} = {}) {
+  let tables = initialTables.map((t) => ({
+    id: t.id,
+    numero: t.numero,
+    nombre: t.nombre,
+    capacidad: t.capacidad,
+  }))
+  let seats: Record<number, number> = { ...initialSeats }
+  let nextId = Math.max(0, ...tables.map((t) => t.id)) + 1
+
+  const seatedAt = (tableId: number) => participants.filter((p) => seats[p.id] === tableId)
+  const withOccupancy = (table: (typeof tables)[number]): SeatingTable => {
+    const seated = seatedAt(table.id)
+    return {
+      ...table,
+      ocupados: seated.length,
+      disponibles: Math.max(table.capacidad - seated.length, 0),
+      confirmados: seated.filter((p) => p.estado === 'confirmado').length,
+    }
+  }
+  const invalid = (errores: Record<string, string[]>) =>
+    HttpResponse.json({ error: 'Revisa los datos de la mesa.', errores }, { status: 400 })
+
+  return [
+    http.get(apiUrl('/mesas/'), () =>
+      HttpResponse.json([...tables].sort((a, b) => a.numero - b.numero).map(withOccupancy)),
+    ),
+    http.get(apiUrl('/invitados/'), () =>
+      HttpResponse.json(
+        participants.map((p) => {
+          const table = tables.find((t) => t.id === seats[p.id])
+          return {
+            ...p,
+            mesa: table ? { id: table.id, numero: table.numero, nombre: table.nombre } : null,
+          }
+        }),
+      ),
+    ),
+    http.post(apiUrl('/mesas/'), async ({ request }) => {
+      const body = (await request.json()) as Partial<SeatingTable>
+      const numero = body.numero ?? Math.max(0, ...tables.map((t) => t.numero)) + 1
+      if (tables.some((t) => t.numero === numero)) {
+        return invalid({ numero: [`Ya existe la mesa ${numero}.`] })
+      }
+      const table = {
+        id: nextId++,
+        numero,
+        nombre: body.nombre ?? '',
+        capacidad: body.capacidad ?? 10,
+      }
+      tables = [...tables, table]
+      return HttpResponse.json(withOccupancy(table), { status: 201 })
+    }),
+    http.patch(apiUrl('/mesas/:id/'), async ({ params, request }) => {
+      const table = tables.find((t) => t.id === Number(params.id))
+      if (!table) return tableNotFound()
+      const body = (await request.json()) as Partial<SeatingTable>
+      if (
+        body.numero !== undefined &&
+        tables.some((t) => t.id !== table.id && t.numero === body.numero)
+      ) {
+        return invalid({ numero: [`Ya existe la mesa ${body.numero}.`] })
+      }
+      const seated = seatedAt(table.id).length
+      if (body.capacidad !== undefined && body.capacidad < seated) {
+        return invalid({
+          capacidad: [
+            `La mesa ya tiene ${seated} invitado(s): quita algunos antes de reducir la capacidad.`,
+          ],
+        })
+      }
+      const updated = {
+        ...table,
+        numero: body.numero ?? table.numero,
+        nombre: body.nombre ?? table.nombre,
+        capacidad: body.capacidad ?? table.capacidad,
+      }
+      tables = tables.map((t) => (t.id === table.id ? updated : t))
+      return HttpResponse.json(withOccupancy(updated))
+    }),
+    http.delete(apiUrl('/mesas/:id/'), ({ params }) => {
+      const id = Number(params.id)
+      if (!tables.some((t) => t.id === id)) return tableNotFound()
+      const liberados = seatedAt(id).length
+      tables = tables.filter((t) => t.id !== id)
+      seats = Object.fromEntries(Object.entries(seats).filter(([, tableId]) => tableId !== id))
+      return HttpResponse.json({ liberados })
+    }),
+    http.post(apiUrl('/mesas/asignar/'), async ({ request }) => {
+      const { mesa, invitado_ids: ids } = (await request.json()) as {
+        mesa: number | null
+        invitado_ids: number[]
+      }
+      const changing = ids.filter((id) => (seats[id] ?? null) !== mesa)
+      const result = {
+        mesa,
+        asignados: changing.length,
+        movidos: mesa === null ? 0 : changing.filter((id) => seats[id] !== undefined).length,
+        sin_cambio: ids.length - changing.length,
+      }
+      if (mesa === null) {
+        seats = Object.fromEntries(
+          Object.entries(seats).filter(([id]) => !ids.includes(Number(id))),
+        )
+        return HttpResponse.json(result)
+      }
+      const table = tables.find((t) => t.id === mesa)
+      if (!table) return tableNotFound()
+      const { capacidad, ocupados, disponibles } = withOccupancy(table)
+      if (changing.length > disponibles) {
+        return HttpResponse.json(
+          {
+            motivo: 'mesa_llena',
+            error: `La mesa ${table.numero} no tiene asientos libres.`,
+            capacidad,
+            ocupados,
+            disponibles,
+          },
+          { status: 409 },
+        )
+      }
+      seats = { ...seats, ...Object.fromEntries(changing.map((id) => [id, mesa])) }
+      return HttpResponse.json(result)
+    }),
+  ]
+}
+
+/** Lista de mesas fija (por defecto, vacía: las demás páginas no dependen de ellas). */
+export function tablesHandlerWith(tables: SeatingTable[]) {
+  return http.get(apiUrl('/mesas/'), () => HttpResponse.json(tables))
+}
+
+export const tablesHandler = tablesHandlerWith([])
+
+/** `POST /mesas/asignar/` con la mesa ya llena (otra sesión la ocupó). Úsalo con `server.use(...)`. */
+export const assignTableFullHandler = http.post(apiUrl('/mesas/asignar/'), () =>
+  HttpResponse.json(
+    {
+      motivo: 'mesa_llena',
+      error: 'La mesa 1 no tiene asientos libres.',
+      capacidad: 3,
+      ocupados: 3,
+      disponibles: 0,
+    },
+    { status: 409 },
+  ),
+)
+
 /** Handlers por defecto: el camino feliz. Los casos de error se sobrescriben por test. */
 export const handlers = [
+  tablesHandler,
   loginSuccessHandler,
   verifyTwoFactorHandler,
   resendTwoFactorHandler,

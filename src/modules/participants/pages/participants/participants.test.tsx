@@ -96,6 +96,24 @@ describe('ParticipantsPage', () => {
     expect(within(table).getByText('No asistirá')).toBeInTheDocument()
   })
 
+  it('muestra la mesa de cada invitado, o que no tiene', async () => {
+    const [ana, bruno] = TEST_PARTICIPANTS
+    server.use(
+      participantsHandlerWith([
+        { ...ana, mesa: { id: 7, numero: 12, nombre: 'Familia' } },
+        { ...bruno, mesa: null },
+      ]),
+    )
+    await renderPage()
+
+    const table = screen.getByRole('table')
+    expect(within(table).getByRole('columnheader', { name: 'Mesa' })).toBeInTheDocument()
+    const anaRow = within(table).getByRole('row', { name: /Ana Torres/ })
+    expect(within(anaRow).getByTitle('Mesa 12 · Familia')).toHaveTextContent('Mesa 12')
+    const brunoRow = within(table).getByRole('row', { name: /Bruno Díaz/ })
+    expect(within(brunoRow).getByText('Sin mesa')).toBeInTheDocument()
+  })
+
   it('marca a quienes les faltan datos y los filtra con "Datos incompletos"', async () => {
     const { user } = await renderPage()
 
