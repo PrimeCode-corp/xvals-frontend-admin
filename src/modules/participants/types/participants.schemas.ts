@@ -59,6 +59,13 @@ export const participantSchema = z
     consentimiento: z.boolean().nullish(),
     consentimiento_en: z.string().nullish(),
     mensaje_para_quinceanera: z.string().nullish(),
+    /** La que dio al confirmar (sale de su respuesta vigente); `null` si no ha confirmado. */
+    edad: z.number().nullish(),
+    /**
+     * Se le puede corregir la edad al editarlo: está confirmado con su inscripción. Lo decide el
+     * backend; con uno anterior no llega y el campo no se muestra.
+     */
+    puede_editar_edad: z.boolean().nullish(),
     pases: z.array(participantPassSchema).nullish(),
     /**
      * Obligatorios del formulario del invitado que le faltan a quien ya confirmó. Lo calcula el
@@ -303,7 +310,30 @@ export const getCreateParticipantFormSchema = memoByFields((fields) =>
 /** Estados que se pueden asignar desde el panel. */
 export const editableParticipantStatusSchema = participantStatusSchema.exclude(['cancelado'])
 
-export const getEditParticipantFormSchema = memoByFields((fields) =>
+export const MAX_AGE = 120
+
+/**
+ * Edad al editar, como texto. Solo se valida si el formulario la muestra (`puede_editar_edad`): de
+ * 1 a 120. El mínimo de 14 para quien confirmó sin tutor lo responde el backend (400 en `edad`).
+ */
+function edadFieldSchema(editable: boolean) {
+  if (!editable) return inactiveFieldSchema
+  return z
+    .string()
+    .trim()
+    .min(1, 'Ingresa la edad')
+    .refine((value) => /^\d{1,3}$/.test(value) && Number(value) >= 1 && Number(value) <= MAX_AGE, {
+      error: `La edad debe estar entre 1 y ${MAX_AGE}`,
+    })
+}
+
+interface IEditFormRules {
+  fields: ParticipantFieldsConfig
+  /** `puede_editar_edad` del participante. */
+  ageEditable: boolean
+}
+
+const editParticipantFormSchemaFor = memoByFields(({ fields, ageEditable }: IEditFormRules) =>
   requireContact(
     z
       .object({
@@ -314,6 +344,7 @@ export const getEditParticipantFormSchema = memoByFields((fields) =>
           .number({ error: 'Ingresa un número' })
           .int()
           .min(0, 'No puede ser negativo'),
+        edad: edadFieldSchema(ageEditable),
         notas_internas: z.string(),
       })
       // Total = titular + pases extra
@@ -323,6 +354,11 @@ export const getEditParticipantFormSchema = memoByFields((fields) =>
       }),
   ),
 )
+
+/** `ageEditable`: el formulario muestra la edad (el backend manda `puede_editar_edad`). */
+export function getEditParticipantFormSchema(fields: ParticipantFieldsConfig, ageEditable = false) {
+  return editParticipantFormSchemaFor({ fields, ageEditable })
+}
 
 /** Con la configuración por defecto (todo activo): solo exigen el correo o el celular. */
 export const createParticipantFormSchema = getCreateParticipantFormSchema(
@@ -475,7 +511,6 @@ export const enrollmentInfoSchema = z.object({
   puede_inscribir: z.boolean().nullish(),
 })
 
-export const MAX_AGE = 120
 export const MAX_ALLERGIES_LENGTH = 120
 export const MAX_MESSAGE_LENGTH = 150
 
@@ -602,7 +637,10 @@ type InactiveOmitted<T> = Omit<T, 'ap_materno' | 'dni'> &
   Partial<Pick<T, ('ap_materno' & keyof T) | ('dni' & keyof T)>>
 
 export type CreateParticipantRequest = InactiveOmitted<z.infer<typeof createParticipantFormSchema>>
-export type UpdateParticipantRequest = Partial<z.infer<typeof editParticipantFormSchema>>
+/** `edad` va como número y solo si se corrigió (el backend la cambia en la respuesta vigente). */
+export type UpdateParticipantRequest = Partial<
+  Omit<z.infer<typeof editParticipantFormSchema>, 'edad'> & { edad: number }
+>
 
 export type ParticipantStatus = z.infer<typeof participantStatusSchema>
 export type EditableParticipantStatus = z.infer<typeof editableParticipantStatusSchema>

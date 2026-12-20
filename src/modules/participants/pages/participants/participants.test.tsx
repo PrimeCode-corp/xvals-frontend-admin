@@ -32,6 +32,8 @@ import {
   TEST_PARTICIPANTS,
   updateCancelledParticipantHandler,
   updateNotEnrolledHandler,
+  updateParticipantHandlerWith,
+  updateParticipantUnderAgeHandler,
 } from '@/test/msw/handlers'
 import { server } from '@/test/msw/server'
 import { renderWithProviders } from '@/test/render'
@@ -1369,6 +1371,61 @@ describe('ParticipantsPage · inscripción desde el panel', () => {
     await user.click(screen.getByRole('button', { name: 'Editar datos de Ana Torres' }))
     dialog = await screen.findByRole('dialog')
     expect(within(dialog).getByRole('option', { name: 'Confirmado' })).toBeEnabled()
+  })
+
+  it('al editar a un confirmado con inscripción, deja corregir su edad y solo la envía si cambió', async () => {
+    const bodies: object[] = []
+    server.use(updateParticipantHandlerWith((body) => bodies.push(body)))
+    const { user } = await renderPage()
+
+    await user.click(screen.getByRole('button', { name: 'Editar datos de Ana Torres' }))
+    let dialog = await screen.findByRole('dialog')
+    expect(within(dialog).getByLabelText('Edad')).toHaveValue('16')
+    await user.click(within(dialog).getByRole('button', { name: 'Guardar cambios' }))
+    await waitFor(() => expect(bodies).toHaveLength(1))
+    expect(bodies[0]).not.toHaveProperty('edad')
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+
+    await user.click(screen.getByRole('button', { name: 'Editar datos de Ana Torres' }))
+    dialog = await screen.findByRole('dialog')
+    await user.clear(within(dialog).getByLabelText('Edad'))
+    await user.click(within(dialog).getByRole('button', { name: 'Guardar cambios' }))
+    expect(await within(dialog).findByText('Ingresa la edad')).toBeInTheDocument()
+    // Solo dígitos; viaja como número junto con el resto de la edición
+    await user.type(within(dialog).getByLabelText('Edad'), '1x7')
+    await user.click(within(dialog).getByRole('button', { name: 'Guardar cambios' }))
+    await waitFor(() => expect(bodies).toHaveLength(2))
+    expect(bodies[1]).toMatchObject({ edad: 17, estado: 'confirmado' })
+  })
+
+  it('al editar, no muestra la edad a quien no está confirmado con inscripción', async () => {
+    server.use(cancelledParticipantsHandler)
+    const { user } = await renderPage()
+
+    for (const name of ['Bruno Díaz', 'Carla Ruiz', 'Ana Torres']) {
+      await user.click(screen.getByRole('button', { name: `Editar datos de ${name}` }))
+      const dialog = await screen.findByRole('dialog')
+      expect(within(dialog).getByLabelText('Notas internas')).toBeInTheDocument()
+      expect(within(dialog).queryByLabelText('Edad')).not.toBeInTheDocument()
+      await user.click(within(dialog).getByRole('button', { name: 'Cancelar' }))
+      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    }
+  })
+
+  it('al corregir la edad, marca en el campo el rechazo del backend', async () => {
+    server.use(updateParticipantUnderAgeHandler)
+    const { user } = await renderPage()
+
+    await user.click(screen.getByRole('button', { name: 'Editar datos de Ana Torres' }))
+    const dialog = await screen.findByRole('dialog')
+    await user.clear(within(dialog).getByLabelText('Edad'))
+    await user.type(within(dialog).getByLabelText('Edad'), '12')
+    await user.click(within(dialog).getByRole('button', { name: 'Guardar cambios' }))
+
+    expect(
+      await within(dialog).findByText(/No se puede dejar en menos de 14 años/),
+    ).toBeInTheDocument()
+    expect(within(dialog).getByLabelText('Edad')).toBeInvalid()
   })
 
   it('el historial indica la inscripción hecha desde el panel y quién la registró', async () => {

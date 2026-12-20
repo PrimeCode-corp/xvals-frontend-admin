@@ -612,6 +612,9 @@ export const TEST_PARTICIPANTS: Participant[] = [
     // Confirmó con sus datos en el formulario público: ya está inscrita
     inscripcion_registrada: true,
     puede_inscribir: false,
+    // La edad de su respuesta vigente: al editarla se le puede corregir
+    edad: 16,
+    puede_editar_edad: true,
     // Dos respuestas: la vigente (asistirá) y una anterior (no asistirá)
     respuesta_vigente_id: 7,
     puede_revertir: true,
@@ -790,6 +793,24 @@ export const updateParticipantHandler = http.patch(
       invitacion_bloqueada: false,
     })
   },
+)
+
+/** Edición que entrega el cuerpo recibido y responde como el backend. Úsalo con `server.use(...)`. */
+export function updateParticipantHandlerWith(onBody: (body: object) => void) {
+  return http.patch(apiUrl('/invitados/:id/'), async ({ params, request }) => {
+    const current = TEST_PARTICIPANTS.find((p) => String(p.id) === params.id)
+    const body = (await request.json()) as object
+    onBody(body)
+    return HttpResponse.json({ ...current, ...body })
+  })
+}
+
+/** Corregir la edad a menos de 14 sin tutor: el backend lo rechaza en el campo. Úsalo con `server.use(...)`. */
+export const updateParticipantUnderAgeHandler = http.patch(apiUrl('/invitados/:id/'), () =>
+  HttpResponse.json(
+    { edad: ['No se puede dejar en menos de 14 años: su confirmación no tiene tutor.'] },
+    { status: 400 },
+  ),
 )
 
 /** Edición de Ana, cancelada, que entrega el cuerpo recibido. Úsalo con `server.use(...)`. */
@@ -1257,7 +1278,12 @@ export const NOTICE_SKIPPED: typeof NOTICE_SENT = {
 /** La lista con Ana cancelada (tiene respuestas). Úsalo con `server.use(...)`. */
 export const cancelledParticipantsHandler = http.get(apiUrl('/invitados/'), () =>
   HttpResponse.json([
-    { ...TEST_PARTICIPANTS[0], estado: 'cancelado', pases_confirmados: 0 },
+    {
+      ...TEST_PARTICIPANTS[0],
+      estado: 'cancelado',
+      pases_confirmados: 0,
+      puede_editar_edad: false,
+    },
     ...TEST_PARTICIPANTS.slice(1),
   ]),
 )
