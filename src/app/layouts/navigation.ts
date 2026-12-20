@@ -1,6 +1,7 @@
 import {
   Armchair,
   BookOpen,
+  DoorOpen,
   LayoutDashboard,
   type LucideIcon,
   MessagesSquare,
@@ -12,6 +13,7 @@ import {
 } from 'lucide-react'
 
 import { API_REFERENCE_ROUTES } from '@/modules/api-reference'
+import { ATTENDANCE_ROUTES } from '@/modules/attendance'
 import { CHAT_ROUTES } from '@/modules/chat'
 import { DASHBOARD_ROUTES } from '@/modules/dashboard'
 import { DELIVERIES_ROUTES } from '@/modules/deliveries'
@@ -61,6 +63,12 @@ export const NAV_GROUPS: INavGroup[] = [
         showGuestCount: true,
       },
       { to: SEATING_ROUTES.PAGE, label: 'Mesas', icon: Armchair, capability: 'seating.view' },
+      {
+        to: ATTENDANCE_ROUTES.PAGE,
+        label: 'Asistencia',
+        icon: DoorOpen,
+        capability: 'attendance.view',
+      },
       {
         to: CHAT_ROUTES.PAGE,
         label: 'Chat con invitados',

@@ -1,5 +1,6 @@
 import { http, HttpResponse } from 'msw/http'
 
+import type { AttendanceGuest } from '@/modules/attendance'
 import type { LoginRequest, Session, TwoFactorChallenge } from '@/modules/auth'
 import type { Delivery } from '@/modules/deliveries'
 import type { Invitation } from '@/modules/invitation'
@@ -1751,6 +1752,133 @@ export const assignTableFullHandler = http.post(apiUrl('/mesas/asignar/'), () =>
       capacidad: 3,
       ocupados: 3,
       disponibles: 0,
+    },
+    { status: 409 },
+  ),
+)
+
+// ---------- Asistencia ----------
+
+/** Fila de `GET /asistencia/` tal como la envía el backend (sin lo que agrega el schema). */
+type AttendanceRow = Omit<AttendanceGuest, 'nombre_visible'>
+
+const attendanceRow = (row: Partial<AttendanceRow> & Pick<AttendanceRow, 'id'>): AttendanceRow => ({
+  nombre_completo: '',
+  telefono: `+5190000000${row.id}`,
+  estado: 'confirmado',
+  puede_ingresar: true,
+  pases_extra: 0,
+  mesa: null,
+  ingreso_en: null,
+  extras_ingresados: 0,
+  ...row,
+})
+
+/**
+ * Ana (2 pases extra, mesa 7) y Bruno (sin pases extra, sin mesa) aún no llegan; Carla ya ingresó
+ * con 1 de sus 3 pases extra; Dora no confirmó y la invitación de Elías está cancelada.
+ */
+export const TEST_ATTENDANCE: AttendanceRow[] = [
+  attendanceRow({
+    id: 1,
+    nombre_completo: 'Ana Torres',
+    pases_extra: 2,
+    mesa: { id: 70, numero: 7, nombre: 'Familia' },
+  }),
+  attendanceRow({ id: 2, nombre_completo: 'Bruno Díaz' }),
+  attendanceRow({
+    id: 3,
+    nombre_completo: 'Carla Ruiz',
+    pases_extra: 3,
+    mesa: { id: 20, numero: 2, nombre: '' },
+    ingreso_en: '2026-12-20T20:14:00-05:00',
+    extras_ingresados: 1,
+  }),
+  attendanceRow({
+    id: 4,
+    nombre_completo: 'Dora Paz',
+    estado: 'pendiente',
+    puede_ingresar: false,
+    pases_extra: 1,
+  }),
+  attendanceRow({
+    id: 5,
+    nombre_completo: 'Elías Luna',
+    estado: 'cancelado',
+    puede_ingresar: false,
+  }),
+]
+
+/**
+ * Asistencia con estado en memoria, como el backend: `GET /asistencia/` y
+ * `POST /invitados/:id/ingreso/`. Cada llamada parte de `TEST_ATTENDANCE`. Úsalo con
+ * `server.use(...attendanceHandlers())`.
+ */
+export function attendanceHandlers(initial: AttendanceRow[] = TEST_ATTENDANCE) {
+  let rows = initial.map((row) => ({ ...row }))
+
+  return [
+    http.get(apiUrl('/asistencia/'), () => {
+      const expected = rows.filter((r) => r.estado === 'confirmado' || r.ingreso_en)
+      return HttpResponse.json({
+        resumen: {
+          invitados: expected.length,
+          invitados_ingresados: rows.filter((r) => r.ingreso_en).length,
+          personas: expected.reduce((total, r) => total + 1 + r.pases_extra, 0),
+          personas_ingresadas: rows.reduce(
+            (total, r) => total + (r.ingreso_en ? 1 : 0) + r.extras_ingresados,
+            0,
+          ),
+        },
+        invitados: rows,
+      })
+    }),
+    http.post(apiUrl('/invitados/:id/ingreso/'), async ({ params, request }) => {
+      const row = rows.find((r) => r.id === Number(params.id))
+      if (!row) {
+        return HttpResponse.json(
+          { error: 'El invitado no existe.', motivo: 'invitado_no_encontrado' },
+          { status: 404 },
+        )
+      }
+      const body = (await request.json()) as { ingreso: boolean; extras?: number }
+      let updated: AttendanceRow
+      if (!body.ingreso) {
+        updated = { ...row, ingreso_en: null, extras_ingresados: 0 }
+      } else {
+        if (!row.puede_ingresar && !row.ingreso_en) {
+          return HttpResponse.json(
+            {
+              motivo: row.estado === 'cancelado' ? 'cancelado' : 'no_confirmado',
+              error: 'Este invitado aún no confirmó su asistencia.',
+            },
+            { status: 409 },
+          )
+        }
+        const extras = body.extras ?? row.extras_ingresados
+        if (extras > row.pases_extra) {
+          const error = `Este invitado solo tiene ${row.pases_extra} pase(s) extra.`
+          return HttpResponse.json({ error, errores: { extras: [error] } }, { status: 400 })
+        }
+        updated = {
+          ...row,
+          ingreso_en: row.ingreso_en ?? '2026-12-20T21:05:00-05:00',
+          extras_ingresados: extras,
+        }
+      }
+      rows = rows.map((r) => (r.id === row.id ? updated : r))
+      return HttpResponse.json(updated)
+    }),
+  ]
+}
+
+/** `POST /invitados/:id/ingreso/` de alguien que dejó de estar confirmado. Úsalo con `server.use(...)`. */
+export const entryNotConfirmedHandler = http.post(apiUrl('/invitados/:id/ingreso/'), () =>
+  HttpResponse.json(
+    {
+      motivo: 'no_confirmado',
+      error:
+        'Este invitado respondió que no asistirá. Inscríbelo desde Participantes para registrar su ingreso.',
     },
     { status: 409 },
   ),
