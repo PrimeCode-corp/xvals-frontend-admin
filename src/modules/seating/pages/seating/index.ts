@@ -1,0 +1,1 @@
+export { SeatingPage } from './seating'

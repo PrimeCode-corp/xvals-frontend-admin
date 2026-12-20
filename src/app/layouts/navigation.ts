@@ -1,4 +1,5 @@
 import {
+  Armchair,
   BookOpen,
   LayoutDashboard,
   type LucideIcon,
@@ -16,6 +17,7 @@ import { DASHBOARD_ROUTES } from '@/modules/dashboard'
 import { DELIVERIES_ROUTES } from '@/modules/deliveries'
 import { INTEGRATIONS_ROUTES } from '@/modules/integrations'
 import { PARTICIPANTS_ROUTES } from '@/modules/participants'
+import { SEATING_ROUTES } from '@/modules/seating'
 import { SECURITY_ROUTES } from '@/modules/security'
 import { SETTINGS_ROUTES } from '@/modules/settings'
 import type { Capability } from '@/shared/permissions'
@@ -58,6 +60,7 @@ export const NAV_GROUPS: INavGroup[] = [
         capability: 'participants.view',
         showGuestCount: true,
       },
+      { to: SEATING_ROUTES.PAGE, label: 'Mesas', icon: Armchair, capability: 'seating.view' },
       {
         to: CHAT_ROUTES.PAGE,
         label: 'Chat con invitados',

@@ -65,7 +65,7 @@ import { ParticipantDeliveries } from './ParticipantDeliveries'
 import { type IParticipantActions, ParticipantRowActions } from './ParticipantRowActions'
 
 /** Columnas con selección (la selección solo existe con `participants.write`). */
-const COLUMNS = 7
+const COLUMNS = 8
 
 interface IParticipantsTableProps extends IParticipantActions {
   participants: Participant[]
@@ -219,6 +219,7 @@ export function ParticipantsTable({
             <TableHead>Invitado</TableHead>
             <TableHead>Contacto</TableHead>
             <TableHead title="Pases extra">Pases +</TableHead>
+            <TableHead title="Mesa donde se sienta (se asigna en Mesas)">Mesa</TableHead>
             <TableHead>Confirmación</TableHead>
             <TableHead>Envíos</TableHead>
             <TableHead className={styles.actionsCell}>Acciones</TableHead>
@@ -391,6 +392,19 @@ function ParticipantRow({
         >
           {confirmed} / <span className={styles.passesTotal}>{p.pases_asignados}</span>
         </div>
+      </TableCell>
+      <TableCell className={styles.tableNumber}>
+        {p.mesa ? (
+          <span title={p.mesa.nombre ? `Mesa ${p.mesa.numero} · ${p.mesa.nombre}` : undefined}>
+            <span className={styles.srOnly}>Mesa </span>
+            {p.mesa.numero}
+          </span>
+        ) : (
+          <span className={styles.muted} title="Sin mesa asignada">
+            <span aria-hidden="true">—</span>
+            <span className={styles.srOnly}>Sin mesa</span>
+          </span>
+        )}
       </TableCell>
       <TableCell>
         <div className={styles.stack}>

@@ -32,6 +32,13 @@ export const participantPassSchema = z.object({
   edad: z.number().nullish(),
 })
 
+/** Mesa donde se sienta un invitado (la asigna el módulo `seating`). */
+export const participantTableSchema = z.object({
+  id: z.number(),
+  numero: z.number(),
+  nombre: z.string().nullish(),
+})
+
 export const participantSchema = z
   .object({
     id: z.number(),
@@ -94,6 +101,11 @@ export const participantSchema = z
      * decide el backend; con uno anterior vale `false` y el panel se comporta como antes.
      */
     puede_inscribir: z.boolean().nullish(),
+    /**
+     * Su mesa (una sola; `null` sin mesa). Ocupa un asiento él, no sus pases extra. Solo lectura
+     * aquí: se cambia en "Mesas" (`POST /mesas/asignar/`). Con un backend anterior no llega.
+     */
+    mesa: participantTableSchema.nullish(),
   })
   // Si el backend aún no envía `pases_totales`, se calcula: titular + pases extra.
   .transform((p) => ({
@@ -647,6 +659,7 @@ export type EditableParticipantStatus = z.infer<typeof editableParticipantStatus
 export type DeliveryStatus = z.infer<typeof deliveryStatusSchema>
 export type LastDelivery = z.infer<typeof lastDeliverySchema>
 export type ParticipantPass = z.infer<typeof participantPassSchema>
+export type ParticipantTable = z.infer<typeof participantTableSchema>
 export type Participant = z.infer<typeof participantSchema>
 export type ParticipantResponse = z.infer<typeof participantResponseSchema>
 export type EnrollmentInfo = z.infer<typeof enrollmentInfoSchema>
