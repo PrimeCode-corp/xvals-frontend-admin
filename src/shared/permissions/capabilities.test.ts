@@ -18,7 +18,7 @@ describe('roleCan', () => {
     expect(roleCan('administrador', 'users.assign-role')).toBe(false)
   })
 
-  it('el cliente solo lee resumen, invitados, mesas y envíos, y gestiona su cuenta', () => {
+  it('el cliente solo lee resumen, invitados, mesas, asistencia y envíos, y gestiona su cuenta', () => {
     const allowed = (Object.keys(ROLE_CAPABILITIES) as Capability[]).filter((c) =>
       roleCan('cliente', c),
     )
@@ -26,6 +26,7 @@ describe('roleCan', () => {
       'dashboard.view',
       'participants.view',
       'seating.view',
+      'attendance.view',
       'deliveries.view',
       'account.manage',
     ])

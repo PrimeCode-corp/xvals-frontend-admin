@@ -3,6 +3,7 @@ import { cleanup } from '@testing-library/react'
 import { afterAll, afterEach, beforeAll } from 'vitest'
 
 import { useAssistantWidgetStore } from '@/modules/assistant'
+import { useAttendanceFiltersStore } from '@/modules/attendance'
 import { useAuthSessionStore } from '@/modules/auth'
 import { useChatConversationStore } from '@/modules/chat'
 import { useDeliveriesFiltersStore } from '@/modules/deliveries'
@@ -36,6 +37,7 @@ afterEach(() => {
   useDeliveriesFiltersStore.getState().reset()
   useChatConversationStore.getState().reset()
   useAssistantWidgetStore.getState().reset()
+  useAttendanceFiltersStore.getState().reset()
   localStorage.clear()
 })
 
