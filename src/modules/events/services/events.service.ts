@@ -45,6 +45,30 @@ export const eventsService = {
     return unlinkResultSchema.parse(data)
   },
 
+  /** El anfitrión pide separarse de su planner: no lo desvincula. */
+  async requestUnlink(id: number, motivo: string): Promise<QuinceEvent> {
+    const { data } = await apiClient.post<unknown>(`/eventos/${id}/solicitar-desvinculacion/`, {
+      motivo,
+    })
+    return eventSchema.parse(data)
+  },
+
+  /** La rechaza el planner o, si está reportada, un administrador. */
+  async rejectUnlink(id: number, respuesta: string): Promise<QuinceEvent> {
+    const { data } = await apiClient.post<unknown>(`/eventos/${id}/rechazar-desvinculacion/`, {
+      respuesta,
+    })
+    return eventSchema.parse(data)
+  },
+
+  /** El anfitrión la pasa a los administradores, una vez por solicitud. */
+  async reportUnlink(id: number, reporte: string): Promise<QuinceEvent> {
+    const { data } = await apiClient.post<unknown>(`/eventos/${id}/reportar-desvinculacion/`, {
+      reporte,
+    })
+    return eventSchema.parse(data)
+  },
+
   /** Con o sin datos. El equipo de XVals lo puede restaurar. */
   async remove(id: number): Promise<void> {
     await apiClient.delete(`/eventos/${id}/`)

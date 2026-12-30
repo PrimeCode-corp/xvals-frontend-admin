@@ -4,6 +4,9 @@ import type { EventId } from '@/modules/events'
 export const participantsKeys = {
   all: ['participants'] as const,
   list: (eventId: EventId) => [...participantsKeys.all, 'list', eventId] as const,
+  /** Bajo `all`: eliminar o restaurar refresca también los eliminados. */
+  deleted: (eventId: EventId) => [...participantsKeys.all, 'deleted', eventId] as const,
+  restore: () => [...participantsKeys.all, 'restore'] as const,
   create: () => [...participantsKeys.all, 'create'] as const,
   update: () => [...participantsKeys.all, 'update'] as const,
   saveCompanions: () => [...participantsKeys.all, 'save-companions'] as const,

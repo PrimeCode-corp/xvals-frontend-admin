@@ -1,4 +1,4 @@
-import { type Participant, wasSent } from '@/modules/participants'
+import { isInvitationClosed, type Participant, wasSent } from '@/modules/participants'
 import { countLabel } from '@/shared/utils/count-label'
 
 import { MASS_SEND_AUDIENCES } from '../constants/deliveries.constants'
@@ -13,7 +13,7 @@ export function getMassSendConfirmText({ audience, skipAlreadySent }: MassSendFo
 }
 
 const isInAudience = (p: Participant, audience: MassSendAudience) =>
-  p.estado !== 'cancelado' && (audience === 'todos' || p.estado === 'pendiente')
+  !isInvitationClosed(p) && (audience === 'todos' || p.estado === 'pendiente')
 
 /** Destinatarios con la invitación bloqueada por datos faltantes: el backend los omite. */
 export const countBlocked = (participants: Participant[], audience: MassSendAudience) =>

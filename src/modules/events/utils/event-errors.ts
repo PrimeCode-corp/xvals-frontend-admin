@@ -16,5 +16,13 @@ export function isEventError(error: unknown): boolean {
   )
 }
 
+/**
+ * El evento cambió mientras tanto (otra persona actuó antes o ya no se ve): lo que se intentaba ya no
+ * procede. Que el anfitrión no esté disponible no cuenta: se puede elegir al planner.
+ */
+export const isOutdatedEventError = (error: unknown): boolean =>
+  [403, 404, 409].includes(getErrorStatus(error) ?? 0) &&
+  !hasEventReason(error, EVENT_ERROR_REASONS.HOST_UNAVAILABLE)
+
 /** `/eventos/:id/` respondió 404: el evento no existe o es de otro usuario. */
 export const isEventNotFound = (error: unknown): boolean => getErrorStatus(error) === 404

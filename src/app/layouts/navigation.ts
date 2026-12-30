@@ -36,6 +36,8 @@ export interface INavItem {
   capability: PanelCapability
   /** Muestra el total de invitados junto al ítem. */
   showGuestCount?: boolean
+  /** Muestra cuántos quinceaños tienen una solicitud de desvinculación por atender. */
+  showRequestCount?: boolean
 }
 
 export interface INavGroup {
@@ -53,6 +55,7 @@ export const NAV_GROUPS: INavGroup[] = [
         label: 'Quinceaños',
         icon: CalendarHeart,
         capability: 'events.view',
+        showRequestCount: true,
       },
       {
         to: DASHBOARD_ROUTES.HOME,

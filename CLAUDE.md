@@ -88,6 +88,16 @@ El detalle está en `src/modules/events/README.md`.
 - Para enlazar a otra sección del mismo evento usa `useEventHref()`.
 - **Los enlaces de los invitados los arma el backend** (`enlace_invitacion`): el panel los muestra y los copia, no los construye ni los interpreta. La página del invitado está en otro sitio; el panel no tiene una.
 
+### Acompañantes
+
+El detalle está en `src/modules/participants/README.md`.
+
+- **La lista que se envía es la que queda.** `PUT /invitados/<id>/acompanantes/` borra a quien no esté en ella. Arma el envío siempre con `buildCompanionsRequest`, nunca a mano.
+- **Un acompañante antiguo** solo tiene `nombre_completo` (`nombres` y `apellidos` en `null`). No lo separes ni lo reescribas si nadie lo editó.
+- **`pases[].id` identifica al acompañante; `numero` no**, porque se reutiliza.
+- **`ingreso_en` es del pase, no de la persona:** la puerta anota cuántos entran, no quiénes. No escribas que alguien en concreto ingresó.
+- **Limpiar la respuesta, o volver a un "No asistirá", borra a los acompañantes sin ingreso.** Una acción nueva que lo provoque debe avisarlo antes (`countErasableCompanions`).
+
 ### Mensajería
 
 El detalle está en `src/modules/participants/README.md` y `src/modules/deliveries/README.md`.

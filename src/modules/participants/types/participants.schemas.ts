@@ -109,6 +109,8 @@ export const participantSchema = z
      * no se le envían invitaciones (sí "Pedir datos faltantes"). Lo decide el backend.
      */
     invitacion_bloqueada: z.boolean().nullish(),
+    /** `false`: el enlace de su invitación no abre (anulado, o cancelado si `estado` lo dice). */
+    activa: z.boolean().nullish(),
     /**
      * `correo` y/o `telefono` si no los tiene (invitados anteriores a que fueran obligatorios). Solo
      * se señala: no bloquea la invitación ni cuenta como dato faltante.

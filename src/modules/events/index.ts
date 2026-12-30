@@ -3,6 +3,7 @@ export { EventsPage } from './pages/events'
 
 // Components
 export { LinksUnavailableNotice } from './components/links-unavailable-notice'
+export { UnlinkRequestNotice } from './components/unlink-request'
 
 // Hooks
 export { useActiveEvent } from './hooks/useActiveEvent'
@@ -25,6 +26,7 @@ export { EVENTS_ROUTES } from './constants/events.routes'
 export { isEventError, isEventNotFound } from './utils/event-errors'
 export { eventParams } from './utils/event-params'
 export { eventIdFromPath, eventPath, eventSection } from './utils/event-path'
+export { needsUnlinkAttention } from './utils/unlink-request'
 
 // Schemas y tipos
 export { eventSchema } from './types/events.schemas'
@@ -34,4 +36,5 @@ export type {
   EventPermissions,
   EventStatus,
   QuinceEvent,
+  UnlinkRequest,
 } from './types/events.schemas'

@@ -3,7 +3,7 @@ import { http, HttpResponse } from 'msw/http'
 import type { AttendanceGuest } from '@/modules/attendance'
 import type { LoginRequest, Session, TwoFactorChallenge } from '@/modules/auth'
 import type { Delivery } from '@/modules/deliveries'
-import type { DeletedEvent, EventPermissions, QuinceEvent } from '@/modules/events'
+import type { DeletedEvent, EventPermissions, QuinceEvent, UnlinkRequest } from '@/modules/events'
 import type {
   EnrollmentInfo,
   ExportColumn,
@@ -11,6 +11,11 @@ import type {
   Participant,
   ParticipantResponse,
 } from '@/modules/participants'
+import type {
+  DeletedParticipant,
+  NotRestored,
+  RestoreResult,
+} from '@/modules/participants/types/deleted-participants.schemas'
 import type { SeatingTable } from '@/modules/seating'
 import type { Account, ActiveSession, ManagedUser } from '@/modules/security'
 import type { AppSettings } from '@/modules/settings'
@@ -445,9 +450,18 @@ export const closeOtherSessionsHandler = http.post(apiUrl('/cuenta/sesiones/cerr
 /** Evento de prueba: sin `permisos`, el mock los calcula por el rol de la sesión. */
 export type TestEvent = Omit<
   QuinceEvent,
-  'permisos' | 'invitacion_expirada' | 'enlace_disponible'
+  'permisos' | 'invitacion_expirada' | 'enlace_disponible' | 'solicitud_desvinculacion'
 > &
-  Partial<Pick<QuinceEvent, 'permisos' | 'invitacion_expirada' | 'enlace_disponible'>>
+  Partial<
+    Pick<
+      QuinceEvent,
+      'permisos' | 'invitacion_expirada' | 'enlace_disponible' | 'solicitud_desvinculacion'
+    >
+  >
+
+/** Pedida por el anfitrión y sin cerrar por los administradores: si se acepta, lo conserva él. */
+const isUnlinkAlive = ({ solicitud_desvinculacion: request }: TestEvent): boolean =>
+  !!request && !(request.estado === 'rechazada' && request.reportada_en)
 
 /** Las reglas del backend para `evento.permisos`. */
 function permissionsFor(event: TestEvent): EventPermissions {
@@ -456,11 +470,14 @@ function permissionsFor(event: TestEvent): EventPermissions {
   const host = mockRole === 'anfitrion'
   const owner = manager || (host && event.planner === null)
   const writer = manager || host
+  const shared = event.planner !== null && event.anfitrion !== null
+  const request = shared ? event.solicitud_desvinculacion : null
   return {
     editar: owner,
-    eliminar: owner,
+    eliminar: owner && !(mockRole === 'planner' && shared && isUnlinkAlive(event)),
     configurar: owner,
     gestionar_invitados: writer,
+    restaurar_invitados: admin,
     gestionar_mesas: writer,
     registrar_asistencia: writer,
     exportar: writer,
@@ -472,9 +489,22 @@ function permissionsFor(event: TestEvent): EventPermissions {
     asignar_planner: admin,
     asignar_anfitrion: admin,
     desvincular_anfitrion: manager && event.anfitrion !== null,
-    desvincular: manager && event.planner !== null && event.anfitrion !== null,
+    desvincular: manager && shared,
+    conservar_planner: manager && shared && !isUnlinkAlive(event),
     crear_anfitrion: manager && event.anfitrion === null,
+    solicitar_desvinculacion: host && shared && (!request || request.estado === 'rechazada'),
+    reportar_desvinculacion: host && !!request && !request.reportada_en,
+    rechazar_desvinculacion:
+      (mockRole === 'planner' && request?.estado === 'pendiente') ||
+      (admin && request?.estado === 'reportada'),
   }
+}
+
+/** El planner no ve qué reportó el anfitrión; se cierra cuando dejan de compartirlo. */
+function requestFor(event: TestEvent): UnlinkRequest | null {
+  const request = event.solicitud_desvinculacion
+  if (!request || !event.planner || !event.anfitrion) return null
+  return mockRole === 'planner' ? { ...request, reporte: null } : request
 }
 
 /** El evento tal como lo manda el backend al rol de la sesión. */
@@ -483,6 +513,7 @@ export const withPermissions = (event: TestEvent): QuinceEvent => ({
   enlace_disponible: true,
   permisos: permissionsFor(event),
   ...event,
+  solicitud_desvinculacion: requestFor(event),
 })
 
 export const TEST_EVENT: TestEvent = {
@@ -502,6 +533,19 @@ export const TEST_EVENT: TestEvent = {
   total_invitados: 3,
   creado_en: '2026-01-10T15:00:00Z',
   actualizado_en: '2026-01-10T15:00:00Z',
+}
+
+/** Solicitud de desvinculación recién enviada. */
+export const TEST_UNLINK_REQUEST: UnlinkRequest = {
+  id: 5,
+  estado: 'pendiente',
+  motivo: 'Prefiero organizarlo con mi familia.',
+  respuesta: '',
+  reporte: '',
+  respuesta_equipo: '',
+  creado_en: '2026-12-28T15:00:00Z',
+  respondida_en: null,
+  reportada_en: null,
 }
 
 /** Otro evento, para los tests con varios. */
@@ -562,6 +606,12 @@ export function eventHandlersWith(initial: TestEvent[]) {
       const event = find(params.id)
       if (!event) return eventNotFound()
       const { conserva } = (await request.json()) as { conserva: 'planner' | 'anfitrion' }
+      if (conserva === 'planner' && isUnlinkAlive(event)) {
+        return HttpResponse.json(
+          { error: 'Lo pidió el anfitrión: lo conserva él.', motivo: 'solicitud_del_anfitrion' },
+          { status: 409 },
+        )
+      }
       const updated = { ...event, [conserva === 'planner' ? 'anfitrion' : 'planner']: null }
       // El planner que lo entrega deja de verlo
       const lost = mockRole === 'planner' && conserva === 'anfitrion'
@@ -570,9 +620,60 @@ export function eventHandlersWith(initial: TestEvent[]) {
         : events.map((item) => (item === event ? updated : item))
       return HttpResponse.json({ conserva, evento: lost ? null : withPermissions(updated) })
     }),
+    ...(
+      [
+        [
+          'solicitar',
+          ({ motivo }) => ({
+            ...TEST_UNLINK_REQUEST,
+            motivo,
+            creado_en: '2026-12-30T15:00:00Z',
+          }),
+        ],
+        [
+          'reportar',
+          ({ reporte }, request) => ({
+            ...request,
+            estado: 'reportada',
+            reporte,
+            reportada_en: '2026-12-30T17:00:00Z',
+          }),
+        ],
+        [
+          'rechazar',
+          ({ respuesta }, request) => ({
+            ...request,
+            [request.estado === 'reportada' ? 'respuesta_equipo' : 'respuesta']: respuesta,
+            estado: 'rechazada',
+            respondida_en: '2026-12-30T18:00:00Z',
+          }),
+        ],
+      ] as [string, (body: Record<string, string>, request: UnlinkRequest) => UnlinkRequest][]
+    ).map(([step, next]) =>
+      http.post(apiUrl(`/eventos/:id/${step}-desvinculacion/`), async ({ params, request }) => {
+        const event = find(params.id)
+        if (!event) return eventNotFound()
+        const body = (await request.json()) as Record<string, string>
+        const updated = {
+          ...event,
+          solicitud_desvinculacion: next(
+            body,
+            event.solicitud_desvinculacion ?? TEST_UNLINK_REQUEST,
+          ),
+        }
+        events = events.map((item) => (item === event ? updated : item))
+        return HttpResponse.json(withPermissions(updated))
+      }),
+    ),
     http.delete(apiUrl('/eventos/:id/'), ({ params }) => {
       const event = find(params.id)
       if (!event) return eventNotFound()
+      if (mockRole === 'planner' && event.anfitrion && isUnlinkAlive(event)) {
+        return HttpResponse.json(
+          { error: 'El anfitrión pidió desvincularse.', motivo: 'solicitud_del_anfitrion' },
+          { status: 409 },
+        )
+      }
       events = events.filter((item) => item !== event)
       removed = [event, ...removed]
       deleted = [
@@ -907,6 +1008,90 @@ export const participantsHandler = http.get(apiUrl('/invitados/'), () =>
   HttpResponse.json(TEST_PARTICIPANTS),
 )
 
+/** Un eliminado tal como lo manda el backend. */
+export type TestDeletedParticipant = Omit<DeletedParticipant, 'nombre_visible'>
+
+export const TEST_DELETED: TestDeletedParticipant = {
+  id: 51,
+  nombre_completo: 'Diego Paz',
+  correo: 'diego@example.com',
+  telefono: '+51911111111',
+  tipo_doc: 'DNI',
+  documento: '44556677',
+  estado: 'confirmado',
+  activa: true,
+  pases_asignados: 2,
+  eliminado_en: '2026-12-29T15:00:00Z',
+  eliminado_por: { id: '12', name: 'Paula Luna' },
+  eliminado_por_tipo: 'usuario',
+  mesa_anterior: 4,
+  aviso_cancelacion: 'enviado',
+}
+
+interface IDeletedOptions {
+  total?: number
+  /** Ids que no entran sin confirmar, y con quién coinciden. */
+  duplicates?: Record<number, NotRestored['duplicados']>
+  /** Ids que no se restauran por otro motivo. */
+  rejected?: Record<number, Pick<NotRestored, 'motivo' | 'error'>>
+  /** Envíos sin terminar que incluyen a cada uno. */
+  pendingSends?: Record<number, string[]>
+  onRestore?: (body: { ids: number[]; confirmar_duplicado?: boolean }) => void
+}
+
+/** Eliminados con estado: al restaurarlos salen de esta lista y entran en la de invitados. */
+export function deletedParticipantsHandlers(
+  initial: TestDeletedParticipant[],
+  { total, duplicates = {}, rejected = {}, pendingSends = {}, onRestore }: IDeletedOptions = {},
+) {
+  let deleted = initial
+  let active: object[] = TEST_PARTICIPANTS
+  return [
+    http.get(apiUrl('/invitados/'), () => HttpResponse.json(active)),
+    http.get(apiUrl('/invitados/eliminados/'), () =>
+      HttpResponse.json({ total: total ?? deleted.length, invitados: deleted }),
+    ),
+    http.post(apiUrl('/invitados/restaurar/'), async ({ request }) => {
+      const body = (await request.json()) as { ids: number[]; confirmar_duplicado?: boolean }
+      onRestore?.(body)
+      const result: RestoreResult = { restaurados: [], no_restaurados: [] }
+      for (const id of body.ids) {
+        const guest = deleted.find((item) => item.id === id)
+        const failed = (
+          motivo: string,
+          error: string,
+          duplicados: NotRestored['duplicados'] = [],
+        ) =>
+          result.no_restaurados.push({
+            id,
+            nombre_completo: motivo === 'no_encontrado' ? null : (guest?.nombre_completo ?? ''),
+            motivo,
+            error,
+            duplicados,
+          })
+        if (rejected[id]) failed(rejected[id].motivo, rejected[id].error)
+        else if (!guest) failed('no_eliminado', 'Ya está en la lista.')
+        else if (duplicates[id] && !body.confirmar_duplicado) {
+          failed('posible_duplicado', 'Ya hay un invitado igual.', duplicates[id])
+        } else {
+          deleted = deleted.filter((item) => item !== guest)
+          const { nombre_completo, estado, mesa_anterior, aviso_cancelacion } = guest
+          active = [...active, { ...TEST_PARTICIPANTS[0], id, nombre_completo, mesa: null }]
+          result.restaurados.push({
+            id,
+            nombre_completo,
+            estado,
+            mesa_anterior,
+            aviso_cancelacion: aviso_cancelacion === 'pendiente' ? null : aviso_cancelacion,
+            envios_pendientes: pendingSends[id] ?? [],
+          })
+        }
+      }
+      return HttpResponse.json(result)
+    }),
+  ]
+}
+
 /** Lo que manda el backend para invitar a mano a Ana. */
 export const TEST_MANUAL_INVITATION = {
   telefono: '51987654321',
@@ -1175,6 +1360,7 @@ export function responseConflictHandler(
     | 'cancelar'
     | 'inscribir'
     | 'limpiar-respuesta'
+    | 'reactivar'
     | 'revertir-respuesta'
     | 'respuestas/:rid/restaurar',
   motivo: string,

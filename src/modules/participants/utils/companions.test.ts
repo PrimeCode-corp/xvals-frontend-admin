@@ -81,6 +81,16 @@ describe('mergeRows', () => {
     ])
   })
 
+  it('un antiguo que ya no existe conserva su nombre aunque solo se corrigiera su DNI', () => {
+    const [first] = toRows([legacy], 1)
+    expect(mergeRows([{ ...first, dni: '87654321' }], [legacy], [], 1)).toEqual([
+      row({ nombres: 'Rosa Pérez Díaz', dni: '87654321' }),
+    ])
+    expect(mergeRows([{ ...first, apellidos: 'Paz' }], [legacy], [], 1)).toEqual([
+      row({ apellidos: 'Paz' }),
+    ])
+  })
+
   it('recupera al quitado que ya tiene un ingreso y añade a los de otra persona', () => {
     const [, second] = toRows(saved, 2)
     const added = { ...split, id: 12, numero: 4, nombres: 'Mía' }

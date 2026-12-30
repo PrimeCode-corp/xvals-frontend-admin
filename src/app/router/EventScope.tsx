@@ -1,11 +1,14 @@
 import { CalendarX, CircleAlert } from 'lucide-react'
 import { Fragment, useEffect, useLayoutEffect } from 'react'
-import { Link, Outlet } from 'react-router'
+import { Link, Outlet, useLocation } from 'react-router'
 
 import {
   EVENTS_ROUTES,
+  eventSection,
   isEventNotFound,
+  needsUnlinkAttention,
   selectRemember,
+  UnlinkRequestNotice,
   useEvent,
   useEventId,
   useEventsLastEventStore,
@@ -25,6 +28,7 @@ import { resetEventStores } from './reset-event-stores'
  */
 export function EventScope() {
   const eventId = useEventId()
+  const { pathname } = useLocation()
   const { data: event, error, refetch } = useEvent(eventId)
   const remember = useEventsLastEventStore(selectRemember)
   const isKnown = event !== undefined
@@ -68,9 +72,19 @@ export function EventScope() {
     )
   }
 
+  // A quien le toca atenderla la ve en todas las secciones; los demás, en el resumen
+  const showRequest =
+    event.solicitud_desvinculacion !== null &&
+    (needsUnlinkAttention(event) || eventSection(pathname) === '/')
+
   // key: diálogos, selección y formularios no pasan de un evento a otro
   return (
     <Fragment key={eventId}>
+      {showRequest && (
+        <div className={styles.notice}>
+          <UnlinkRequestNotice event={event} />
+        </div>
+      )}
       <Outlet />
     </Fragment>
   )

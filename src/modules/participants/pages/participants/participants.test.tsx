@@ -144,6 +144,27 @@ describe('ParticipantsPage', () => {
     expect(within(table).getByText('No asistirá')).toBeInTheDocument()
   })
 
+  it('marca el enlace anulado en la fila y en el detalle, pero no al cancelado', async () => {
+    const [ana, bruno, carla] = TEST_PARTICIPANTS
+    server.use(
+      participantsHandlerWith([
+        { ...ana, activa: true },
+        { ...bruno, activa: false },
+        { ...carla, estado: 'cancelado', activa: false },
+      ]),
+    )
+    const { user } = await renderPage()
+    const rowOf = (name: string) => within(screen.getByText(name).closest('tr') as HTMLElement)
+    expect(rowOf('Bruno Díaz').getByText('Enlace anulado')).toBeInTheDocument()
+    expect(rowOf('Ana Torres').queryByText('Enlace anulado')).not.toBeInTheDocument()
+    expect(rowOf('Carla Ruiz').getByText('Cancelado')).toBeInTheDocument()
+    expect(rowOf('Carla Ruiz').queryByText('Enlace anulado')).not.toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Ver detalle de Bruno Díaz' }))
+    const detail = within(await screen.findByRole('dialog'))
+    expect(detail.getByText('Enlace anulado')).toBeInTheDocument()
+  })
+
   it('muestra la mesa de cada invitado, o que no tiene', async () => {
     const [ana, bruno] = TEST_PARTICIPANTS
     server.use(
@@ -1095,9 +1116,135 @@ describe('ParticipantsPage · cancelar y avisar', () => {
     ])
     await user.click(screen.getByRole('menuitem', { name: 'Reactivar invitación' }))
     const dialog = await screen.findByRole('alertdialog')
-    expect(dialog).toHaveTextContent(/No se le envía ningún mensaje/)
+    expect(dialog).toHaveTextContent(
+      'recuperará el estado y los pases que tenía antes de cancelarla. No se le envía ningún mensaje.',
+    )
     await user.click(within(dialog).getByRole('button', { name: 'Reactivar invitación' }))
     expect(await screen.findByText('Invitación de "Ana Torres" reactivada')).toBeInTheDocument()
+  })
+
+  describe('con el enlace anulado', () => {
+    const [ana, bruno] = TEST_PARTICIPANTS
+    // Pendiente, con todo lo necesario para invitarle: solo se lo impide el enlace
+    const pending = {
+      ...bruno,
+      correo: 'bruno@example.com',
+      datos_faltantes: [],
+      invitacion_bloqueada: false,
+    }
+    /** Lo que le manda algo o usa su enlace, en la fila. */
+    const OFFERED = [
+      'Enviar invitación por correo a Bruno Díaz',
+      'Invitar por WhatsApp a Bruno Díaz',
+      'Recordar por WhatsApp a Bruno Díaz',
+      'Copiar enlace de invitación de Bruno Díaz',
+    ]
+    const DETAIL = ['Enviar por correo', 'Copiar enlace', 'Abrir página del invitado']
+
+    /** La lista cambia cuando `reactivar` responde. */
+    function serveRevoked(reactivate: () => HttpResponse<object>) {
+      let activa = false
+      server.use(
+        http.get(`${env.VITE_API_URL}/invitados/`, () =>
+          HttpResponse.json([ana, { ...pending, activa }]),
+        ),
+        http.post(`${env.VITE_API_URL}/invitados/2/reactivar/`, () => {
+          activa = true
+          return reactivate()
+        }),
+      )
+    }
+
+    it.each([
+      ['normal', true],
+      ['anulado', false],
+    ])('%s: envíos y enlace, en la fila y en el detalle', async (_, activa) => {
+      server.use(
+        participantsHandlerWith([
+          { ...pending, id: 9, nombre_completo: 'Ana Torres', activa: true },
+          { ...pending, activa },
+        ]),
+      )
+      const { user } = await renderPage()
+      // Cuando sale el recordatorio de Ana, ya se sabe el nombre de la quinceañera
+      await screen.findByRole('button', { name: 'Recordar por WhatsApp a Ana Torres' })
+      for (const name of OFFERED) {
+        expect(screen.queryAllByRole('button', { name })).toHaveLength(activa ? 1 : 0)
+      }
+
+      await openMenu(user, 'Bruno Díaz')
+      expect(screen.queryAllByRole('menuitem', { name: 'Reactivar invitación' })).toHaveLength(
+        activa ? 0 : 1,
+      )
+      await user.keyboard('{Escape}')
+
+      await user.click(screen.getByRole('button', { name: 'Ver detalle de Bruno Díaz' }))
+      const detail = within(await screen.findByRole('dialog'))
+      for (const name of DETAIL) {
+        expect(detail.queryAllByRole('button', { name })).toHaveLength(activa ? 1 : 0)
+      }
+    })
+
+    it('no ofrece pedirle datos ni avisarle al editarlo', async () => {
+      server.use(participantsHandlerWith([ana, { ...bruno, activa: false }]))
+      const { user } = await renderPage()
+      await openMenu(user, 'Bruno Díaz')
+      expect(
+        screen.queryByRole('menuitem', { name: 'Pedir datos faltantes' }),
+      ).not.toBeInTheDocument()
+      await user.click(screen.getByRole('menuitem', { name: 'Completar datos' }))
+      const dialog = within(await screen.findByRole('dialog'))
+      expect(dialog.getByLabelText('Estado de confirmación')).toBeInTheDocument()
+      expect(dialog.queryByRole('checkbox')).not.toBeInTheDocument()
+    })
+
+    async function reactivate() {
+      const { user } = await renderPageWithToasts()
+      await openMenu(user, 'Bruno Díaz')
+      await user.click(screen.getByRole('menuitem', { name: 'Reactivar invitación' }))
+      const dialog = await screen.findByRole('alertdialog')
+      expect(dialog).toHaveTextContent(
+        'Su enlace volverá a funcionar. Su estado y sus pases no cambian. No se le envía ningún mensaje.',
+      )
+      await user.click(within(dialog).getByRole('button', { name: 'Reactivar invitación' }))
+    }
+
+    it('al reactivarlo desaparece la marca y vuelven las acciones', async () => {
+      serveRevoked(() => HttpResponse.json({ ...pending, activa: true }))
+      await reactivate()
+      expect(await screen.findByText('Invitación de "Bruno Díaz" reactivada')).toBeInTheDocument()
+      await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument())
+      expect(screen.queryByText('Enlace anulado')).not.toBeInTheDocument()
+      for (const name of OFFERED) {
+        expect(await screen.findByRole('button', { name })).toBeInTheDocument()
+      }
+    })
+
+    it('si otra persona lo reactivó antes, lo dice y pone la fila al día', async () => {
+      serveRevoked(() =>
+        HttpResponse.json(
+          { motivo: 'no_cancelado', error: 'La invitación no está cancelada.' },
+          { status: 409 },
+        ),
+      )
+      await reactivate()
+      expect(
+        await screen.findByText('La invitación de "Bruno Díaz" ya estaba reactivada'),
+      ).toBeInTheDocument()
+      await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument())
+      expect(screen.queryByText('Enlace anulado')).not.toBeInTheDocument()
+      expect(screen.queryByText('La invitación no está cancelada.')).not.toBeInTheDocument()
+    })
+
+    it('otro error se muestra y deja intentarlo otra vez', async () => {
+      server.use(
+        participantsHandlerWith([ana, { ...pending, activa: false }]),
+        responseConflictHandler('reactivar', 'otro', 'No se pudo reactivar.'),
+      )
+      await reactivate()
+      expect(await screen.findByText('No se pudo reactivar.')).toBeInTheDocument()
+      expect(screen.getByRole('alertdialog')).toBeInTheDocument()
+    })
   })
 
   it('editar a un cancelado no envía su estado ni ofrece avisarle', async () => {

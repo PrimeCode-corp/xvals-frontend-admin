@@ -36,6 +36,8 @@ describe('countResends', () => {
       guest({ ultimo_envio_correo: { estado: 'fallido' } }),
       guest({ invitacion_bloqueada: true }),
       guest({ estado: 'cancelado' }),
+      // Con el enlace anulado, el backend lo omite
+      guest({ activa: false }),
       guest({ correo: '' }),
       guest({ ultimo_envio_correo: { estado: 'en_cola', dudoso: true } }),
     ]

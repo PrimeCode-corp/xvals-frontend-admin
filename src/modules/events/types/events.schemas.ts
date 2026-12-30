@@ -6,6 +6,8 @@ const MAX_ADDRESS_LENGTH = 255
 const MAX_MAPS_URL_LENGTH = 500
 const MAX_DRESS_CODE_LENGTH = 150
 
+export const MAX_UNLINK_TEXT_LENGTH = 500
+
 const tooLong = (max: number) => `Usa como máximo ${max} caracteres`
 
 // Respuestas de la API (los campos extra se ignoran)
@@ -24,6 +26,8 @@ export const eventPermissionsSchema = z.object({
   /** Cambiar los ajustes (leerlos siempre se puede). */
   configurar: z.boolean().default(false),
   gestionar_invitados: z.boolean().default(false),
+  /** Ver a los invitados eliminados y restaurarlos. */
+  restaurar_invitados: z.boolean().default(false),
   gestionar_mesas: z.boolean().default(false),
   registrar_asistencia: z.boolean().default(false),
   exportar: z.boolean().default(false),
@@ -39,8 +43,32 @@ export const eventPermissionsSchema = z.object({
   desvincular_anfitrion: z.boolean().default(false),
   /** Elegir si lo conserva el planner o el anfitrión (`false` si no tiene a los dos). */
   desvincular: z.boolean().default(false),
+  /** Al desvincular, dejárselo al planner: no si lo pidió el anfitrión, que entonces lo conserva. */
+  conservar_planner: z.boolean().default(false),
   /** Dar de alta a su anfitrión (`false` si ya tiene uno). */
   crear_anfitrion: z.boolean().default(false),
+  /** Los tres dependen del estado de la solicitud: dicen qué se puede hacer con ella ahora. */
+  solicitar_desvinculacion: z.boolean().default(false),
+  reportar_desvinculacion: z.boolean().default(false),
+  rechazar_desvinculacion: z.boolean().default(false),
+})
+
+/** Lo que pidió el anfitrión para separarse de su planner. `null` si no hay o ya se atendió. */
+export const unlinkRequestSchema = z.object({
+  id: z.number().int().positive(),
+  estado: z.enum(['pendiente', 'rechazada', 'reportada']),
+  motivo: z.string().nullish(),
+  /** La del planner. */
+  respuesta: z.string().nullish(),
+  /** `null` para el planner: no ve qué se reportó. */
+  reporte: z.string().nullish(),
+  /** La de los administradores. */
+  respuesta_equipo: z.string().nullish(),
+  creado_en: z.string(),
+  /** De la última respuesta. */
+  respondida_en: z.string().nullish(),
+  /** Se conserva si después los administradores la rechazan. */
+  reportada_en: z.string().nullish(),
 })
 
 const eventPersonSchema = z.object({ id: z.coerce.string(), name: z.string() })
@@ -74,6 +102,7 @@ export const eventSchema = z.object({
   permisos: eventPermissionsSchema
     .nullish()
     .transform((permissions) => permissions ?? eventPermissionsSchema.parse({})),
+  solicitud_desvinculacion: unlinkRequestSchema.nullish().transform((request) => request ?? null),
   creado_en: z.string(),
   actualizado_en: z.string(),
 })
@@ -110,6 +139,16 @@ export const unlinkFormSchema = z.object({
   /** Vacío: aún sin elegir. */
   conserva: z.union([eventKeeperSchema, z.literal('')]),
 })
+
+/** Motivo de la solicitud, reporte o respuesta: solo la respuesta es obligatoria. */
+export const getUnlinkTextFormSchema = (required: boolean) =>
+  z.object({
+    texto: z
+      .string()
+      .trim()
+      .min(required ? 1 : 0, 'Escribe por qué la rechazas')
+      .max(MAX_UNLINK_TEXT_LENGTH, tooLong(MAX_UNLINK_TEXT_LENGTH)),
+  })
 
 /** Responsables del evento: id del usuario, o vacío para ninguno. */
 export const eventPeopleFormSchema = z.object({ planner_id: z.string(), anfitrion_id: z.string() })
@@ -150,6 +189,8 @@ export const eventFormSchema = z.object({
 export type EventKeeper = z.infer<typeof eventKeeperSchema>
 export type UnlinkResult = z.infer<typeof unlinkResultSchema>
 export type UnlinkFormValues = z.infer<typeof unlinkFormSchema>
+export type UnlinkRequest = z.infer<typeof unlinkRequestSchema>
+export type UnlinkTextFormValues = z.infer<ReturnType<typeof getUnlinkTextFormSchema>>
 export type EventStatus = z.infer<typeof eventStatusSchema>
 export type QuinceEvent = z.infer<typeof eventSchema>
 export type EventPermissions = z.infer<typeof eventPermissionsSchema>

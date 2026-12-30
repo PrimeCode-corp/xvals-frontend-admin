@@ -263,12 +263,9 @@ describe('EventsPage', () => {
     expect(await dialog.findByText('La cuenta de Hugo está desactivada.')).toBeInTheDocument()
   })
 
-  it('el anfitrión con planner no puede desvincular', async () => {
-    renderEvents([SHARED_EVENT], 'anfitrion')
-    await card('Amanda Claribel')
-    expect(
-      screen.queryByRole('button', { name: 'Acciones para Amanda Claribel' }),
-    ).not.toBeInTheDocument()
+  it('el anfitrión con planner no puede desvincular: solo solicitarlo', async () => {
+    const { user } = renderEvents([SHARED_EVENT], 'anfitrion')
+    expect(await menuOf(user, 'Amanda Claribel')).toEqual(['Solicitar desvinculación'])
   })
 
   it('crea al anfitrión de un quinceaños, sin elegir rol ni evento', async () => {

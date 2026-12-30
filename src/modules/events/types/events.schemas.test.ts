@@ -36,4 +36,14 @@ describe('eventSchema', () => {
 
     expect(eventSchema.parse(event)).toMatchObject({ enlace_disponible: true })
   })
+
+  it('sin solicitud de desvinculación (backend anterior), no hay ninguna ni se puede pedir', () => {
+    const { solicitud_desvinculacion: _request, permisos, ...event } = withPermissions(TEST_EVENT)
+    const { solicitar_desvinculacion: _permission, ...permissions } = permisos
+
+    expect(eventSchema.parse({ ...event, permisos: permissions })).toMatchObject({
+      solicitud_desvinculacion: null,
+      permisos: { solicitar_desvinculacion: false },
+    })
+  })
 })

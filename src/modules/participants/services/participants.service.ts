@@ -4,6 +4,12 @@ import { filenameFromDisposition } from '@/shared/utils/download-file'
 
 import type { CompanionPayload } from '../types/companions.schemas'
 import {
+  type DeletedParticipantList,
+  deletedParticipantListSchema,
+  type RestoreResult,
+  restoreResultSchema,
+} from '../types/deleted-participants.schemas'
+import {
   type CancelInvitationResult,
   cancelInvitationResultSchema,
   type CreateParticipantRequest,
@@ -43,6 +49,9 @@ const SINGLE_EMAIL_TIMEOUT = 30_000
 
 /** Los avisos y los pedidos de datos salen solo por correo; sin `canal`, el backend elegiría otro. */
 const EMAIL_CHANNEL = 'correo'
+
+/** Listar o restaurar eliminados: pueden ser hasta 2000. */
+const DELETED_TIMEOUT = 60_000
 
 /** El backend responde `{ success: false, error }` cuando el proveedor rechaza el envío. */
 function assertSent(result: SendInvitationResult): SendInvitationResult {
@@ -118,6 +127,32 @@ export const participantsService = {
     return deleteManyResultSchema.parse(data)
   },
 
+  /** Los eliminados, del más reciente al más antiguo. `total` puede superar a los que llegan. */
+  async listDeleted(eventId: EventId): Promise<DeletedParticipantList> {
+    const { data } = await apiClient.get<unknown>('/invitados/eliminados/', {
+      params: eventParams(eventId),
+      timeout: DELETED_TIMEOUT,
+    })
+    return deletedParticipantListSchema.parse(data)
+  },
+
+  /**
+   * Restaura a varios. Responde 200 aunque alguno no entre: los motivos van en `no_restaurados`. Con
+   * `confirmDuplicate` entran también los que coinciden con otro invitado. No envía nada.
+   */
+  async restoreMany(
+    eventId: EventId,
+    ids: number[],
+    confirmDuplicate = false,
+  ): Promise<RestoreResult> {
+    const { data } = await apiClient.post<unknown>(
+      '/invitados/restaurar/',
+      confirmDuplicate ? { ids, confirmar_duplicado: true } : { ids },
+      { params: eventParams(eventId), timeout: DELETED_TIMEOUT },
+    )
+    return restoreResultSchema.parse(data)
+  },
+
   /** Cancela la invitación: estado `cancelado` y enlace anulado. Con `notify`, le avisa por correo. */
   async cancelInvitation(
     eventId: EventId,
@@ -134,7 +169,10 @@ export const participantsService = {
     return cancelInvitationResultSchema.parse(data)
   },
 
-  /** Deshace la cancelación: vuelve al estado y los pases que tenía. No envía nada. */
+  /**
+   * Reabre el enlace de un cancelado (vuelve al estado y los pases que tenía) o de un anulado (su
+   * estado no cambia). No envía nada.
+   */
   async reactivateInvitation(eventId: EventId, id: number): Promise<Participant> {
     const { data } = await apiClient.post<unknown>(`/invitados/${id}/reactivar/`, undefined, {
       params: eventParams(eventId),

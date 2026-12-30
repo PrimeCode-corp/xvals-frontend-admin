@@ -1,5 +1,5 @@
 import { QueryClientProvider } from '@tanstack/react-query'
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw/http'
 import { describe, expect, it } from 'vitest'
@@ -10,9 +10,11 @@ import {
   accountHandlerWith,
   cancelledParticipantsHandler,
   cancelledStatusHandler,
+  deletedParticipantsHandlers,
   createTestSession,
   eventHandlersWith,
   TEST_ACCOUNT,
+  TEST_DELETED,
   TEST_EVENT,
   TEST_USER,
   withPermissions,
@@ -394,5 +396,82 @@ describe('AppRouter · evento en el menú', () => {
     // La fecha confirma que ya llegó el evento
     const date = await screen.findByText('21 de diciembre, 2026')
     expect(date.parentElement).toHaveTextContent(/^XV años21 de diciembre, 2026$/)
+  })
+})
+
+describe('Invitados eliminados', () => {
+  const DELETED = '/quinceanos/1/participantes/eliminados'
+
+  it.each(['administrador', 'superadmin'] as const)(
+    '%s entra desde Participantes y, al restaurar, la lista se pone al día',
+    async (rol) => {
+      loginAs(rol)
+      server.use(...deletedParticipantsHandlers([TEST_DELETED]))
+      renderAt('/quinceanos/1/participantes')
+      const user = userEvent.setup()
+      await screen.findByText('Ana Torres')
+      expect(screen.queryByText('Diego Paz')).not.toBeInTheDocument()
+      await user.click(screen.getByRole('button', { name: 'Eliminados' }))
+
+      await user.click(await screen.findByRole('button', { name: 'Restaurar a Diego Paz' }))
+      const dialog = within(await screen.findByRole('dialog'))
+      await user.click(dialog.getByRole('button', { name: 'Restaurar' }))
+      await screen.findByText('Volvió 1 invitado')
+      await user.click(dialog.getByRole('button', { name: 'Cerrar' }))
+      await user.click(screen.getByRole('button', { name: 'Volver a Participantes' }))
+      expect(await screen.findByText('Diego Paz')).toBeInTheDocument()
+    },
+  )
+
+  it.each(['planner', 'anfitrion', 'cliente'] as const)(
+    '%s no ve la entrada ni puede abrir la página',
+    async (rol) => {
+      loginAs(rol)
+      renderAt('/quinceanos/1/participantes')
+      await screen.findByText('Ana Torres')
+      expect(screen.queryByRole('button', { name: 'Eliminados' })).not.toBeInTheDocument()
+      cleanup()
+
+      renderAt(DELETED)
+      expect(await screen.findByText('No tienes acceso a esta sección')).toBeInTheDocument()
+    },
+  )
+
+  it('si pierde el permiso con la página abierta, deja de mostrarla', async () => {
+    loginAs('administrador')
+    const { restaurar_invitados: _, ...rest } = withPermissions(TEST_EVENT).permisos
+    let allowed = true
+    server.use(
+      http.get(`${env.VITE_API_URL}/eventos/:id/`, () => {
+        const permisos = { ...rest, restaurar_invitados: allowed }
+        allowed = false
+        return HttpResponse.json({ ...withPermissions(TEST_EVENT), permisos })
+      }),
+      http.get(`${env.VITE_API_URL}/invitados/eliminados/`, () =>
+        HttpResponse.json({ error: 'Sin permiso.', motivo: 'sin_permiso' }, { status: 403 }),
+      ),
+    )
+    renderAt(DELETED)
+    expect(await screen.findByText('No tienes acceso a esta sección')).toBeInTheDocument()
+  })
+
+  it('si el quinceaños se eliminó con la página abierta, lo dice', async () => {
+    loginAs('administrador')
+    const gone = () =>
+      HttpResponse.json(
+        { error: 'El quinceaños no existe.', motivo: 'evento_no_encontrado' },
+        { status: 404 },
+      )
+    let exists = true
+    server.use(
+      http.get(`${env.VITE_API_URL}/eventos/:id/`, () => {
+        if (!exists) return gone()
+        exists = false
+        return HttpResponse.json(withPermissions(TEST_EVENT))
+      }),
+      http.get(`${env.VITE_API_URL}/invitados/eliminados/`, gone),
+    )
+    renderAt(DELETED)
+    expect(await screen.findByText('No encontramos este quinceaños')).toBeInTheDocument()
   })
 })

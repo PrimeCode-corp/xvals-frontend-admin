@@ -31,9 +31,15 @@ Sin `?evento=`, el backend responde 400 `evento_requerido` a quien ve varios.
 
 - **Servidor (TanStack Query):** `eventsService` → `GET/POST /eventos/` y `GET/PATCH/DELETE /eventos/:id/`. Hooks: `useEvents`, `useEvent` (parte de la lista si ya cargó), `useCreateEvent`, `useUpdateEvent` (también `estado`; refresca todo el panel, porque el nombre y la fecha salen en la configuración) y `useDeleteEvent`.
 - **Store:** `useEventsLastEventStore` guarda solo el id del último evento abierto (`localStorage`, clave `events-storage`).
-- **Errores** (`EVENT_ERROR_REASONS`): 409 `limite_eventos` se explica en el formulario. Al restaurar, `limite_eventos`, `planner_no_disponible`, `anfitrion_con_evento` y `anfitrion_no_disponible` dejan elegir a otra persona o a nadie.
+- **Errores** (`EVENT_ERROR_REASONS`): 409 `limite_eventos` se explica en el formulario. Un 404 al editar, archivar, asignar, quitar al anfitrión o eliminar es que el evento dejó de ser de quien lo intenta, o ya no existe: el diálogo se cierra, un toast lo dice y sale de la lista. Al restaurar, `limite_eventos`, `planner_no_disponible`, `anfitrion_con_evento` y `anfitrion_no_disponible` dejan elegir a otra persona o a nadie.
 - `planner` y `anfitrion` se leen así y se escriben con `planner_id` y `anfitrion_id` (`AssignPeopleDialog`, `UnlinkHostDialog`).
 - **Desvincular:** con planner y anfitrión (`permisos.desvincular`), `UnlinkPeopleDialog` pregunta cuál de los dos lo conserva (`useUnlinkEvent` → `POST /eventos/:id/desvincular/ { conserva }`). `evento: null` es que quien lo pidió ya no lo ve: sale de la lista. Con anfitrión y sin planner sigue `UnlinkHostDialog`.
+- **Solicitud de desvinculación:** el anfitrión no desvincula, lo pide (`useUnlinkRequest` → `POST /eventos/:id/{solicitar,reportar,rechazar}-desvinculacion/`, que responden con el evento). El planner la acepta con `UnlinkPeopleDialog` o la rechaza con una respuesta. Si se acepta, el quinceaños lo conserva el anfitrión: `permisos.conservar_planner` dice si el diálogo puede ofrecer al planner; en `false` no hay elección (409 `solicitud_del_anfitrion`). En cualquier momento, y una sola vez, el anfitrión puede reportarla a los administradores: desde entonces solo ellos la rechazan, aunque el planner todavía puede desvincular.
+  - Llega en `evento.solicitud_desvinculacion` (`null` si no hay o ya se atendió). Solo viaja la última: no hay historial. Una `rechazada` con `reportada_en` la rechazaron los administradores. Al planner no le llega `reporte`.
+  - Mientras siga viva (pendiente, reportada o rechazada solo por el planner), el planner no puede eliminar el evento: `permisos.eliminar` llega en `false` y el aviso le dice por qué. Si la solicitud llega con el diálogo de eliminar abierto (409 `solicitud_del_anfitrion`), se cierra con un toast.
+  - Los botones salen de `permisos`. `utils/unlink-request.ts` redacta el estado para quien mira y dice si le toca actuar (`needsUnlinkAttention`).
+  - Dónde se ve: `UnlinkRequestNotice` en la tarjeta y dentro del evento (`EventScope`: en todas las secciones para quien debe atenderla; para los demás, en el resumen), un contador en "Quinceaños" del menú lateral y, para el equipo, el filtro "Reportados" de la lista.
+  - Si otra persona actuó antes (403, 404 o 409, `isOutdatedEventError`), el diálogo se cierra, un toast dice qué pasó y se vuelve a traer el evento.
 - `invitacion_expirada`: pasó la fecha y los enlaces de los invitados ya no abren. No depende de `estado`.
 - El estado `finalizado` se muestra como "Archivado". Es una etiqueta para ordenar: se pone y se quita a mano, no bloquea la edición ni libera cupo.
 - El cupo del planner (`cuenta.eventos.total` de `limite`) cuenta todos sus eventos, activos y archivados.
@@ -53,7 +59,7 @@ Sin `?evento=`, el backend responde 400 `evento_requerido` a quien ve varios.
 Los calcula el backend para el usuario con sesión, en cada evento (`evento.permisos`). Uno que no llega no está concedido.
 
 - `useEventPermissions().can(...)` los traduce a capacidades (`EVENT_CAPABILITIES`: `participants.write` → `gestionar_invitados`, `deliveries.send` → `enviar`…) y responde también las globales del rol. Fuera de la lista de quinceaños es la única forma de consultarlos: no dupliques las reglas del backend.
-- La tarjeta de cada evento lee `permisos` directamente: editar y archivar, eliminar, crear anfitrión, asignar responsables y desvincular al anfitrión.
+- La tarjeta de cada evento lee `permisos` directamente: editar y archivar, eliminar, crear anfitrión, asignar responsables, desvincular y solicitar la desvinculación.
 - Crear otro evento y el cupo del planner vienen en la cuenta (`eventos`), que se refresca tras crear, archivar, reabrir, eliminar o restaurar.
 - `EventScope` espera a que cargue el evento: dentro de una sección los permisos ya se conocen.
 
@@ -63,4 +69,4 @@ Los calcula el backend para el usuario con sesión, en cada evento (`evento.perm
 
 ## API pública (`index.ts`)
 
-`EventsPage`, `useEventId`, `useActiveEvent`, `useEventHref`, `useEventPermissions` (+ `PanelCapability`), `useEvents`, `useEvent`, `useEventsLastEventStore`, `eventParams`, `eventPath`, `eventSection`, `eventIdFromPath`, `isEventError`, `isEventNotFound`, `EVENT_ERROR_REASONS`, `eventsKeys`, `EVENTS_ROUTES`, `eventSchema` y los tipos `EventId`, `EventPermissions`, `EventStatus` y `QuinceEvent`.
+`EventsPage`, `UnlinkRequestNotice`, `needsUnlinkAttention`, `useEventId`, `useActiveEvent`, `useEventHref`, `useEventPermissions` (+ `PanelCapability`), `useEvents`, `useEvent`, `useEventsLastEventStore`, `eventParams`, `eventPath`, `eventSection`, `eventIdFromPath`, `isEventError`, `isEventNotFound`, `EVENT_ERROR_REASONS`, `eventsKeys`, `EVENTS_ROUTES`, `eventSchema` y los tipos `EventId`, `EventPermissions`, `EventStatus`, `QuinceEvent` y `UnlinkRequest`.

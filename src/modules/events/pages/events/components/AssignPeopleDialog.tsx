@@ -29,7 +29,9 @@ import {
   type QuinceEvent,
   type UpdateEventRequest,
 } from '../../../types/events.schemas'
+import { isEventNotFound } from '../../../utils/event-errors'
 import { assignableHosts, assignablePlanners } from '../../../utils/event-people'
+import { toastOutdatedEvent } from '../../../utils/event-toasts'
 import { eventsStyles as styles } from '../events.styles'
 
 type Person = Pick<ManagedUser, 'id' | 'name'>
@@ -101,6 +103,10 @@ export function AssignPeopleDialog({ event, onClose }: IAssignPeopleDialogProps)
           onClose()
         },
         onError: (error) => {
+          if (isEventNotFound(error)) {
+            toastOutdatedEvent(error)
+            return onClose()
+          }
           const fieldErrors = getNestedFieldErrors(error)
           const failed = fields.filter(({ name }) => fieldErrors[name])
           for (const { name } of failed) setError(name, { message: fieldErrors[name] })

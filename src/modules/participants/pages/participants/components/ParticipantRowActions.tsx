@@ -29,6 +29,7 @@ import { cn } from '@/shared/utils/cn'
 
 import type { EditableParticipantStatus, Participant } from '../../../types/participants.schemas'
 import { canEditCompanions } from '../../../utils/companions'
+import { isInvitationClosed } from '../../../utils/invitation-link'
 import { hasMissingData } from '../../../utils/participants-stats'
 import {
   buildWhatsAppReminderUrl,
@@ -53,7 +54,7 @@ export interface IParticipantActions {
   onEditCompanions: (participant: Participant) => void
   /** Cancela la invitación (pide confirmación). */
   onCancelInvitation: (participant: Participant) => void
-  /** Reactiva una invitación cancelada (pide confirmación). */
+  /** Reactiva una invitación cancelada o anulada (pide confirmación). */
   onReactivateInvitation: (participant: Participant) => void
   /** Abre el historial de respuestas. */
   onShowHistory: (participant: Participant) => void
@@ -102,12 +103,15 @@ export function ParticipantRowActions({
 }: IParticipantRowActionsProps) {
   // Cancelado: nada que cambie su estado ni le envíe la invitación; solo se puede reactivar
   const cancelled = p.estado === 'cancelado'
+  // Cancelado o anulado: su enlace no abre. Nada que le envíe un mensaje; se puede reactivar
+  const closed = isInvitationClosed(p)
+  const canRequestData = canSend && !closed
   const canClear = !cancelled && p.respuesta_vigente_id != null
   const canRevert = !cancelled && Boolean(p.puede_revertir)
   const hasHistory = (p.total_respuestas ?? 0) > 0
   // Recordatorio a un pendiente por WhatsApp Web: lo envía la persona desde su WhatsApp, sin WABA
   const reminderUrl =
-    canSend && p.estado === 'pendiente' && quinceaneraName !== null
+    canSend && !closed && p.estado === 'pendiente' && quinceaneraName !== null
       ? buildWhatsAppReminderUrl(p, quinceaneraName)
       : null
 
@@ -209,7 +213,7 @@ export function ParticipantRowActions({
           <Ellipsis />
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
-          {cancelled && (
+          {closed && (
             <DropdownMenuItem onClick={() => onReactivateInvitation(p)}>
               <TicketCheck /> Reactivar invitación
             </DropdownMenuItem>
@@ -222,12 +226,12 @@ export function ParticipantRowActions({
                   <Pencil /> Completar datos
                 </DropdownMenuItem>
               )}
-              {canSend && (
+              {canRequestData && (
                 <DropdownMenuItem onClick={() => onRequestData(p)}>
                   <Send /> Pedir datos faltantes
                 </DropdownMenuItem>
               )}
-              {(p.invitacion_bloqueada || canSend) && <DropdownMenuSeparator />}
+              {(p.invitacion_bloqueada || canRequestData) && <DropdownMenuSeparator />}
             </>
           )}
           {canEditCompanions(p) && (

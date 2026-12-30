@@ -31,6 +31,7 @@ import {
   type Participant,
 } from '../../../types/participants.schemas'
 import { toEnrollmentRules, toEnrollRequest } from '../../../utils/enrollment'
+import { isInvitationClosed } from '../../../utils/invitation-link'
 import { participantsStyles as styles } from '../participants.styles'
 import { DialogHeading } from './DialogHeading'
 import { NoticeFields } from './NoticeFields'
@@ -317,7 +318,8 @@ function EnrollForm({
           <FieldError errors={[errors.consentimiento]} />
         </Field>
 
-        {canSend && (
+        {/* A un anulado el backend no le avisa: su enlace no abre */}
+        {canSend && !isInvitationClosed(participant) && (
           <div className={styles.span2}>
             <NoticeFields form={notice} hint="Le envía la confirmación de su asistencia." />
           </div>

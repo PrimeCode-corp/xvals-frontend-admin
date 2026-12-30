@@ -29,8 +29,9 @@ import {
   MAX_EVENT_NAME_LENGTH,
   type QuinceEvent,
 } from '../../../types/events.schemas'
-import { hasEventReason } from '../../../utils/event-errors'
+import { hasEventReason, isEventNotFound } from '../../../utils/event-errors'
 import { timeZoneOptions, toEventFormValues, toEventRequest } from '../../../utils/event-form'
+import { toastOutdatedEvent } from '../../../utils/event-toasts'
 import { eventsStyles as styles } from '../events.styles'
 
 const FIELDS = [
@@ -70,6 +71,11 @@ export function EventFormDialog({ event, onClose, onCreated }: IEventFormDialogP
   })
 
   const onError = (error: unknown) => {
+    // Ya no es suyo o lo eliminaron: no hay nada que editar
+    if (isEventNotFound(error)) {
+      toastOutdatedEvent(error)
+      return onClose()
+    }
     const fieldErrors = getNestedFieldErrors(error)
     let applied = false
     for (const field of FIELDS) {

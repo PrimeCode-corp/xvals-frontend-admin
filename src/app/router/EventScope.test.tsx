@@ -12,6 +12,7 @@ import {
   TEST_EVENT_2,
   TEST_PARTICIPANTS,
   TEST_STATUS,
+  TEST_UNLINK_REQUEST,
 } from '@/test/msw/handlers'
 import { server } from '@/test/msw/server'
 import { createTestQueryClient } from '@/test/render'
@@ -179,4 +180,49 @@ describe('Evento activo en la URL', () => {
       expect(scoped().filter((url) => url.searchParams.get('evento') !== '2')).toEqual([])
     },
   )
+})
+
+describe('Solicitud de desvinculación en el evento', () => {
+  const event = {
+    ...TEST_EVENT,
+    planner: { id: '12', name: 'Paula Luna' },
+    anfitrion: { id: '30', name: 'Hugo Paz' },
+    solicitud_desvinculacion: TEST_UNLINK_REQUEST,
+  }
+
+  it('el planner la ve en cualquier sección y en el menú; si entrega el quinceaños, vuelve a la lista', async () => {
+    server.use(...eventHandlersWith([event, TEST_EVENT_2]))
+    loginAs('planner')
+    const user = renderAt('/quinceanos/1/participantes')
+
+    expect(await screen.findByText('Hugo Paz pidió desvincularse de ti')).toBeInTheDocument()
+    expect(
+      menu().getByRole('img', { name: '1 solicitud de desvinculación por atender' }),
+    ).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Ver solicitud' }))
+    await user.click(await screen.findByRole('button', { name: 'Aceptar y desvincular' }))
+    await user.click(await screen.findByRole('button', { name: 'Desvincular a Paula Luna' }))
+
+    expect(await screen.findByRole('heading', { level: 1, name: 'Quinceaños' })).toBeInTheDocument()
+    expect(window.location.pathname).toBe('/quinceanos')
+    expect(screen.queryByRole('article', { name: 'Amanda Claribel' })).not.toBeInTheDocument()
+    await waitFor(() =>
+      expect(menu().queryByRole('img', { name: /por atender/ })).not.toBeInTheDocument(),
+    )
+  })
+
+  it('el anfitrión sigue la suya en el resumen, sin repetirla en cada sección', async () => {
+    server.use(...eventHandlersWith([event]))
+    loginAs('anfitrion')
+    const user = renderAt('/quinceanos/1')
+
+    expect(await screen.findByText('Pediste desvincularte de Paula Luna')).toBeInTheDocument()
+    await user.click(await menu().findByRole('link', { name: /Participantes/ }))
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Participantes' }),
+    ).toBeInTheDocument()
+    expect(screen.queryByText('Pediste desvincularte de Paula Luna')).not.toBeInTheDocument()
+    expect(menu().queryByRole('img', { name: /por atender/ })).not.toBeInTheDocument()
+  })
 })

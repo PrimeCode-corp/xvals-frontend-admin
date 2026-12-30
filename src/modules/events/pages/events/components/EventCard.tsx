@@ -32,13 +32,20 @@ import {
   quinceaneraFullName,
 } from '@/shared/utils/event-info'
 
+import { UnlinkRequestNotice } from '../../../components/unlink-request'
 import type { QuinceEvent } from '../../../types/events.schemas'
 import { formatEventTime } from '../../../utils/event-form'
 import { eventPath } from '../../../utils/event-path'
 import { eventsStyles as styles } from '../events.styles'
 
 /** Acciones del menú que abren un diálogo. */
-export type EventAction = 'delete' | 'assign' | 'create-host' | 'unlink-host' | 'unlink'
+export type EventAction =
+  | 'delete'
+  | 'assign'
+  | 'create-host'
+  | 'unlink-host'
+  | 'unlink'
+  | 'request-unlink'
 
 interface IEventCardProps {
   event: QuinceEvent
@@ -63,7 +70,9 @@ export function EventCard({
   // Con planner y anfitrión se elige quién lo conserva; con solo anfitrión, se le quita
   const canUnlink = permisos.desvincular && event.planner !== null && event.anfitrion !== null
   const canUnlinkHost = !canUnlink && permisos.desvincular_anfitrion && event.anfitrion !== null
-  const hasPeopleActions = permisos.crear_anfitrion || canAssign || canUnlink || canUnlinkHost
+  const canRequestUnlink = permisos.solicitar_desvinculacion
+  const hasPeopleActions =
+    permisos.crear_anfitrion || canAssign || canUnlink || canUnlinkHost || canRequestUnlink
   const active = event.estado === 'activo'
   const date = formatEventDate(event.fecha)
   const time = formatEventTime(event.hora)
@@ -145,6 +154,11 @@ export function EventCard({
                     <UserMinus /> Desvincular anfitrión
                   </DropdownMenuItem>
                 )}
+                {canRequestUnlink && (
+                  <DropdownMenuItem onClick={() => onAction('request-unlink')}>
+                    <UserMinus /> Solicitar desvinculación
+                  </DropdownMenuItem>
+                )}
                 {permisos.eliminar && (permisos.editar || hasPeopleActions) && (
                   <DropdownMenuSeparator />
                 )}
@@ -191,6 +205,12 @@ export function EventCard({
           </span>
         )}
       </div>
+
+      {event.solicitud_desvinculacion && (
+        <div className={styles.request}>
+          <UnlinkRequestNotice event={event} />
+        </div>
+      )}
 
       <div className={styles.footer}>
         <Button

@@ -1,8 +1,10 @@
 import { type QueryClient, useMutation, useQueryClient } from '@tanstack/react-query'
+import { useNavigate } from 'react-router'
 
 import { securityKeys } from '@/modules/security'
 
 import { eventsKeys } from '../constants/events.keys'
+import { EVENTS_ROUTES } from '../constants/events.routes'
 import { eventsService } from '../services/events.service'
 import type {
   EventKeeper,
@@ -10,6 +12,14 @@ import type {
   RestoreEventRequest,
   UpdateEventRequest,
 } from '../types/events.schemas'
+import { useEventId } from './useEventId'
+
+const replaceEvent = (queryClient: QueryClient, event: QuinceEvent) => {
+  queryClient.setQueryData(eventsKeys.detail(event.id), event)
+  queryClient.setQueryData<QuinceEvent[]>(eventsKeys.lists(), (list) =>
+    list?.map((item) => (item.id === event.id ? event : item)),
+  )
+}
 
 /** La lista y la cuenta: si se puede crear otro evento y el cupo vienen en `/cuenta/`. */
 const refreshList = (queryClient: QueryClient) =>
@@ -51,10 +61,7 @@ export function useUpdateEvent() {
     mutationFn: ({ id, changes }: IUpdateEventVariables) => eventsService.update(id, changes),
     meta: { skipErrorToast: true },
     onSuccess: (event) => {
-      queryClient.setQueryData(eventsKeys.detail(event.id), event)
-      queryClient.setQueryData<QuinceEvent[]>(eventsKeys.lists(), (list) =>
-        list?.map((item) => (item.id === event.id ? event : item)),
-      )
+      replaceEvent(queryClient, event)
       return queryClient.invalidateQueries()
     },
     // P. ej. un 404: la lista estaba desactualizada
@@ -69,28 +76,64 @@ interface IUnlinkEventVariables {
 
 /**
  * Separa al planner y al anfitrión de un evento. Si quien lo pide deja de verlo, sale de la lista (y
- * del selector del menú). Quien lo usa muestra el error.
+ * del selector del menú) y, si lo tenía abierto, vuelve a la lista. Quien lo usa muestra el error.
  */
 export function useUnlinkEvent() {
   const queryClient = useQueryClient()
+  const navigate = useNavigate()
+  const openEventId = useEventId()
 
   return useMutation({
     mutationKey: eventsKeys.unlink(),
     mutationFn: ({ id, keeper }: IUnlinkEventVariables) => eventsService.unlink(id, keeper),
     meta: { skipErrorToast: true },
     onSuccess: ({ evento }, { id }) => {
-      queryClient.setQueryData<QuinceEvent[]>(eventsKeys.lists(), (list) =>
-        evento
-          ? list?.map((item) => (item.id === id ? evento : item))
-          : list?.filter((item) => item.id !== id),
-      )
-      if (evento) queryClient.setQueryData(eventsKeys.detail(id), evento)
-      else queryClient.removeQueries({ queryKey: eventsKeys.detail(id) })
+      if (evento) replaceEvent(queryClient, evento)
+      else {
+        if (openEventId === id) void navigate(EVENTS_ROUTES.LIST, { replace: true })
+        queryClient.setQueryData<QuinceEvent[]>(eventsKeys.lists(), (list) =>
+          list?.filter((item) => item.id !== id),
+        )
+        // El abierto aún está en pantalla: quitarlo ahora impide que termine el cambio de página
+        queryClient.removeQueries({ queryKey: eventsKeys.detail(id), type: 'inactive' })
+      }
       // Cambian los permisos, el cupo del planner y qué anfitriones están libres
       return queryClient.invalidateQueries()
     },
-    // P. ej. `sin_vinculo`: la lista estaba desactualizada
-    onError: () => refreshList(queryClient),
+    // P. ej. `sin_vinculo`: otra persona los separó antes. También el evento abierto
+    onError: () => {
+      void queryClient.invalidateQueries({ queryKey: eventsKeys.all })
+      void queryClient.invalidateQueries({ queryKey: securityKeys.account() })
+    },
+  })
+}
+
+/** Paso de la solicitud de desvinculación que se envía con un texto. */
+export type UnlinkRequestStep = 'request' | 'report' | 'reject'
+
+const SEND_STEP = {
+  request: eventsService.requestUnlink,
+  report: eventsService.reportUnlink,
+  reject: eventsService.rejectUnlink,
+} as const satisfies Record<UnlinkRequestStep, unknown>
+
+interface IUnlinkRequestVariables {
+  id: number
+  step: UnlinkRequestStep
+  text: string
+}
+
+/** Pide la desvinculación, la reporta o la rechaza. Quien lo usa muestra el error. */
+export function useUnlinkRequest() {
+  const queryClient = useQueryClient()
+
+  return useMutation({
+    mutationKey: eventsKeys.unlinkRequest(),
+    mutationFn: ({ id, step, text }: IUnlinkRequestVariables) => SEND_STEP[step](id, text),
+    meta: { skipErrorToast: true },
+    onSuccess: (event) => replaceEvent(queryClient, event),
+    // Otra persona pudo actuar antes, o la respuesta se perdió: se vuelve a traer
+    onError: () => void queryClient.invalidateQueries({ queryKey: eventsKeys.all }),
   })
 }
 
@@ -111,6 +154,9 @@ export function useDeleteEvent() {
       // Su anfitrión queda sin evento
       void queryClient.invalidateQueries({ queryKey: securityKeys.users() })
     },
+    // P. ej. el anfitrión pidió desvincularse mientras tanto
+    onError: (_error, id) =>
+      void queryClient.invalidateQueries({ queryKey: eventsKeys.detail(id) }),
     onSettled: () => refreshList(queryClient),
   })
 }

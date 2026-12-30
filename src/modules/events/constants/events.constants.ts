@@ -13,6 +13,8 @@ export const EVENT_ERROR_REASONS = {
   /** Al restaurar: la cuenta de quien lo tenía está desactivada o cambió de rol. */
   PLANNER_UNAVAILABLE: 'planner_no_disponible',
   HOST_UNAVAILABLE: 'anfitrion_no_disponible',
+  /** El anfitrión pidió desvincularse: el planner no puede quedárselo ni eliminarlo. */
+  HOST_REQUEST: 'solicitud_del_anfitrion',
 } as const
 
 export const DEFAULT_TIME_ZONE = 'America/Lima'

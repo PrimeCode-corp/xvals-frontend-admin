@@ -1,5 +1,6 @@
 // Pages
 export { ParticipantsPage } from './pages/participants'
+export { DeletedParticipantsPage } from './pages/deleted-participants'
 
 // Components
 export { ParticipantStatusBadge } from './components/ParticipantStatusBadge'
@@ -30,6 +31,7 @@ export { PARTICIPANTS_ROUTES } from './constants/participants.routes'
 
 // Utils
 export { emailErrorMessage, UNCERTAIN_EMAIL_MESSAGE } from './utils/email-errors'
+export { isInvitationClosed } from './utils/invitation-link'
 export { failedDetails } from './utils/send-batch'
 export {
   activeParticipants,
@@ -56,6 +58,7 @@ export {
   sendBatchResultSchema,
   sendBatchShape,
 } from './types/send-batch.schemas'
+export type { DeletedParticipant } from './types/deleted-participants.schemas'
 export type { SendBatchResult } from './types/send-batch.schemas'
 export type {
   Participant,

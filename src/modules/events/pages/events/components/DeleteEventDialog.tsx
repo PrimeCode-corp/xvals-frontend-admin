@@ -22,12 +22,15 @@ import { Spinner } from '@/shared/components/ui/spinner'
 import { countLabel } from '@/shared/utils/count-label'
 import { quinceaneraFullName } from '@/shared/utils/event-info'
 
+import { EVENT_ERROR_REASONS } from '../../../constants/events.constants'
 import { useDeleteEvent } from '../../../hooks/useEventMutations'
 import {
   type DeleteEventFormValues,
   getDeleteEventFormSchema,
   type QuinceEvent,
 } from '../../../types/events.schemas'
+import { hasEventReason, isEventNotFound } from '../../../utils/event-errors'
+import { toastOutdatedEvent } from '../../../utils/event-toasts'
 import { eventsStyles as styles } from '../events.styles'
 
 interface IDeleteEventDialogProps {
@@ -57,6 +60,13 @@ export function DeleteEventDialog({ event, onClose }: IDeleteEventDialogProps) {
     remove.mutate(event.id, {
       onSuccess: () => {
         toast.success(`Eliminamos el quinceaños de ${name}.`)
+        onClose()
+      },
+      // Con la solicitud viva, o si ya no es suyo, no podrá eliminarlo: insistir aquí no sirve
+      onError: (error) => {
+        const hasRequest = hasEventReason(error, EVENT_ERROR_REASONS.HOST_REQUEST)
+        if (!hasRequest && !isEventNotFound(error)) return
+        toastOutdatedEvent(error, 'No se eliminó.')
         onClose()
       },
     })

@@ -41,6 +41,7 @@ import { formatDateTime } from '@/shared/utils/format-date'
 import { paginate } from '@/shared/utils/paginate'
 
 import { ParticipantStatusBadge } from '../../../components/ParticipantStatusBadge'
+import { RevokedLinkBadge } from '../../../components/RevokedLinkBadge'
 import { PARTICIPANTS_PAGE_SIZE } from '../../../constants/participants.status'
 import {
   selectFilter,
@@ -55,6 +56,7 @@ import {
 } from '../../../stores/participants.store'
 import type { Participant } from '../../../types/participants.schemas'
 import { BLOCKED_INVITATION_HINT } from '../../../utils/blocked-invitation'
+import { isInvitationClosed } from '../../../utils/invitation-link'
 import { describeManualInvitation } from '../../../utils/manual-invitation'
 import {
   confirmedExtraPasses,
@@ -325,7 +327,7 @@ function ParticipantRow({
   )
   // En un teléfono la tabla se desliza: invitar a mano y sus marcas van bajo el nombre, a la vista
   const isMobile = useIsMobile()
-  const canInvite = actions.canInviteManually && p.estado !== 'cancelado'
+  const canInvite = actions.canInviteManually && !isInvitationClosed(p)
   const showMobileLine =
     isMobile && (canInvite || missingContact.length > 0 || Boolean(p.invitacion_manual))
   // Notas o DNI bajo el nombre. Sin solicitar DNI y sin notas, no se muestra nada.
@@ -347,8 +349,8 @@ function ParticipantRow({
         <div className={styles.person}>
           <div className={styles.avatarWrap}>
             <InitialsAvatar name={p.nombre_completo} />
-            {/* El enlace del invitado permite responder por él: solo con permiso de envío (el de un cancelado no abre) */}
-            {actions.canSend && p.estado !== 'cancelado' && (
+            {/* El enlace del invitado permite responder por él: solo con permiso de envío (el de un cancelado o anulado no abre) */}
+            {actions.canSend && !isInvitationClosed(p) && (
               <Button
                 variant="ghost"
                 size="icon-xs"
@@ -390,6 +392,10 @@ function ParticipantRow({
               )}
             </div>
             {subtitle && <div className={styles.sub}>{subtitle}</div>}
+            {/* En su línea: junto al nombre ensancharía la tabla y taparía las acciones */}
+            <div className={styles.revokedBadge}>
+              <RevokedLinkBadge participant={p} />
+            </div>
             {showMobileLine && (
               <div className={styles.mobileLine}>
                 {canInvite && (

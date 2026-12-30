@@ -1,15 +1,16 @@
-import { CalendarX, FileSpreadsheet, FileUp, UserPlus, Users } from 'lucide-react'
+import { CalendarX, FileSpreadsheet, FileUp, Trash2, UserPlus, Users } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import { useSearchParams } from 'react-router'
+import { Link, useSearchParams } from 'react-router'
 import { toast } from 'sonner'
 
-import { LinksUnavailableNotice, useEventPermissions } from '@/modules/events'
+import { LinksUnavailableNotice, useEventHref, useEventPermissions } from '@/modules/events'
 import { useAppSettings, useResponseDeadline } from '@/modules/settings'
 import { Callout } from '@/shared/components/callout'
 import { PageHeader } from '@/shared/components/page-header'
 import { Button } from '@/shared/components/ui/button'
 import { copyToClipboard } from '@/shared/utils/clipboard'
 
+import { PARTICIPANTS_ROUTES } from '../../constants/participants.routes'
 import { PARTICIPANT_STATUS } from '../../constants/participants.status'
 import { useParticipants } from '../../hooks/useParticipants'
 import { useRevertResponse } from '../../hooks/useRevertResponse'
@@ -56,6 +57,8 @@ export function ParticipantsPage() {
   const canSend = can('deliveries.send')
   const canInviteManually = can('invitations.manual')
   const canExport = can('participants.export')
+  const canRestore = can('participants.restore')
+  const href = useEventHref()
   const { data: settings } = useAppSettings()
   const deadline = useResponseDeadline()
   const [searchParams, setSearchParams] = useSearchParams()
@@ -167,6 +170,15 @@ export function ParticipantsPage() {
         }
         actions={
           <>
+            {canRestore && (
+              <Button
+                variant="outline"
+                nativeButton={false}
+                render={<Link to={href(PARTICIPANTS_ROUTES.DELETED)} />}
+              >
+                <Trash2 /> Eliminados
+              </Button>
+            )}
             {canExport && (
               <Button
                 variant="outline"

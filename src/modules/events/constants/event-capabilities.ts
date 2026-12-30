@@ -5,6 +5,8 @@ export const EVENT_CAPABILITIES = {
   /** Crear, editar, eliminar, importar y cambiar o limpiar respuestas. */
   'participants.write': 'gestionar_invitados',
   'participants.export': 'exportar',
+  /** Ver a los invitados eliminados y restaurarlos. */
+  'participants.restore': 'restaurar_invitados',
   /** Crear, editar y eliminar mesas; sentar, mover o quitar invitados. */
   'seating.write': 'gestionar_mesas',
   /** Registrar, corregir y deshacer el ingreso de los invitados en la puerta. */

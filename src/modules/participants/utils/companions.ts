@@ -132,7 +132,11 @@ export function mergeRows(
     const changed = changedFields(row, before)
     const current = latestById.get(before.id)
     if (!current) {
-      return changed.length > 0 && !isBlankRow(row) ? [{ ...row, companionId: null }] : []
+      if (changed.length === 0 || isBlankRow(row)) return []
+      // El nombre de uno antiguo no está en los campos: sin esto se volvería a crear sin nombre
+      const keepsName = hasUnsplitName(before) && !row.nombres && !row.apellidos
+      const nombres = keepsName ? (before.nombre_completo ?? '') : row.nombres
+      return [{ ...row, nombres, companionId: null }]
     }
     const typed = Object.fromEntries(changed.map((field) => [field, row[field]]))
     return [{ ...toRow(current), ...typed }]

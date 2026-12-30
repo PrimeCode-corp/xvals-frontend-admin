@@ -2,7 +2,12 @@ import { LogOut, PanelLeftClose, PanelLeftOpen } from 'lucide-react'
 import { NavLink, useLocation } from 'react-router'
 
 import { selectUser, useAuthSessionStore, useLogout } from '@/modules/auth'
-import { useActiveEvent, useEventPermissions } from '@/modules/events'
+import {
+  needsUnlinkAttention,
+  useActiveEvent,
+  useEventPermissions,
+  useEvents,
+} from '@/modules/events'
 import { SECURITY_ROUTES, useAccount } from '@/modules/security'
 import { type SystemStatus, useSystemStatus } from '@/modules/system'
 import { AppIcon, Wordmark } from '@/shared/components/brand'
@@ -21,6 +26,7 @@ import {
   SidebarMenuItem,
   useSidebar,
 } from '@/shared/components/ui/sidebar'
+import { countLabel } from '@/shared/utils/count-label'
 
 import { appSidebarStyles as styles } from '../MainLayout.styles'
 import { isNavItemActive, navItemHref, visibleNavGroups } from '../navigation'
@@ -78,6 +84,14 @@ export function AppSidebar() {
   const userName = account?.name || sessionUser?.name || ''
   const { can } = useEventPermissions()
   const { eventId } = useActiveEvent()
+  // La carga la dispara `useActiveEvent`, según los permisos
+  const { data: events = [] } = useEvents({ enabled: false })
+  const requestCount = events.filter(needsUnlinkAttention).length
+  const requestLabel = countLabel(
+    requestCount,
+    'solicitud de desvinculación por atender',
+    'solicitudes de desvinculación por atender',
+  )
   const closeOnMobile = () => isMobile && setOpenMobile(false)
 
   return (
@@ -113,6 +127,16 @@ export function AppSidebar() {
                     </SidebarMenuButton>
                     {item.showGuestCount && guestCount !== undefined && guestCount !== null && (
                       <SidebarMenuBadge className={styles.menuBadge}>{guestCount}</SidebarMenuBadge>
+                    )}
+                    {item.showRequestCount && requestCount > 0 && (
+                      <SidebarMenuBadge
+                        className={styles.menuBadge}
+                        role="img"
+                        aria-label={requestLabel}
+                        title={requestLabel}
+                      >
+                        {requestCount}
+                      </SidebarMenuBadge>
                     )}
                   </SidebarMenuItem>
                 )

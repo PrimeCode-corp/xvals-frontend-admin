@@ -17,6 +17,8 @@ import { Spinner } from '@/shared/components/ui/spinner'
 
 import { useUpdateEvent } from '../../../hooks/useEventMutations'
 import type { QuinceEvent } from '../../../types/events.schemas'
+import { isEventNotFound } from '../../../utils/event-errors'
+import { toastOutdatedEvent } from '../../../utils/event-toasts'
 
 interface IUnlinkHostDialogProps {
   event: QuinceEvent
@@ -34,6 +36,11 @@ export function UnlinkHostDialog({ event, onClose }: IUnlinkHostDialogProps) {
       {
         onSuccess: () => {
           toast.success(`${host} ya no es anfitrión de este quinceaños.`)
+          onClose()
+        },
+        onError: (error) => {
+          if (!isEventNotFound(error)) return
+          toastOutdatedEvent(error)
           onClose()
         },
       },

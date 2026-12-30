@@ -149,8 +149,8 @@ function RequestSummary({ result }: { result: RequestMissingDataResult }) {
       {result.omitidos_cancelados > 0 && (
         <Callout tone="info" icon={CircleAlert}>
           {result.omitidos_cancelados === 1
-            ? '1 omitido (invitación cancelada).'
-            : `${result.omitidos_cancelados} omitidos (invitación cancelada).`}
+            ? '1 omitido (invitación cancelada o anulada).'
+            : `${result.omitidos_cancelados} omitidos (invitación cancelada o anulada).`}
         </Callout>
       )}
       {failures.length > 0 && (

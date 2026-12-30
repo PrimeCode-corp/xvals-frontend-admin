@@ -17,7 +17,11 @@ import { DashboardPage } from '@/modules/dashboard'
 import { DELIVERIES_ROUTES, DeliveriesPage } from '@/modules/deliveries'
 import { EVENTS_ROUTES, EventsPage, useEventHref, useEvents } from '@/modules/events'
 import { INTEGRATIONS_ROUTES, IntegrationsPage } from '@/modules/integrations'
-import { PARTICIPANTS_ROUTES, ParticipantsPage } from '@/modules/participants'
+import {
+  DeletedParticipantsPage,
+  PARTICIPANTS_ROUTES,
+  ParticipantsPage,
+} from '@/modules/participants'
 import { SEATING_ROUTES, SeatingPage } from '@/modules/seating'
 import { SECURITY_ROUTES, SecurityPage } from '@/modules/security'
 import { SETTINGS_ROUTES, SettingsPage } from '@/modules/settings'
@@ -30,6 +34,7 @@ import { RequirePermission } from './RequirePermission'
 /** Secciones de un evento: `/quinceanos/:eventId/<sección>`. */
 const EVENT_SECTIONS = [
   PARTICIPANTS_ROUTES.LIST,
+  PARTICIPANTS_ROUTES.DELETED,
   ATTENDANCE_ROUTES.PAGE,
   SEATING_ROUTES.PAGE,
   CHAT_ROUTES.PAGE,
@@ -53,6 +58,12 @@ function PanelSecurityPage() {
 function EventSettingsPage() {
   const href = useEventHref()
   return <SettingsPage incompleteParticipantsHref={href(PARTICIPANTS_ROUTES.INCOMPLETE)} />
+}
+
+/** Invitados eliminados, con el enlace a los envíos sin terminar del mismo evento. */
+function EventDeletedParticipantsPage() {
+  const href = useEventHref()
+  return <DeletedParticipantsPage deliveriesHref={href(DELIVERIES_ROUTES.PAGE)} />
 }
 
 export function AppRouter() {
@@ -115,6 +126,14 @@ export function AppRouter() {
                 element={
                   <RequirePermission capability="participants.view">
                     <ParticipantsPage />
+                  </RequirePermission>
+                }
+              />
+              <Route
+                path={inEvent(PARTICIPANTS_ROUTES.DELETED)}
+                element={
+                  <RequirePermission capability="participants.restore">
+                    <EventDeletedParticipantsPage />
                   </RequirePermission>
                 }
               />

@@ -30,6 +30,7 @@ import { changedValues } from '../../../utils/changed-values'
 import { needsEnrollment } from '../../../utils/enrollment'
 import { showFormErrors } from '../../../utils/form-errors'
 import { omitInactiveFields } from '../../../utils/inactive-fields'
+import { isInvitationClosed } from '../../../utils/invitation-link'
 import { participantsStyles as styles } from '../participants.styles'
 import { DialogHeading } from './DialogHeading'
 import { NoticeFields } from './NoticeFields'
@@ -242,8 +243,8 @@ function EditParticipantForm({ participant, onDone, canSend }: IEditParticipantF
             <ParticipantNotesField idPrefix="edit" register={register} />
           </ParticipantFormSection>
 
-          {/* El enlace de un cancelado no abre: no se le avisa */}
-          {canSend && !cancelled && (
+          {/* El enlace de un cancelado o anulado no abre: no se le avisa */}
+          {canSend && !isInvitationClosed(participant) && (
             <div className={styles.span2}>
               <NoticeFields form={notice} />
             </div>

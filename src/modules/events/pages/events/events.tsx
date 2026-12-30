@@ -1,4 +1,4 @@
-import { CalendarHeart, CircleAlert, Plus } from 'lucide-react'
+import { CalendarHeart, CircleAlert, Plus, UserMinus } from 'lucide-react'
 import { useState } from 'react'
 import { useNavigate } from 'react-router'
 import { toast } from 'sonner'
@@ -13,25 +13,25 @@ import { Button } from '@/shared/components/ui/button'
 import { Spinner } from '@/shared/components/ui/spinner'
 import { quinceaneraFullName } from '@/shared/utils/event-info'
 
+import { UnlinkPeopleDialog } from '../../components/unlink-people-dialog'
+import { UnlinkTextDialog } from '../../components/unlink-request'
 import { EVENT_ERROR_REASONS } from '../../constants/events.constants'
 import { useUpdateEvent } from '../../hooks/useEventMutations'
 import { useEvents } from '../../hooks/useEvents'
 import type { QuinceEvent } from '../../types/events.schemas'
+import { isEventNotFound } from '../../utils/event-errors'
 import { eventPath } from '../../utils/event-path'
+import { toastOutdatedEvent } from '../../utils/event-toasts'
+import { isUnlinkReported } from '../../utils/unlink-request'
 import { AssignPeopleDialog } from './components/AssignPeopleDialog'
 import { DeletedEvents } from './components/DeletedEvents'
 import { DeleteEventDialog } from './components/DeleteEventDialog'
 import { type EventAction, EventCard } from './components/EventCard'
 import { EventFormDialog } from './components/EventFormDialog'
 import { UnlinkHostDialog } from './components/UnlinkHostDialog'
-import { UnlinkPeopleDialog } from './components/UnlinkPeopleDialog'
 import { eventsStyles as styles } from './events.styles'
 
-type EventsView = 'actuales' | 'eliminados'
-const EVENTS_VIEWS = [
-  { value: 'actuales' as const, label: 'Quinceaños' },
-  { value: 'eliminados' as const, label: 'Eliminados' },
-]
+type EventsView = 'actuales' | 'reportadas' | 'eliminados'
 
 /** Cupo de eventos, activos y archivados (solo lo tiene el planner). */
 function quotaText(quota: Account['eventos'] | undefined): string {
@@ -55,6 +55,8 @@ export function EventsPage() {
   const [form, setForm] = useState<{ event: QuinceEvent | null } | null>(null)
   const [action, setAction] = useState<{ kind: EventAction; event: QuinceEvent } | null>(null)
   const closeAction = () => setAction(null)
+  const reported = events?.filter(isUnlinkReported)
+  const shown = (view === 'reportadas' ? reported : events) ?? []
 
   const toggleStatus = (event: QuinceEvent) => {
     const estado = event.estado === 'activo' ? 'finalizado' : 'activo'
@@ -67,7 +69,10 @@ export function EventsPage() {
               estado === 'activo' ? 'está activo otra vez' : 'quedó archivado'
             }.`,
           ),
-        onError: (failure) => toast.error(getErrorMessage(failure)),
+        onError: (failure) =>
+          isEventNotFound(failure)
+            ? toastOutdatedEvent(failure)
+            : toast.error(getErrorMessage(failure)),
       },
     )
   }
@@ -92,7 +97,16 @@ export function EventsPage() {
       {canRestore && (
         <SegmentedControl
           ariaLabel="Qué quinceaños ver"
-          options={EVENTS_VIEWS}
+          options={[
+            { value: 'actuales', label: 'Quinceaños' },
+            {
+              value: 'reportadas',
+              label: 'Reportados',
+              count: reported?.length,
+              title: 'Con una solicitud de desvinculación reportada por el anfitrión',
+            },
+            { value: 'eliminados', label: 'Eliminados' },
+          ]}
           value={view}
           onChange={setView}
         />
@@ -124,9 +138,15 @@ export function EventsPage() {
           }
           action={canCreate && createButton}
         />
+      ) : shown.length === 0 ? (
+        <EmptyState
+          icon={UserMinus}
+          title="No hay solicitudes reportadas"
+          description="Aquí verás los quinceaños cuyo anfitrión pidió desvincularse y reportó a su planner."
+        />
       ) : (
         <div className={styles.grid}>
-          {events.map((event) => (
+          {shown.map((event) => (
             <EventCard
               key={event.id}
               event={event}
@@ -160,6 +180,9 @@ export function EventsPage() {
       )}
       {action?.kind === 'unlink' && (
         <UnlinkPeopleDialog event={action.event} onClose={closeAction} />
+      )}
+      {action?.kind === 'request-unlink' && (
+        <UnlinkTextDialog step="request" event={action.event} onClose={closeAction} />
       )}
       {action?.kind === 'create-host' && (
         <CreateUserDialog

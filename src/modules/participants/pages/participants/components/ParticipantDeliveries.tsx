@@ -9,6 +9,7 @@ import { DeliveryStatusBadge } from '../../../components/DeliveryStatusBadge'
 import type { Participant } from '../../../types/participants.schemas'
 import { BLOCKED_INVITATION_HINT } from '../../../utils/blocked-invitation'
 import { emailErrorMessage, UNCERTAIN_EMAIL_MESSAGE } from '../../../utils/email-errors'
+import { isInvitationClosed } from '../../../utils/invitation-link'
 import { describeManualInvitation } from '../../../utils/manual-invitation'
 import { participantsStyles as styles } from '../participants.styles'
 import { ManualInvitationButton } from './ManualInvitationButton'
@@ -35,10 +36,10 @@ export function ParticipantDeliveries({
   const sendingEmail = sendingEmailId === p.id
   // Con datos faltantes no se envían invitaciones (sí "Pedir datos faltantes")
   const blocked = p.invitacion_bloqueada
-  // Sin permiso o con la invitación cancelada, solo se ve el estado
-  const cancelled = p.estado === 'cancelado'
-  const readOnly = !canSend || cancelled
-  const canInvite = canInviteManually && !cancelled
+  // Sin permiso o con la invitación cancelada o anulada, solo se ve el estado
+  const closed = isInvitationClosed(p)
+  const readOnly = !canSend || closed
+  const canInvite = canInviteManually && !closed
 
   return (
     <div className={styles.channels}>

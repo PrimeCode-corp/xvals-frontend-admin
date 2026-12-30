@@ -17,8 +17,10 @@ import {
 import { formatDateTime } from '@/shared/utils/format-date'
 
 import { ParticipantStatusBadge } from '../../../components/ParticipantStatusBadge'
+import { RevokedLinkBadge } from '../../../components/RevokedLinkBadge'
 import type { Participant } from '../../../types/participants.schemas'
 import { BLOCKED_INVITATION_HINT } from '../../../utils/blocked-invitation'
+import { isInvitationClosed } from '../../../utils/invitation-link'
 import { confirmedPasses } from '../../../utils/participants-stats'
 import { participantsStyles as styles } from '../participants.styles'
 import { DialogHeading } from './DialogHeading'
@@ -62,8 +64,8 @@ export function InvitationPreviewDialog({
               </div>
             )}
 
-            {/* Cancelada: no se envía */}
-            {participant.estado !== 'cancelado' && (
+            {/* Cancelada o anulada: no se envía */}
+            {!isInvitationClosed(participant) && (
               <DialogFooter className={styles.dialogFooter}>
                 <Button
                   disabled={participant.invitacion_bloqueada || !participant.correo || sendingEmail}
@@ -100,7 +102,10 @@ function ConfirmationDetails({ participant, onCopyLink }: IConfirmationDetailsPr
         <div className={styles.detailItem}>
           <span className={styles.detailLabel}>Estado</span>
           <span className={styles.detailValue}>
-            <ParticipantStatusBadge status={participant.estado} />
+            <span className={styles.detailBadges}>
+              <ParticipantStatusBadge status={participant.estado} />
+              <RevokedLinkBadge participant={participant} />
+            </span>
           </span>
         </div>
         <div className={styles.detailItem}>
@@ -191,8 +196,8 @@ function ConfirmationDetails({ participant, onCopyLink }: IConfirmationDetailsPr
         <p className={styles.muted}>El invitado aún no completó el formulario de confirmación.</p>
       )}
 
-      {/* El enlace de una invitación cancelada no abre */}
-      {participant.estado !== 'cancelado' && (
+      {/* El enlace de una invitación cancelada o anulada no abre */}
+      {!isInvitationClosed(participant) && (
         <div className={styles.previewLinks}>
           <Button variant="outline" size="sm" onClick={() => onCopyLink(participant)}>
             <Link /> Copiar enlace
