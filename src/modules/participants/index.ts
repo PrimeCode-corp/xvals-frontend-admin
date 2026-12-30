@@ -27,6 +27,7 @@ export { participantsKeys } from './constants/participants.keys'
 export { PARTICIPANTS_ROUTES } from './constants/participants.routes'
 
 // Utils
+export { emailErrorMessage } from './utils/email-errors'
 export {
   activeParticipants,
   confirmedPasses,
@@ -40,6 +41,7 @@ export {
   participantListSchema,
   participantStatusSchema,
   deliveryStatusSchema,
+  emailOutcomeSchema,
   createParticipantFormSchema,
   editParticipantFormSchema,
 } from './types/participants.schemas'

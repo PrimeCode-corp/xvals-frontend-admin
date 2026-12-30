@@ -10,6 +10,7 @@ import { cn } from '@/shared/utils/cn'
 import { formatTime } from '@/shared/utils/format-date'
 
 import {
+  ASSISTANT_CHAT_SUGGESTION,
   ASSISTANT_INITIAL_SUGGESTIONS,
   ASSISTANT_OFFLINE_MESSAGE,
   ASSISTANT_WELCOME_MESSAGE,
@@ -48,11 +49,17 @@ function FormattedText({ text }: { text: string }) {
 interface IAssistantChatProps {
   /** Versión flotante (tamaño fijo y botón para cerrar). */
   floating?: boolean
+  /** El chat con los invitados está disponible: ofrece simular un mensaje. */
+  chatEnabled?: boolean
   onClose?: () => void
 }
 
 /** Chat con el asistente virtual de XVals: consultas libres y sugerencias rápidas. */
-export function AssistantChat({ floating = false, onClose }: IAssistantChatProps) {
+export function AssistantChat({
+  floating = false,
+  chatEnabled = false,
+  onClose,
+}: IAssistantChatProps) {
   const ask = useAskAssistant()
   const endRef = useRef<HTMLDivElement>(null)
 
@@ -60,7 +67,12 @@ export function AssistantChat({ floating = false, onClose }: IAssistantChatProps
   const [messages, setMessages] = useState<IAssistantMessage[]>(() => [
     { id: 0, sender: 'assistant', text: ASSISTANT_WELCOME_MESSAGE, timestamp: now() },
   ])
-  const [suggestions, setSuggestions] = useState<readonly string[]>(ASSISTANT_INITIAL_SUGGESTIONS)
+  // Las que manda el backend con cada respuesta; hasta la primera, las iniciales
+  const [nextSuggestions, setNextSuggestions] = useState<readonly string[] | null>(null)
+  const suggestions = nextSuggestions ?? [
+    ...ASSISTANT_INITIAL_SUGGESTIONS,
+    ...(chatEnabled ? [ASSISTANT_CHAT_SUGGESTION] : []),
+  ]
 
   const { register, handleSubmit, reset, control } = useForm<AssistantMessageFormValues>({
     resolver: zodResolver(assistantMessageFormSchema),
@@ -86,7 +98,7 @@ export function AssistantChat({ floating = false, onClose }: IAssistantChatProps
     ask.mutate(message, {
       onSuccess: ({ reply, suggestions: next }) => {
         addMessage('assistant', reply)
-        if (next?.length) setSuggestions(next)
+        if (next?.length) setNextSuggestions(next)
       },
       onError: () => addMessage('assistant', ASSISTANT_OFFLINE_MESSAGE),
     })

@@ -33,7 +33,7 @@ export const toggleableFieldSchema = configurableFieldSchema.extract(['ap_matern
  *   correo y celular siempre están activos.
  * - Obligatorio (`<campo>_obligatorio`): el invitado no puede confirmar su asistencia sin ese
  *   dato (rige solo su formulario). Nombres y apellido paterno siempre lo son.
- * - En el panel solo se exige el correo o el celular (al menos uno), que registra el anfitrión: el
+ * - En el panel solo se exigen el correo y el celular (los dos), que registra el anfitrión: el
  *   formulario del invitado no los pide. Los demás datos que queden vacíos sí se le piden.
  *
  * El backend puede mandar aún `correo_obligatorio` y `telefono_obligatorio` (ya sin efecto), y uno
@@ -81,8 +81,8 @@ export const appSettingsSchema = z
   }))
 
 /**
- * Formulario de Ajustes. Correo y celular no se configuran: la regla "al menos uno" es por
- * invitado (la validan los formularios de participantes y el backend), no de la configuración.
+ * Formulario de Ajustes. Correo y celular no se configuran: siempre son obligatorios (los validan
+ * los formularios de participantes y el backend).
  */
 export const fieldsSettingsFormSchema = z.object({
   ap_materno_activo: z.boolean(),

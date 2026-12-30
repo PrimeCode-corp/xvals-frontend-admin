@@ -5,15 +5,15 @@ import { useEventId } from '@/modules/events'
 
 import { participantsKeys } from '../constants/participants.keys'
 import { participantsService } from '../services/participants.service'
-import type { NoticeChannel, NoticeResult, Participant } from '../types/participants.schemas'
+import type { NoticeResult, Participant } from '../types/participants.schemas'
 import { deleteInBatches, type IDeleteInBatchesResult } from '../utils/delete-in-batches'
 import { describeNotice, PERSISTENT_TOAST, toastWithNotice } from '../utils/notice-toast'
 import { useInvalidateParticipants } from './useInvalidateParticipants'
 
 interface IDeleteParticipantsVariables {
   ids: number[]
-  /** Canal del aviso a los invitados. Sin canal, no se les avisa. */
-  noticeChannel?: NoticeChannel
+  /** Avisa a los invitados por correo. */
+  notify: boolean
 }
 
 /** Elimina (borrado lógico) los participantes seleccionados en la tabla. */
@@ -36,13 +36,8 @@ export function useDeleteParticipants() {
 
   return useMutation({
     mutationKey: participantsKeys.removeMany(),
-    mutationFn: ({
-      ids,
-      noticeChannel,
-    }: IDeleteParticipantsVariables): Promise<IDeleteInBatchesResult> =>
-      noticeChannel
-        ? deleteInBatches(eventId, ids, noticeChannel)
-        : participantsService.removeMany(eventId, ids),
+    mutationFn: ({ ids, notify }: IDeleteParticipantsVariables): Promise<IDeleteInBatchesResult> =>
+      notify ? deleteInBatches(eventId, ids) : participantsService.removeMany(eventId, ids),
     onSuccess: ({ eliminados, aviso: rawNotice, interrupted }) => {
       const notice = rawNotice ? withVisibleNames(rawNotice) : null
       const done =

@@ -29,6 +29,9 @@ export const eventPermissionsSchema = z.object({
   exportar: z.boolean().default(false),
   ver_envios: z.boolean().default(false),
   enviar: z.boolean().default(false),
+  /** Invitar a mano desde el WhatsApp de quien opera el panel (no pasa por `enviar`). */
+  invitar_manual: z.boolean().default(false),
+  /** También `false` cuando el chat está apagado para todo el panel. */
   chat: z.boolean().default(false),
   asistente: z.boolean().default(false),
   asignar_planner: z.boolean().default(false),

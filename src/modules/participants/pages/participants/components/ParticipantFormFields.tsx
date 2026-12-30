@@ -41,16 +41,16 @@ interface ICommonFieldsProps {
   idPrefix: string
   register: UseFormRegister<CommonValues>
   errors: FieldErrors<CommonValues>
-  /** Ajustes: solo se muestran los campos activos. Ninguno lleva asterisco en el panel. */
+  /** Ajustes: solo se muestran los campos activos. En el panel solo se exigen el correo y el celular. */
   fields: ParticipantFieldsConfig
   /**
-   * Al editar: `datos_faltantes` del participante, tal como lo manda el backend (única fuente de
-   * verdad de lo que falta). Sin esta prop, el formulario es de registro.
+   * Al editar: `datos_faltantes` y `contacto_faltante` del participante, tal como los manda el
+   * backend (única fuente de verdad de lo que falta). Sin esta prop, el formulario es de registro.
    */
   missing?: readonly string[]
 }
 
-/** Aviso bajo un campo que el backend reporta en `datos_faltantes`. */
+/** Aviso bajo un campo que el backend reporta en `datos_faltantes` o `contacto_faltante`. */
 function MissingHint({ show }: { show: boolean }) {
   if (!show) return null
   return (
@@ -60,8 +60,8 @@ function MissingHint({ show }: { show: boolean }) {
 
 /**
  * Nombres, apellidos, celular, correo, DNI y pases extra (lo comparten registrar y editar), en dos
- * bloques. En el panel solo se exige el correo o el celular (al menos uno); "Obligatorio" en
- * Ajustes rige el formulario del invitado, así que aquí no hay asteriscos.
+ * bloques. En el panel se exigen el correo y el celular; "Obligatorio" en Ajustes rige el
+ * formulario del invitado.
  *
  * 1. Lo que registra el anfitrión: celular, correo y pases extra.
  * 2. "Campos del formulario público": los demás datos activos (nombres, apellidos, DNI), que si
@@ -69,7 +69,7 @@ function MissingHint({ show }: { show: boolean }) {
  *
  * Distribución (2 columnas desde `sm`, 1 en móvil), sin campos sueltos en media fila:
  *
- * - Celular | Correo, con una sola ayuda debajo de los dos. Si solo hubiera uno, ocupa la fila.
+ * - Celular | Correo, con una sola ayuda debajo de los dos.
  * - Pases extra: fila completa.
  * - Con apellido materno: Nombres en fila completa y Paterno | Materno. Sin él: Nombres | Paterno.
  * - DNI (si está activo): fila completa.
@@ -82,10 +82,6 @@ export function ParticipantCommonFields({
   missing,
 }: ICommonFieldsProps) {
   const isMissing = (field: string) => missing?.includes(field) ?? false
-  const hasPhone = fields.telefono.active
-  const hasEmail = fields.correo.active
-  // Un solo dato de contacto activo ocupa la fila completa
-  const contactSpan = cn(!(hasPhone && hasEmail) && styles.span2)
 
   const nombres = (
     <Field data-invalid={!!errors.nombres} className={cn(fields.ap_materno.active && styles.span2)}>
@@ -129,14 +125,15 @@ export function ParticipantCommonFields({
     </Field>
   )
 
-  const telefono = fields.telefono.active && (
-    <Field data-invalid={!!errors.telefono} className={contactSpan}>
+  const telefono = (
+    <Field data-invalid={!!errors.telefono}>
       <FieldLabel htmlFor={`${idPrefix}_tel`}>Celular / WhatsApp</FieldLabel>
       <Input
         id={`${idPrefix}_tel`}
         placeholder="987654321"
         inputMode="tel"
         autoFocus
+        aria-required
         aria-invalid={!!errors.telefono}
         {...register('telefono')}
       />
@@ -145,13 +142,14 @@ export function ParticipantCommonFields({
     </Field>
   )
 
-  const correo = fields.correo.active && (
-    <Field data-invalid={!!errors.correo} className={contactSpan}>
+  const correo = (
+    <Field data-invalid={!!errors.correo}>
       <FieldLabel htmlFor={`${idPrefix}_correo`}>Correo electrónico</FieldLabel>
       <Input
         id={`${idPrefix}_correo`}
         type="email"
         placeholder="ejemplo@correo.com"
+        aria-required
         aria-invalid={!!errors.correo}
         {...register('correo')}
       />
@@ -198,20 +196,15 @@ export function ParticipantCommonFields({
 
   return (
     <>
-      {(hasPhone || hasEmail) && (
-        <div className={styles.contactGroup}>
-          <div className={styles.formGrid}>
-            {telefono}
-            {correo}
-          </div>
-          <FieldDescription>
-            {hasPhone && hasEmail
-              ? 'Ingresa al menos uno: correo o celular. '
-              : 'Es el dato de contacto del invitado. '}
-            {hasPhone && 'El celular se normaliza a +51…'}
-          </FieldDescription>
+      <div className={styles.contactGroup}>
+        <div className={styles.formGrid}>
+          {telefono}
+          {correo}
         </div>
-      )}
+        <FieldDescription>
+          Los dos son obligatorios. El celular se normaliza a +51…
+        </FieldDescription>
+      </div>
       {pases}
       {/* Nombres y apellido paterno siempre están: la sección nunca queda vacía */}
       <FieldSet className={styles.publicSection}>

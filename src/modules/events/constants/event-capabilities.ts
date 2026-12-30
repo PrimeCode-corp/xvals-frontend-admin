@@ -12,6 +12,8 @@ export const EVENT_CAPABILITIES = {
   'deliveries.view': 'ver_envios',
   /** Todo lo que manda un mensaje al invitado: invitaciones (una o en masa), avisos y pedir datos. */
   'deliveries.send': 'enviar',
+  /** Abrir WhatsApp con la invitación escrita y marcarla como enviada a mano. */
+  'invitations.manual': 'invitar_manual',
   'chat.use': 'chat',
   'assistant.use': 'asistente',
   'settings.manage': 'configurar',

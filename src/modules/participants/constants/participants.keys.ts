@@ -12,6 +12,10 @@ export const participantsKeys = {
   reactivateInvitation: () => [...participantsKeys.all, 'reactivate-invitation'] as const,
   sendWhatsApp: () => [...participantsKeys.all, 'send-whatsapp'] as const,
   sendEmail: () => [...participantsKeys.all, 'send-email'] as const,
+  /** Texto y enlace de la invitación a mano de un invitado. */
+  manualInvitation: (eventId: EventId, id: number) =>
+    [...participantsKeys.all, 'manual-invitation', eventId, id] as const,
+  markManualInvitation: () => [...participantsKeys.all, 'mark-manual-invitation'] as const,
   exportExcel: () => [...participantsKeys.all, 'export-excel'] as const,
   /** Catálogo de columnas que el usuario puede exportar. */
   exportColumns: (eventId: EventId) =>

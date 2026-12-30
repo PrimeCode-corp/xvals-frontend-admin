@@ -58,7 +58,7 @@ describe('SettingsPage', () => {
 
     expect(screen.queryByRole('radio')).not.toBeInTheDocument()
     expect(screen.getByText(/confirmar su asistencia sin él/)).toBeInTheDocument()
-    expect(screen.getByText(/En el panel solo necesitas su correo o celular/)).toBeInTheDocument()
+    expect(screen.getByText(/El correo y el celular son siempre obligatorios/)).toBeInTheDocument()
   })
 
   it('muestra aparte las preguntas del formulario de confirmación', async () => {
@@ -94,13 +94,15 @@ describe('SettingsPage', () => {
     )
   })
 
-  it('no presenta correo ni celular como datos configurables: los registra el anfitrión', async () => {
+  it('muestra correo y celular siempre activos y obligatorios, sin poder cambiarlos', async () => {
     await renderSettings()
 
-    expect(screen.queryByText('Correo electrónico')).not.toBeInTheDocument()
-    expect(screen.queryByText('Celular / WhatsApp')).not.toBeInTheDocument()
+    for (const title of ['Correo electrónico', 'Celular / WhatsApp']) {
+      const row = screen.getByText(title).parentElement!.parentElement!
+      expect(within(row).getAllByText('Siempre')).toHaveLength(2)
+    }
     expect(screen.queryByRole('switch', { name: /Correo|Celular/ })).not.toBeInTheDocument()
-    expect(screen.getByText(/los registras tú y no se le piden al invitado/)).toBeInTheDocument()
+    expect(screen.getByText(/los registras tú y no\s+se le piden al invitado/)).toBeInTheDocument()
   })
 
   it('funciona igual si el backend aún manda las claves de correo y celular', async () => {

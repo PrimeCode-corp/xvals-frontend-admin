@@ -3,7 +3,7 @@ import { useForm } from 'react-hook-form'
 
 import { type NoticeFormValues, noticeFormSchema } from '../types/participants.schemas'
 
-const DEFAULT_VALUES: NoticeFormValues = { avisar: false, canal: 'auto' }
+const DEFAULT_VALUES: NoticeFormValues = { avisar: false }
 
 /** Formulario de "Avisar al invitado": desmarcado por defecto, porque un mensaje no se deshace. */
 export function useNoticeForm() {

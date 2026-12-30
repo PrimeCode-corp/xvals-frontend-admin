@@ -467,6 +467,7 @@ function permissionsFor(event: TestEvent): EventPermissions {
     exportar: writer,
     ver_envios: writer || mockRole === 'cliente',
     enviar: manager,
+    invitar_manual: writer,
     chat: manager,
     asistente: manager,
     asignar_planner: admin,
@@ -894,6 +895,53 @@ export const participantsHandler = http.get(apiUrl('/invitados/'), () =>
   HttpResponse.json(TEST_PARTICIPANTS),
 )
 
+/** Lo que manda el backend para invitar a mano a Ana. */
+export const TEST_MANUAL_INVITATION = {
+  telefono: '51987654321',
+  texto: 'Hola Ana, te invitamos al XV de Amanda.\nConfirma aquí: https://www.xvals.net/i/tok-ana',
+  enlace: 'https://www.xvals.net/i/tok-ana',
+  url: 'https://wa.me/51987654321?text=Hola%20Ana',
+}
+
+export const manualInvitationHandler = http.get(apiUrl('/invitados/:id/invitacion-manual/'), () =>
+  HttpResponse.json(TEST_MANUAL_INVITATION),
+)
+
+/** Marca la invitación como enviada a mano. `onMark` cuenta las marcas. */
+export function markManualInvitationHandlerWith(onMark: () => void = () => {}) {
+  return http.post(apiUrl('/invitados/:id/invitacion-manual/'), ({ params }) => {
+    onMark()
+    const current = TEST_PARTICIPANTS.find((p) => String(p.id) === params.id)
+    return HttpResponse.json({
+      ...current,
+      invitacion_manual: {
+        registrada_en: '2026-12-01T15:00:00Z',
+        registrada_por: 'Ana Pérez',
+        total: 1,
+      },
+    })
+  })
+}
+
+/** Ya hay un invitado idéntico: 409 hasta que llega `confirmar_duplicado`. Úsalo con `server.use(...)`. */
+export function createDuplicateParticipantHandler(onBody: (body: object) => void = () => {}) {
+  return http.post(apiUrl('/invitados/'), async ({ request }) => {
+    const body = (await request.json()) as { confirmar_duplicado?: boolean }
+    onBody(body)
+    if (!body.confirmar_duplicado) {
+      return HttpResponse.json(
+        {
+          error: 'Ya existe un invitado igual.',
+          motivo: 'posible_duplicado',
+          duplicados: [{ id: 1, nombre: 'Diego Paz' }],
+        },
+        { status: 409 },
+      )
+    }
+    return HttpResponse.json({ ...TEST_PARTICIPANTS[0], id: 99 }, { status: 201 })
+  })
+}
+
 /** Lista de invitados a medida. Úsalo con `server.use(...)`. */
 export function participantsHandlerWith(participants: Participant[]) {
   return http.get(apiUrl('/invitados/'), () => HttpResponse.json(participants))
@@ -961,12 +1009,12 @@ const REQUEST_MISSING_DATA_RESULT = {
   omitidos_sin_contacto: 0,
   omitidos_sin_responder: 0,
   omitidos_no_asistiran: 0,
-  canal: 'auto',
+  canal: 'correo',
   detalles: [
     {
       invitado_id: 2,
       nombre: 'Bruno Díaz',
-      canal: 'whatsapp',
+      canal: 'correo',
       faltantes: ['dni'],
       resultado: { success: true },
     },
@@ -1129,6 +1177,21 @@ export function responseConflictHandler(
 export const createParticipantInvalidPhoneHandler = http.post(apiUrl('/invitados/'), () =>
   HttpResponse.json({ telefono: ['Número de celular no válido.'] }, { status: 400 }),
 )
+
+/** 400 por campo al editar. Úsalo con `server.use(...)`. */
+export function updateParticipantFieldErrorsHandler(errors: Record<string, string[]>) {
+  return http.patch(apiUrl('/invitados/:id/'), () => HttpResponse.json(errors, { status: 400 }))
+}
+
+/** 400: el correo no salió. `error` es el texto crudo del proveedor. Úsalo con `server.use(...)`. */
+export function sendEmailFailedHandler(code: string) {
+  return http.post(apiUrl('/invitados/:id/enviar-correo/'), () =>
+    HttpResponse.json(
+      { success: false, error: 'Unauthorized: raw provider text', code },
+      { status: 400 },
+    ),
+  )
+}
 
 // ---------- Exportación a Excel ----------
 
@@ -1361,7 +1424,7 @@ interface IEnrollHandlerOptions {
 
 /** Registra la inscripción: el invitado queda confirmado e inscrito. */
 export function enrollHandlerWith({
-  confirmacion = { canal: 'whatsapp', enviada: true },
+  confirmacion = { canal: 'correo', enviada: true },
   onBody,
 }: IEnrollHandlerOptions = {}) {
   return http.post(apiUrl('/invitados/:id/inscribir/'), async ({ params, request }) => {
@@ -1442,9 +1505,9 @@ const NOTICE_SENT: NoticeResult & { canal: string } = {
   omitidos_sin_contacto: 0,
   omitidos_sin_invitacion: 0,
   omitidos_cancelados: 0,
-  canal: 'auto',
+  canal: 'correo',
   detalles: [
-    { invitado_id: 1, nombre: 'Ana Torres', canal: 'whatsapp', resultado: { success: true } },
+    { invitado_id: 1, nombre: 'Ana Torres', canal: 'correo', resultado: { success: true } },
   ],
 }
 
@@ -1482,8 +1545,8 @@ export const NOTICE_FAILED: typeof NOTICE_SENT = {
     {
       invitado_id: 1,
       nombre: 'Ana Torres',
-      canal: 'whatsapp',
-      resultado: { success: false, error: 'Plantilla pendiente' },
+      canal: 'correo',
+      resultado: { success: false, code: 'INVALID_EMAIL' },
     },
   ],
 }
@@ -1614,7 +1677,7 @@ export const deliveriesHandler = http.get(apiUrl('/envios/'), () =>
   HttpResponse.json(TEST_DELIVERIES),
 )
 
-export const massSendWhatsAppHandler = http.post(apiUrl('/invitados/enviar-masivo-waba/'), () =>
+export const massSendEmailHandler = http.post(apiUrl('/invitados/enviar-masivo-correo/'), () =>
   HttpResponse.json({
     total_procesados: 2,
     enviados_exitosos: 1,
@@ -1623,7 +1686,11 @@ export const massSendWhatsAppHandler = http.post(apiUrl('/invitados/enviar-masiv
     omitidos_datos_incompletos: 1,
     detalles: [
       { invitado_id: 2, nombre: 'Bruno Díaz', resultado: { success: true } },
-      { invitado_id: 3, nombre: 'Carla Ruiz', resultado: { success: false, error: 'Sin número' } },
+      {
+        invitado_id: 3,
+        nombre: 'Carla Ruiz',
+        resultado: { success: false, error: 'Rejected by provider', code: 'INVALID_EMAIL' },
+      },
     ],
   }),
 )
@@ -2133,13 +2200,15 @@ export const handlers = [
   statusHandler,
   participantsHandler,
   createParticipantHandler,
+  manualInvitationHandler,
+  markManualInvitationHandlerWith(),
   updateParticipantHandler,
   exportColumnsHandler,
   exportParticipantsHandler,
   importParticipantsHandler,
   deleteParticipantsHandler,
   deliveriesHandler,
-  massSendWhatsAppHandler,
+  massSendEmailHandler,
   invitationHandler,
   respondInvitationHandler,
   assistantHandler,

@@ -27,6 +27,8 @@ export const participantsStyles = {
     'absolute -top-1.5 -right-1.5 size-[18px] rounded-full border bg-card text-muted-foreground shadow-xs hover:bg-accent hover:text-primary [&_svg:not([class*=size-])]:size-2.5',
   ),
   missingBadge: cn('ml-1.5 inline-block align-middle'),
+  // Móvil: invitar a mano y sus marcas, dentro del ancho visible de la tabla
+  mobileLine: cn('mt-1.5 flex max-w-[calc(100vw-11.5rem)] flex-wrap items-center gap-1.5'),
   // Campo de un dato faltante (al editar)
   missingHint: cn('font-medium text-warning'),
   sub: cn('mt-px max-w-[260px] truncate text-xs text-muted-foreground'),
@@ -67,22 +69,7 @@ export const participantsStyles = {
   dialogIcon: cn(
     'grid size-[38px] shrink-0 place-items-center rounded-[14px] bg-accent text-primary [&_svg]:size-[19px]',
   ),
-  // Vista previa
-  previewTabs: cn('mb-[18px]'),
-  waPreview: cn('overflow-hidden rounded-xl border'),
-  waHeader: cn('flex items-center gap-2.5 bg-[#075e54] px-3.5 py-2.5 text-white'),
-  waAvatar: cn('grid size-8 place-items-center rounded-full bg-white/20 text-xs font-semibold'),
-  waHeaderName: cn('block text-[13.5px] font-semibold'),
-  waHeaderSub: cn('block text-[11.5px] opacity-80'),
-  waBody: cn('bg-[#efeae2] px-4 py-[18px]'),
-  waBubble: cn(
-    'max-w-[340px] rounded-[0_10px_10px_10px] bg-white p-[5px] text-[13.5px] text-[#111b21] shadow-[0_1px_1px_rgb(0_0_0/0.08)]',
-  ),
-  waImage: cn('block w-full rounded-[7px]'),
-  waText: cn('flex flex-col gap-1.5 px-1.5 pt-2 pb-0.5 leading-[1.45]'),
-  waCode: cn('font-mono text-[11.5px] break-all text-[#027eb5]'),
-  waTime: cn('px-1.5 pb-0.5 text-right text-[11px] text-[#667781]'),
-  previewNote: cn('mt-3'),
+  // Detalle de la invitación
   detailGrid: cn('grid grid-cols-2 gap-2.5'),
   detailItem: cn('min-w-0 rounded-lg border bg-surface-2 px-3 py-2.5'),
   detailLabel: cn(
@@ -131,17 +118,17 @@ export const participantsStyles = {
   importOmitted: cn(
     'mt-4 text-[13px] text-muted-foreground [&_summary]:cursor-pointer [&_summary]:font-semibold [&_ul]:mt-2 [&_ul]:list-disc [&_ul]:pl-5',
   ),
-  // Pedir datos faltantes
-  requestChannels: cn('flex flex-col gap-2'),
-  requestChannel: cn(
-    'flex cursor-pointer items-start gap-3 rounded-lg border px-3 py-2.5 has-data-checked:border-primary has-data-checked:bg-accent',
+  // Invitación a mano por WhatsApp
+  manual: cn('flex flex-col gap-3'),
+  manualHint: cn('text-[13px] text-muted-foreground'),
+  manualText: cn(
+    'max-h-[40vh] overflow-y-auto rounded-lg border bg-surface-2 px-3 py-2.5 text-[13.5px] wrap-anywhere whitespace-pre-wrap text-foreground',
   ),
-  requestChannelIcon: cn('mt-0.5 size-4 shrink-0 text-muted-foreground'),
-  requestChannelText: cn('flex min-w-0 flex-col gap-0.5'),
+  // Pedir datos faltantes
   requestNote: cn('mt-3 text-[13px] text-muted-foreground'),
   requestSummary: cn('flex flex-col gap-3'),
   requestFailures: cn('mt-1 flex list-disc flex-col gap-1 pl-5'),
-  // Aviso al invitado (casilla y canal)
+  // Aviso al invitado (casilla)
   notice: cn('flex flex-col gap-3 rounded-lg border px-3 py-2.5'),
   noticeToggle: cn('flex cursor-pointer items-center gap-2.5 text-[13.5px] font-medium'),
   noticeHint: cn('-mt-1.5 text-[13px] text-muted-foreground'),

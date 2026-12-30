@@ -2,7 +2,7 @@ import type { EventId } from '@/modules/events'
 import { getErrorMessage } from '@/shared/api-client'
 
 import { participantsService } from '../services/participants.service'
-import type { DeleteManyResult, NoticeChannel, NoticeResult } from '../types/participants.schemas'
+import type { DeleteManyResult, NoticeResult } from '../types/participants.schemas'
 
 /** El envío es síncrono y el servidor corta las peticiones largas: con aviso se elimina por tandas. */
 const BATCH_SIZE = 5
@@ -26,13 +26,12 @@ export interface IDeleteInBatchesResult extends DeleteManyResult {
 }
 
 /**
- * Elimina y avisa por tandas, una petición tras otra. Si falla la primera, lanza su error; si falla
+ * Elimina y avisa por correo, por tandas, una petición tras otra. Si falla la primera, lanza su error; si falla
  * otra, se detiene y devuelve lo ya hecho.
  */
 export async function deleteInBatches(
   eventId: EventId,
   ids: number[],
-  noticeChannel: NoticeChannel,
 ): Promise<IDeleteInBatchesResult> {
   let eliminados = 0
   let aviso: NoticeResult | null = null
@@ -42,7 +41,7 @@ export async function deleteInBatches(
       const batch = await participantsService.removeMany(
         eventId,
         ids.slice(start, start + BATCH_SIZE),
-        noticeChannel,
+        true,
       )
       eliminados += batch.eliminados
       if (batch.aviso) aviso = aviso ? mergeNotices(aviso, batch.aviso) : batch.aviso

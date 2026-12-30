@@ -5,14 +5,14 @@ import { useEventId } from '@/modules/events'
 
 import { participantsKeys } from '../constants/participants.keys'
 import { participantsService } from '../services/participants.service'
-import type { NoticeChannel, Participant } from '../types/participants.schemas'
+import type { Participant } from '../types/participants.schemas'
 import { PERSISTENT_TOAST, toastWithNotice } from '../utils/notice-toast'
 import { useInvalidateParticipants } from './useInvalidateParticipants'
 
 interface IDeleteParticipantVariables {
   participant: Participant
-  /** Canal del aviso al invitado. Sin canal, no se le avisa. */
-  noticeChannel?: NoticeChannel
+  /** Avisa al invitado por correo. */
+  notify: boolean
 }
 
 /** Elimina un invitado y, si se pide, le avisa (con aviso va por la ruta de eliminar varios). */
@@ -22,16 +22,12 @@ export function useDeleteParticipant() {
 
   return useMutation({
     mutationKey: participantsKeys.remove(),
-    mutationFn: async ({ participant, noticeChannel }: IDeleteParticipantVariables) => {
-      if (!noticeChannel) {
+    mutationFn: async ({ participant, notify }: IDeleteParticipantVariables) => {
+      if (!notify) {
         await participantsService.remove(eventId, participant.id)
         return null
       }
-      const { aviso } = await participantsService.removeMany(
-        eventId,
-        [participant.id],
-        noticeChannel,
-      )
+      const { aviso } = await participantsService.removeMany(eventId, [participant.id], true)
       return aviso ?? null
     },
     onSuccess: (aviso, { participant }) => {

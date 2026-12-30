@@ -33,9 +33,9 @@ describe('DeliveriesPage', () => {
   it('el envío masivo pide confirmación y muestra el resumen', async () => {
     const { user } = renderWithProviders(<DeliveriesPage />)
 
-    await user.click(screen.getByRole('button', { name: 'Enviar por WhatsApp a pendientes' }))
+    await user.click(screen.getByRole('button', { name: 'Enviar por correo a pendientes' }))
     expect(screen.getByRole('alertdialog')).toHaveTextContent(
-      '¿Enviar la invitación por WhatsApp solo a los pendientes (sin respuesta) entre los participantes, incluso a quienes ya la recibieron?',
+      '¿Enviar la invitación por correo solo a los pendientes (sin respuesta) entre los participantes con correo, incluso a quienes ya la recibieron?',
     )
 
     // Aviso previo: Bruno (pendiente) tiene la invitación bloqueada por datos incompletos
@@ -48,23 +48,24 @@ describe('DeliveriesPage', () => {
     await user.click(screen.getByRole('button', { name: 'Enviar' }))
 
     expect(await screen.findByText('1 envío(s) fallaron')).toBeInTheDocument()
-    expect(screen.getByText(/Sin número/)).toBeInTheDocument()
-    expect(screen.getByText('3 omitidos sin celular.')).toBeInTheDocument()
+    expect(screen.getByText(/El correo registrado no es válido/)).toBeInTheDocument()
+    expect(screen.getByText('3 omitidos sin correo.')).toBeInTheDocument()
     expect(screen.getByText('1 omitido (datos incompletos).')).toBeInTheDocument()
   })
 
   it('el envío masivo refleja los filtros en el botón y en la confirmación', async () => {
     const { user } = renderWithProviders(<DeliveriesPage />)
 
-    await user.click(screen.getByRole('radio', { name: /Correo/ }))
+    // Solo sale por correo: no hay canal que elegir
+    expect(screen.queryByRole('radio', { name: /WhatsApp|Correo/ })).not.toBeInTheDocument()
     await user.click(screen.getByRole('radio', { name: /Todos/ }))
     await user.click(
-      screen.getByRole('checkbox', { name: /Omitir a quienes ya la recibieron por este canal/ }),
+      screen.getByRole('checkbox', { name: /Omitir a quienes ya la recibieron por correo/ }),
     )
-    await user.click(screen.getByRole('button', { name: 'Enviar por Correo a todos' }))
+    await user.click(screen.getByRole('button', { name: 'Enviar por correo a todos' }))
 
     expect(screen.getByRole('alertdialog')).toHaveTextContent(
-      '¿Enviar la invitación por Correo a todos los participantes con correo que aún no la recibieron?',
+      '¿Enviar la invitación por correo a todos los participantes con correo que aún no la recibieron?',
     )
   })
 })
@@ -82,7 +83,7 @@ describe('DeliveriesPage · cliente', () => {
   it('si los enlaces todavía no abren, lo avisa y muestra el rechazo del envío', async () => {
     server.use(
       ...eventHandlersWith([{ ...TEST_EVENT, enlace_disponible: false }]),
-      http.post(`${env.VITE_API_URL}/invitados/enviar-masivo-waba/`, () =>
+      http.post(`${env.VITE_API_URL}/invitados/enviar-masivo-correo/`, () =>
         HttpResponse.json(
           { error: 'Los enlaces aún no están listos.', motivo: 'enlace_no_disponible' },
           { status: 409 },
@@ -99,7 +100,7 @@ describe('DeliveriesPage · cliente', () => {
     )
     expect(await screen.findByText(/enlaces de los invitados .* todavía no abren/)).toBeVisible()
 
-    await user.click(screen.getByRole('button', { name: 'Enviar por WhatsApp a pendientes' }))
+    await user.click(screen.getByRole('button', { name: 'Enviar por correo a pendientes' }))
     await user.click(
       within(screen.getByRole('alertdialog')).getByRole('button', { name: /Enviar/ }),
     )

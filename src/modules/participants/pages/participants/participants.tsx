@@ -14,7 +14,6 @@ import { PARTICIPANT_STATUS } from '../../constants/participants.status'
 import { useParticipants } from '../../hooks/useParticipants'
 import { useRevertResponse } from '../../hooks/useRevertResponse'
 import { useSendParticipantEmail } from '../../hooks/useSendParticipantEmail'
-import { useSendParticipantWhatsApp } from '../../hooks/useSendParticipantWhatsApp'
 import { useUpdateParticipant } from '../../hooks/useUpdateParticipant'
 import {
   selectSetOnlyIncomplete,
@@ -33,6 +32,7 @@ import { EnrollParticipantDialog, type IEnrollTarget } from './components/Enroll
 import { ExportParticipantsDialog } from './components/ExportParticipantsDialog'
 import { ImportParticipantsDialog } from './components/ImportParticipantsDialog'
 import { InvitationPreviewDialog } from './components/InvitationPreviewDialog'
+import { ManualInvitationDialog } from './components/ManualInvitationDialog'
 import { ParticipantsTable } from './components/ParticipantsTable'
 import { ReactivateInvitationDialog } from './components/ReactivateInvitationDialog'
 import {
@@ -45,13 +45,13 @@ import { participantsStyles as styles } from './participants.styles'
 export function ParticipantsPage() {
   const { data: participants = [], isPending, isFetching, refetch } = useParticipants()
   const update = useUpdateParticipant()
-  const sendWhatsApp = useSendParticipantWhatsApp()
   const sendEmail = useSendParticipantEmail()
   const setOnlyIncomplete = useParticipantsFiltersStore(selectSetOnlyIncomplete)
   // Cliente: solo lectura (sin escribir, enviar ni exportar)
   const { can } = useEventPermissions()
   const canWrite = can('participants.write')
   const canSend = can('deliveries.send')
+  const canInviteManually = can('invitations.manual')
   const canExport = can('participants.export')
   const { data: settings } = useAppSettings()
   const deadline = useResponseDeadline()
@@ -88,6 +88,7 @@ export function ParticipantsPage() {
   // Se guarda el id: la vista previa muestra siempre los datos más recientes de la lista.
   const [previewId, setPreviewId] = useState<number | null>(null)
   const preview = participants.find((p) => p.id === previewId) ?? null
+  const [invitingManually, setInvitingManually] = useState<Participant | null>(null)
   const [clearing, setClearing] = useState<Participant | null>(null)
   // Igual que la vista previa: el historial sigue al participante actualizado de la lista
   const [historyId, setHistoryId] = useState<number | null>(null)
@@ -143,7 +144,6 @@ export function ParticipantsPage() {
     }
   }
 
-  const sendingWhatsAppId = sendWhatsApp.isPending ? (sendWhatsApp.variables?.id ?? null) : null
   const sendingEmailId = sendEmail.isPending ? (sendEmail.variables?.id ?? null) : null
 
   return (
@@ -153,7 +153,7 @@ export function ParticipantsPage() {
         title="Participantes"
         description={
           canWrite && canSend
-            ? 'Registra invitados, revisa sus confirmaciones y envíales la invitación por WhatsApp o correo.'
+            ? 'Registra invitados, revisa sus confirmaciones y envíales la invitación por correo.'
             : canWrite
               ? 'Registra invitados y revisa sus confirmaciones y el estado de sus invitaciones.'
               : 'Revisa la lista de invitados, sus confirmaciones y el estado de sus invitaciones.'
@@ -222,10 +222,10 @@ export function ParticipantsPage() {
         onCancelInvitation={setCancelling}
         onReactivateInvitation={setReactivating}
         onShowHistory={(p) => setHistoryId(p.id)}
-        onSendWhatsApp={(p) => sendWhatsApp.mutate(p)}
         onSendEmail={(p) => sendEmail.mutate(p)}
-        sendingWhatsAppId={sendingWhatsAppId}
         sendingEmailId={sendingEmailId}
+        onInviteManually={setInvitingManually}
+        canInviteManually={canInviteManually}
         canWrite={canWrite}
         canSend={canSend}
         quinceaneraName={settings?.nombre_quinceanera ?? null}
@@ -273,13 +273,15 @@ export function ParticipantsPage() {
         onDeleted={clearSelection}
         canSend={canSend}
       />
+      <ManualInvitationDialog
+        participant={invitingManually}
+        onClose={() => setInvitingManually(null)}
+      />
       <InvitationPreviewDialog
         participant={preview}
         onClose={() => setPreviewId(null)}
         onCopyLink={copyLink}
-        onSendWhatsApp={(p) => sendWhatsApp.mutate(p)}
         onSendEmail={(p) => sendEmail.mutate(p)}
-        sendingWhatsApp={preview !== null && sendingWhatsAppId === preview.id}
         sendingEmail={preview !== null && sendingEmailId === preview.id}
       />
     </section>

@@ -18,8 +18,8 @@ export function DeliveriesPage() {
         title="Envíos"
         description={
           canSend
-            ? 'Lanza envíos masivos por WhatsApp o correo y audita cada mensaje emitido.'
-            : 'Revisa cada invitación enviada por WhatsApp o correo y su estado.'
+            ? 'Lanza envíos masivos por correo y audita cada mensaje emitido.'
+            : 'Revisa cada invitación enviada y su estado.'
         }
       />
       {canSend && <LinksUnavailableNotice />}

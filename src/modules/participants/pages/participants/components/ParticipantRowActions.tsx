@@ -54,10 +54,11 @@ export interface IParticipantActions {
   onReactivateInvitation: (participant: Participant) => void
   /** Abre el historial de respuestas. */
   onShowHistory: (participant: Participant) => void
-  onSendWhatsApp: (participant: Participant) => void
   onSendEmail: (participant: Participant) => void
-  /** Id del participante con un envío en curso por cada canal. */
-  sendingWhatsAppId: number | null
+  /** Abre la invitación a mano por WhatsApp (solo con `invitations.manual`). */
+  onInviteManually: (participant: Participant) => void
+  canInviteManually: boolean
+  /** Id del participante con un envío de correo en curso. */
   sendingEmailId: number | null
   /** Permisos del rol (`participants.write`, `deliveries.send`): sin ellos, solo lectura. */
   canWrite: boolean
@@ -75,7 +76,7 @@ interface IParticipantRowActionsProps extends IParticipantActions {
 }
 
 /**
- * Inscribir, recordar por WhatsApp, vista previa, editar, eliminar y menú con el resto (los envíos
+ * Inscribir, recordar por WhatsApp, ver detalle, editar, eliminar y menú con el resto (los envíos
  * están en la columna "Envíos").
  */
 export function ParticipantRowActions({
@@ -161,8 +162,8 @@ export function ParticipantRowActions({
           variant="ghost"
           size="icon"
           className={cn(styles.iconButton, styles.primaryButton)}
-          title="Vista previa"
-          aria-label={`Vista previa de ${p.nombre_visible}`}
+          title="Ver detalle"
+          aria-label={`Ver detalle de ${p.nombre_visible}`}
           onClick={() => onPreview(p)}
         >
           <Eye />

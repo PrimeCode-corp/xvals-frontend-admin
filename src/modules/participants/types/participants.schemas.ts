@@ -18,6 +18,8 @@ export const deliveryStatusSchema = z.enum(['en_cola', 'enviado', 'entregado', '
 
 export const lastDeliverySchema = z.object({
   estado: deliveryStatusSchema.nullish(),
+  /** Por qué falló, como en `/envios/` (`""` si no hubo error). */
+  error_codigo: z.union([z.string(), z.number()]).nullish(),
   error_detalle: z.string().nullish(),
   proveedor_id: z.string().nullish(),
 })
@@ -37,6 +39,14 @@ export const participantTableSchema = z.object({
   id: z.number(),
   numero: z.number(),
   nombre: z.string().nullish(),
+})
+
+/** Última marca de "enviada a mano" y cuántas veces se marcó. */
+export const manualInvitationMarkSchema = z.object({
+  registrada_en: z.string(),
+  /** Nombre de quien la marcó (`null` si fue una aplicación). */
+  registrada_por: z.string().nullish(),
+  total: z.number(),
 })
 
 export const participantSchema = z
@@ -85,6 +95,16 @@ export const participantSchema = z
      */
     invitacion_bloqueada: z.boolean().nullish(),
     /**
+     * `correo` y/o `telefono` si no los tiene (invitados anteriores a que fueran obligatorios). Solo
+     * se señala: no bloquea la invitación ni cuenta como dato faltante.
+     */
+    contacto_faltante: z.array(z.string()).nullish(),
+    /**
+     * Invitación que alguien marcó como enviada a mano por WhatsApp. Es lo que declaró esa persona,
+     * no una entrega comprobada: no está en `/envios/` ni cuenta como enviada.
+     */
+    invitacion_manual: manualInvitationMarkSchema.nullish(),
+    /**
      * Historial de respuestas (fuente de verdad del estado): id de la respuesta vigente (`null`
      * sin vigente), si hay una anterior a la que revertir y cuántas respuestas tiene en total.
      */
@@ -126,6 +146,12 @@ export const participantSchema = z
 
 export const participantListSchema = z.array(participantSchema)
 
+/** Qué pasó con un correo. `code` es texto libre y puede faltar: se traduce con `emailErrorMessage`. */
+export const emailOutcomeSchema = z.object({
+  success: z.boolean(),
+  code: z.union([z.string(), z.number()]).nullish(),
+})
+
 /** Resultado de enviar la invitación a un participante (WhatsApp o correo). */
 export const sendInvitationResultSchema = z.object({
   success: z.boolean(),
@@ -133,12 +159,25 @@ export const sendInvitationResultSchema = z.object({
   sandbox: z.boolean().nullish(),
 })
 
+/** Lo necesario para invitar a mano (`GET /invitados/:id/invitacion-manual/`). Leerlo no registra nada. */
+export const manualInvitationSchema = z.object({
+  telefono: z.string(),
+  texto: z.string(),
+  enlace: z.string(),
+  /** Abre WhatsApp con el mensaje escrito. */
+  url: z.url({ protocol: /^https$/ }),
+})
+
+/** 409 al registrar a alguien idéntico a otro invitado. Se crea igual con `confirmar_duplicado`. */
+export const possibleDuplicateSchema = z.object({
+  motivo: z.literal('posible_duplicado'),
+  duplicados: z.array(z.object({ id: z.number(), nombre: z.string() })),
+})
+
 // Aviso al invitado (invitación cancelada o datos actualizados)
 
-/** `auto`: el canal preferido del invitado o WhatsApp; si falla, el backend prueba el otro. */
-export const noticeChannelSchema = z.enum(['auto', 'correo', 'whatsapp'])
-
-export const noticeFormSchema = z.object({ avisar: z.boolean(), canal: noticeChannelSchema })
+/** El aviso sale siempre por correo: solo se elige si se envía. */
+export const noticeFormSchema = z.object({ avisar: z.boolean() })
 
 /** Un fallo de envío no es un error HTTP: llega en `fallidos` y la acción no se revierte. */
 export const noticeResultSchema = z.object({
@@ -156,7 +195,7 @@ export const noticeResultSchema = z.object({
       nombre: z.string(),
       /** El canal por el que salió o el último intentado. */
       canal: z.string().nullish(),
-      resultado: z.object({ success: z.boolean(), error: z.string().nullish() }).nullish(),
+      resultado: emailOutcomeSchema.nullish(),
     }),
   ),
 })
@@ -177,34 +216,16 @@ export const deleteManyResultSchema = z.object({
 // Formularios
 
 // Cada campo valida su formato según `{ active, required }`. Los formularios del panel los arman
-// con `toPanelFields` (`panelPersonFields`), así que ahí `required` siempre es `false`:
-// "Obligatorio" en Ajustes rige solo el formulario del invitado.
+// con `toPanelFields` (`panelPersonFields`), que solo exige el correo y el celular: "Obligatorio" en
+// Ajustes rige el formulario del invitado.
 function nombresFieldSchema({ required }: IFieldConfig) {
   const base = z.string().trim().max(60)
   return required ? base.min(1, 'Los nombres son obligatorios') : base
 }
 
-export const CONTACT_REQUIRED_MESSAGE = 'Ingresa el correo o el celular (al menos uno).'
+const EMAIL_REQUIRED_MESSAGE = 'El correo es obligatorio'
+const PHONE_REQUIRED_MESSAGE = 'El celular es obligatorio'
 
-/** Con correo o celular (al menos uno con dato). */
-function hasContact(data: unknown): boolean {
-  const { correo, telefono } = data as { correo?: unknown; telefono?: unknown }
-  const filled = (value: unknown) => typeof value === 'string' && value.trim() !== ''
-  return filled(correo) || filled(telefono)
-}
-
-/**
- * Lo único obligatorio en el panel: al menos el correo o el celular. Marca el error en ambos
- * campos; `when` lo valida aunque otros campos tengan errores.
- */
-function requireContact<T extends z.ZodType>(schema: T) {
-  const options = (path: 'correo' | 'telefono') => ({
-    error: CONTACT_REQUIRED_MESSAGE,
-    path: [path],
-    when: () => true,
-  })
-  return schema.refine(hasContact, options('correo')).refine(hasContact, options('telefono'))
-}
 const emailFormat = z.email()
 const DNI_REGEX = /^[0-9]{8}$/
 
@@ -238,9 +259,7 @@ function correoFieldSchema({ active, required }: IFieldConfig) {
   if (!active) return inactiveFieldSchema
   const base = z.string().trim()
   if (required) {
-    return base
-      .min(1, 'El correo es obligatorio')
-      .pipe(z.email({ error: 'Ingresa un correo válido' }))
+    return base.min(1, EMAIL_REQUIRED_MESSAGE).pipe(z.email({ error: 'Ingresa un correo válido' }))
   }
   return base.refine((value) => value === '' || emailFormat.safeParse(value).success, {
     error: 'Ingresa un correo válido',
@@ -251,7 +270,7 @@ function correoFieldSchema({ active, required }: IFieldConfig) {
 function telefonoFieldSchema({ active, required }: IFieldConfig) {
   if (!active) return inactiveFieldSchema
   const base = z.string().trim()
-  return required ? base.min(1, 'El celular es obligatorio') : base
+  return required ? base.min(1, PHONE_REQUIRED_MESSAGE) : base
 }
 
 /** Pases extra (acompañantes): registrar al invitado ya le da su pase. */
@@ -301,22 +320,19 @@ function memoByFields<T, F = ParticipantFieldsConfig>(build: (fields: F) => T) {
 }
 
 /**
- * Datos del panel: ninguno obligatorio individualmente (`toPanelFields`; "Obligatorio" rige el
- * formulario del invitado), solo el formato de lo que se llene. Los schemas añaden la regla del
- * correo o el celular (al menos uno).
+ * Datos del panel: correo y celular obligatorios; del resto, solo el formato de lo que se llene
+ * (`toPanelFields`; "Obligatorio" en Ajustes rige el formulario del invitado).
  */
 function panelPersonFields(fields: ParticipantFieldsConfig) {
   return personFields(toPanelFields(fields))
 }
 
 export const getCreateParticipantFormSchema = memoByFields((fields) =>
-  requireContact(
-    z.object({
-      ...panelPersonFields(fields),
-      pases_asignados: pasesAsignadosSchema,
-      notas_internas: z.string(),
-    }),
-  ),
+  z.object({
+    ...panelPersonFields(fields),
+    pases_asignados: pasesAsignadosSchema,
+    notas_internas: z.string(),
+  }),
 )
 
 /** Estados que se pueden asignar desde el panel. */
@@ -339,17 +355,39 @@ function edadFieldSchema(editable: boolean) {
     })
 }
 
+type ContactValues = Pick<Participant, 'correo' | 'telefono'>
+
 interface IEditFormRules {
   fields: ParticipantFieldsConfig
   /** `puede_editar_edad` del participante. */
   ageEditable: boolean
+  /** Contacto guardado de un invitado antiguo al que le falta el correo o el celular. */
+  incompleteContact: ContactValues | null
 }
 
-const editParticipantFormSchemaFor = memoByFields(({ fields, ageEditable }: IEditFormRules) =>
-  requireContact(
-    z
+/**
+ * A un invitado antiguo sin correo o sin celular se le puede editar lo demás sin completarlos. Si se
+ * toca alguno de los dos, ambos deben quedar con valor (la misma regla del backend).
+ */
+function requireContactIfChanged(saved: ContactValues, field: 'correo' | 'telefono') {
+  return (data: { correo: string; telefono: string }) => {
+    const changed =
+      data.correo.trim() !== (saved.correo ?? '') || data.telefono.trim() !== (saved.telefono ?? '')
+    return !changed || data[field].trim() !== ''
+  }
+}
+
+const editParticipantFormSchemaFor = memoByFields(
+  ({ fields, ageEditable, incompleteContact }: IEditFormRules) => {
+    const optional = { active: true, required: false }
+    const person = panelPersonFields(fields)
+    const schema = z
       .object({
-        ...panelPersonFields(fields),
+        ...person,
+        ...(incompleteContact && {
+          correo: correoFieldSchema(optional),
+          telefono: telefonoFieldSchema(optional),
+        }),
         pases_asignados: pasesAsignadosSchema,
         estado: editableParticipantStatusSchema,
         pases_confirmados: z
@@ -363,16 +401,34 @@ const editParticipantFormSchemaFor = memoByFields(({ fields, ageEditable }: IEdi
       .refine((data) => data.pases_confirmados <= data.pases_asignados + 1, {
         error: 'No puede superar los pases totales (titular + extra)',
         path: ['pases_confirmados'],
-      }),
-  ),
+      })
+    if (!incompleteContact) return schema
+    return schema
+      .refine(requireContactIfChanged(incompleteContact, 'correo'), {
+        error: EMAIL_REQUIRED_MESSAGE,
+        path: ['correo'],
+      })
+      .refine(requireContactIfChanged(incompleteContact, 'telefono'), {
+        error: PHONE_REQUIRED_MESSAGE,
+        path: ['telefono'],
+      })
+  },
 )
 
-/** `ageEditable`: el formulario muestra la edad (el backend manda `puede_editar_edad`). */
-export function getEditParticipantFormSchema(fields: ParticipantFieldsConfig, ageEditable = false) {
-  return editParticipantFormSchemaFor({ fields, ageEditable })
+/** Las reglas para editar a este invitado: su contacto guardado y si se le puede corregir la edad. */
+export function getEditParticipantFormSchema(
+  fields: ParticipantFieldsConfig,
+  participant?: ContactValues & Pick<Participant, 'puede_editar_edad'>,
+) {
+  const { correo, telefono, puede_editar_edad } = participant ?? {}
+  return editParticipantFormSchemaFor({
+    fields,
+    ageEditable: puede_editar_edad === true,
+    incompleteContact: participant && !(correo && telefono) ? { correo, telefono } : null,
+  })
 }
 
-/** Con la configuración por defecto (todo activo): solo exigen el correo o el celular. */
+/** Con la configuración por defecto (todo activo): solo exigen el correo y el celular. */
 export const createParticipantFormSchema = getCreateParticipantFormSchema(
   DEFAULT_PARTICIPANT_FIELDS,
 )
@@ -438,18 +494,16 @@ export const importResultSchema = z.object({
 
 /**
  * Corrección de las filas que no se importaron: las mismas reglas que el registro manual (correo
- * o celular, y el formato de lo que se llene). Los pases extra no dependen de Ajustes.
+ * y celular, y el formato de lo que se llene). Los pases extra no dependen de Ajustes.
  */
 export const getImportFixFormSchema = memoByFields((fields) =>
   z.object({
     filas: z.array(
-      requireContact(
-        z.object({
-          fila: z.number(),
-          ...panelPersonFields(fields),
-          pases_asignados: pasesAsignadosTextSchema,
-        }),
-      ),
+      z.object({
+        fila: z.number(),
+        ...panelPersonFields(fields),
+        pases_asignados: pasesAsignadosTextSchema,
+      }),
     ),
   }),
 )
@@ -457,11 +511,6 @@ export const getImportFixFormSchema = memoByFields((fields) =>
 export const importFixFormSchema = getImportFixFormSchema(DEFAULT_PARTICIPANT_FIELDS)
 
 // Pedir datos faltantes (POST /invitados/pedir-datos/)
-
-/** `auto`: correo si lo tiene y, si no, WhatsApp. Con un canal fijo se omite a quien no tiene el dato. */
-export const requestDataChannelSchema = z.enum(['auto', 'correo', 'whatsapp'])
-
-export const requestMissingDataFormSchema = z.object({ canal: requestDataChannelSchema })
 
 export const requestMissingDataResultSchema = z.object({
   total_procesados: z.number(),
@@ -483,7 +532,6 @@ export const requestMissingDataResultSchema = z.object({
     .number()
     .nullish()
     .transform((value) => value ?? 0),
-  canal: requestDataChannelSchema.nullish(),
   detalles: z
     .array(
       z.object({
@@ -491,7 +539,7 @@ export const requestMissingDataResultSchema = z.object({
         nombre: z.string(),
         canal: z.string().nullish(),
         faltantes: z.array(z.string()).nullish(),
-        resultado: z.object({ success: z.boolean(), error: z.string().nullish() }).nullish(),
+        resultado: emailOutcomeSchema.nullish(),
       }),
     )
     .nullish(),
@@ -606,7 +654,8 @@ export const getEnrollmentFormSchema = memoByFields((rules: IEnrollmentRules) =>
 export const enrollmentConfirmationSchema = z.object({
   canal: z.string().nullish(),
   enviada: z.boolean(),
-  error: z.string().nullish(),
+  /** Por qué no salió. Puede ser `null` aunque falle: si salió lo dice `enviada`. */
+  code: z.union([z.string(), z.number()]).nullish(),
 })
 
 export const enrollResultSchema = z.object({
@@ -677,11 +726,12 @@ export interface IEnrollRequest {
   mensaje?: string
   /** Siempre `on`: desde el panel no se inscribe a menores (irían con la autorización del tutor). */
   consentimiento: 'on'
+  /** Le envía por correo la confirmación de su asistencia. */
   avisar?: boolean
-  canal?: NoticeChannel
 }
+export type ManualInvitation = z.infer<typeof manualInvitationSchema>
+export type PossibleDuplicate = z.infer<typeof possibleDuplicateSchema>['duplicados'][number]
 export type SendInvitationResult = z.infer<typeof sendInvitationResultSchema>
-export type NoticeChannel = z.infer<typeof noticeChannelSchema>
 export type NoticeFormValues = z.infer<typeof noticeFormSchema>
 export type NoticeResult = z.infer<typeof noticeResultSchema>
 export type CancelInvitationResult = z.infer<typeof cancelInvitationResultSchema>
@@ -701,11 +751,8 @@ export type ImportRowData = z.infer<typeof importRowDataSchema>
 export type ImportResult = z.infer<typeof importResultSchema>
 export type ImportFixFormValues = z.infer<typeof importFixFormSchema>
 export type ImportFixRow = InactiveOmitted<ImportFixFormValues['filas'][number]>
-export type RequestDataChannel = z.infer<typeof requestDataChannelSchema>
-export type RequestMissingDataFormValues = z.infer<typeof requestMissingDataFormSchema>
 export type RequestMissingDataResult = z.infer<typeof requestMissingDataResultSchema>
 export interface IRequestMissingDataRequest {
   /** Sin ids: todos los participantes con datos faltantes. */
   invitado_ids?: number[]
-  canal: RequestDataChannel
 }

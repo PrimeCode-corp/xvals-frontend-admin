@@ -1,6 +1,7 @@
 import { type ExternalToast, toast } from 'sonner'
 
 import type { NoticeResult } from '../types/participants.schemas'
+import { emailErrorMessage } from './email-errors'
 
 export const CHANNEL_LABELS: Record<string, string> = { correo: 'correo', whatsapp: 'WhatsApp' }
 
@@ -26,7 +27,7 @@ export function describeNotice(result: NoticeResult): string {
   // Todos los nombres, agrupados por error
   const namesByError = new Map<string, string[]>()
   for (const { nombre, resultado } of failures) {
-    const error = resultado?.error || 'Error desconocido'
+    const error = emailErrorMessage(resultado?.code)
     namesByError.set(error, [...(namesByError.get(error) ?? []), nombre || 'Sin nombre'])
   }
   for (const [error, names] of namesByError) {
@@ -35,7 +36,7 @@ export function describeNotice(result: NoticeResult): string {
   }
 
   const skipped: [number, string][] = [
-    [result.omitidos_sin_contacto, 'sin el dato de contacto del canal'],
+    [result.omitidos_sin_contacto, 'sin correo registrado'],
     [result.omitidos_sin_invitacion, 'no había recibido la invitación'],
   ]
   for (const [count, reason] of skipped) {

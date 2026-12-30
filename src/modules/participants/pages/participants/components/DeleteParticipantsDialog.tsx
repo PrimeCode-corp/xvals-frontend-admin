@@ -42,9 +42,9 @@ export function DeleteParticipantsDialog({
     notice.reset()
   }
 
-  const onConfirm = ({ avisar, canal }: NoticeFormValues) => {
+  const onConfirm = ({ avisar }: NoticeFormValues) => {
     removeMany.mutate(
-      { ids, noticeChannel: avisar ? canal : undefined },
+      { ids, notify: avisar },
       {
         onSuccess: ({ interrupted }) => {
           // Si quedó a medias, los pendientes siguen seleccionados para reintentar
@@ -71,7 +71,7 @@ export function DeleteParticipantsDialog({
             funcionar. Su historial se conserva.
           </AlertDialogDescription>
         </AlertDialogHeader>
-        {canSend && <NoticeFields idPrefix="delete_many" form={notice} plural={count !== 1} />}
+        {canSend && <NoticeFields form={notice} plural={count !== 1} />}
         <AlertDialogFooter>
           <AlertDialogCancel disabled={removeMany.isPending}>Cancelar</AlertDialogCancel>
           <AlertDialogAction

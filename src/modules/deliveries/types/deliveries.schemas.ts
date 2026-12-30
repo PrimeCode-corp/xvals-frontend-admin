@@ -1,6 +1,6 @@
 import { z } from 'zod'
 
-import { deliveryStatusSchema } from '@/modules/participants'
+import { deliveryStatusSchema, emailOutcomeSchema } from '@/modules/participants'
 
 export const deliveryChannelSchema = z.enum(['whatsapp', 'correo'])
 
@@ -29,7 +29,7 @@ export const massSendResultSchema = z.object({
   total_procesados: z.number(),
   enviados_exitosos: z.number(),
   fallidos: z.number(),
-  /** Omitidos sin el dato del canal (celular para WhatsApp, correo para correo). No cuentan como fallidos. */
+  /** Omitidos por no tener correo. No cuentan como fallidos. */
   omitidos_sin_dato: z.number().nullish(),
   /** Con la invitación bloqueada por datos faltantes: no se les envía. */
   omitidos_datos_incompletos: z
@@ -53,12 +53,7 @@ export const massSendResultSchema = z.object({
       z.object({
         invitado_id: z.number(),
         nombre: z.string(),
-        resultado: z
-          .object({
-            success: z.boolean(),
-            error: z.string().nullish(),
-          })
-          .nullish(),
+        resultado: emailOutcomeSchema.nullish(),
       }),
     )
     .nullish(),
@@ -67,12 +62,9 @@ export const massSendResultSchema = z.object({
 // Formulario de envío masivo
 
 export const massSendFormSchema = z.object({
-  channel: deliveryChannelSchema,
   audience: massSendAudienceSchema,
-  /** Omite a quienes ya tienen un envío exitoso por el canal. Desmarcado, reenvía. */
+  /** Omite a quienes ya tienen un envío exitoso por correo. Desmarcado, reenvía. */
   skipAlreadySent: z.boolean(),
-  /** Solo WhatsApp: texto directo si la plantilla aún no está aprobada por Meta. */
-  useTextFallback: z.boolean(),
 })
 
 export type DeliveryChannel = z.infer<typeof deliveryChannelSchema>

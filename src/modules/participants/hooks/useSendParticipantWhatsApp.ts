@@ -9,7 +9,7 @@ import type { Participant } from '../types/participants.schemas'
 import { sendErrorMessage } from '../utils/blocked-invitation'
 import { useInvalidateParticipants } from './useInvalidateParticipants'
 
-/** Envía la invitación oficial (plantilla de Meta) por WhatsApp a un invitado. */
+/** Envía la invitación oficial (plantilla de Meta) por WhatsApp a un invitado. Solo la usa Chat. */
 export function useSendParticipantWhatsApp() {
   const eventId = useEventId()
   const invalidate = useInvalidateParticipants()

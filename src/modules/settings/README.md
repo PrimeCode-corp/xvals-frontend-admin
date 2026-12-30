@@ -1,6 +1,6 @@
 # Módulo `settings`
 
-Configuración general del evento: qué datos del participante existen (Activo) y cuáles necesita el invitado para confirmar su asistencia (Obligatorio). Nombres y apellido paterno siempre. El correo y el celular no se configuran: son datos de contacto que registra el anfitrión en el panel (al menos uno por invitado) y el formulario del invitado no los pide. Los demás datos que queden vacíos se le piden al invitado en su formulario.
+Configuración general del evento: qué datos del participante existen (Activo) y cuáles necesita el invitado para confirmar su asistencia (Obligatorio). Nombres y apellido paterno siempre. El correo y el celular se muestran siempre activos y obligatorios, sin interruptor: son datos de contacto que registra el anfitrión en el panel (los dos para cada invitado) y el formulario del invitado no los pide. Los demás datos que queden vacíos se le piden al invitado en su formulario.
 
 ## Rutas
 
@@ -13,9 +13,9 @@ Configuración general del evento: qué datos del participante existen (Activo) 
 Todo es del evento de la URL (`useEventId` de `@/modules/events`): cada petición lleva `?evento=<id>` y las query keys, su id.
 
 - **Servidor (TanStack Query):** `settingsService` → `GET/PATCH /configuracion/`: apellido materno y DNI con `<campo>_activo` y `<campo>_obligatorio`; además `faltantes` (participantes que ya confirmaron con datos obligatorios vacíos; lo calcula el backend). Se valida con `appSettingsSchema` (acepta el alias antiguo `solicitar_dni` = `dni_activo`). `correo_obligatorio` y `telefono_obligatorio` ya no tienen efecto: si el backend aún las manda se descartan, y el PATCH de Ajustes no las envía. Hooks: `useAppSettings`, `useUpdateAppSettings`.
-- `useParticipantFields()` devuelve `{ nombres, ap_paterno, ap_materno, dni, correo, telefono }` con `{ active, required }` efectivos (un campo inactivo nunca es obligatorio; nombres y apellido paterno siempre lo son; correo y celular siempre van activos y nunca obligatorios). `required` significa que el invitado no puede confirmar sin el dato (rige su formulario, no el panel). Mientras carga usa `DEFAULT_PARTICIPANT_FIELDS` (los valores por defecto del backend). Lo usan `participants` (formularios, tabla, búsqueda, vista previa e importación) e `invitation` (vía `configuracion` del token).
+- `useParticipantFields()` devuelve `{ nombres, ap_paterno, ap_materno, dni, correo, telefono }` con `{ active, required }` efectivos (un campo inactivo nunca es obligatorio; nombres, apellido paterno, correo y celular siempre lo son). `required` significa que el invitado no puede confirmar sin el dato (rige su formulario, no el panel), salvo correo y celular, que se exigen en el panel. Mientras carga usa `DEFAULT_PARTICIPANT_FIELDS` (los valores por defecto del backend). Lo usan `participants` (formularios, tabla, búsqueda, vista previa e importación).
 - Un campo inactivo llega en `null` en las respuestas y el backend ignora lo que se le envíe; lo guardado no se borra. Al guardar Ajustes se refrescan todas las demás queries.
-- **Formulario** (`fieldsSettingsFormSchema`, RHF): una sola tabla "Dato / Activo / Obligatorio". Nombres y apellido paterno: "Siempre" en las dos columnas (`ALWAYS_REQUIRED_FIELDS`). Apellido materno y DNI con ambos interruptores ("Obligatorio" en gris si no está activo). Correo y celular no aparecen en la tabla (`isContactField`). Nota general: "Activo: el dato existe y se pide… Obligatorio: el invitado no puede confirmar su asistencia sin él. En el panel solo necesitas su correo o celular (al menos uno): los registras tú y no se le piden al invitado…".
+- **Formulario** (`fieldsSettingsFormSchema`, RHF): una sola tabla "Dato / Activo / Obligatorio". Nombres, apellido paterno, correo y celular: "Siempre" en las dos columnas (`ALWAYS_REQUIRED_FIELDS`). Apellido materno y DNI con ambos interruptores ("Obligatorio" en gris si no está activo). Nota general: "Activo: el dato existe y se pide… Obligatorio: el invitado no puede confirmar su asistencia sin él. El correo y el celular son siempre obligatorios: los registras tú y no se le piden al invitado…".
 - Si `faltantes.total > 0`, un aviso con "Ver" lleva a la lista filtrada (`incompleteParticipantsHref`, lo pasa el router) y explica que su invitación está bloqueada mientras les falten datos. La nota de la tabla avisa que marcar un dato como obligatorio bloquea la invitación de quienes no lo tengan.
 
 ## Fecha límite para responder
@@ -42,6 +42,6 @@ Todo es del evento de la URL (`useEventId` de `@/modules/events`): cada petició
 ## Obligatorio = formulario del invitado
 
 - "Obligatorio" significa que el invitado no puede confirmar su asistencia sin ese dato; rige solo su formulario. Nombres y apellido paterno siempre lo son.
-- En el panel (crear, editar, importar) solo se exige el correo o el celular (al menos uno): `toPanelFields()` deja todo opcional. El correo y el celular los registra el anfitrión y no se le piden al invitado; los demás datos que queden vacíos sí, en su formulario.
+- En el panel (crear, editar, importar) solo se exigen el correo y el celular, los dos: `toPanelFields()` deja lo demás opcional. El correo y el celular los registra el anfitrión y no se le piden al invitado; los demás datos que queden vacíos sí, en su formulario.
 - Los avisos "Faltan datos" e invitación bloqueada vienen del backend: solo afectan a quien ya confirmó con un obligatorio vacío.
 - Ya no hay modos de registro: un backend anterior puede mandar `modo_formulario`; el schema lo descarta.

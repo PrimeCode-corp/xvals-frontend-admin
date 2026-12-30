@@ -1,4 +1,5 @@
 import {
+  Hand,
   Inbox,
   Link,
   Lock,
@@ -34,6 +35,7 @@ import {
   TableHeader,
   TableRow,
 } from '@/shared/components/ui/table'
+import { useIsMobile } from '@/shared/hooks/use-mobile'
 import { countLabel } from '@/shared/utils/count-label'
 import { formatDateTime } from '@/shared/utils/format-date'
 import { paginate } from '@/shared/utils/paginate'
@@ -53,6 +55,7 @@ import {
 } from '../../../stores/participants.store'
 import type { Participant } from '../../../types/participants.schemas'
 import { BLOCKED_INVITATION_HINT } from '../../../utils/blocked-invitation'
+import { describeManualInvitation } from '../../../utils/manual-invitation'
 import {
   confirmedExtraPasses,
   filterParticipants,
@@ -60,6 +63,7 @@ import {
   type ParticipantFilter,
 } from '../../../utils/participants-stats'
 import { participantsStyles as styles } from '../participants.styles'
+import { ManualInvitationButton } from './ManualInvitationButton'
 import { ParticipantDeliveries } from './ParticipantDeliveries'
 import { type IParticipantActions, ParticipantRowActions } from './ParticipantRowActions'
 
@@ -309,6 +313,21 @@ function ParticipantRow({
   onSelectedChange,
 }: IParticipantRowProps) {
   const confirmed = confirmedExtraPasses(p)
+  const missingContact = p.contacto_faltante ?? []
+  const missingContactBadge = missingContact.length > 0 && (
+    <ToneBadge
+      size="sm"
+      icon={TriangleAlert}
+      title="El correo y el celular son obligatorios. No bloquea su invitación: complétalos al editarlo."
+    >
+      Falta {formatFieldNames(missingContact)}
+    </ToneBadge>
+  )
+  // En un teléfono la tabla se desliza: invitar a mano y sus marcas van bajo el nombre, a la vista
+  const isMobile = useIsMobile()
+  const canInvite = actions.canInviteManually && p.estado !== 'cancelado'
+  const showMobileLine =
+    isMobile && (canInvite || missingContact.length > 0 || Boolean(p.invitacion_manual))
   // Notas o DNI bajo el nombre. Sin solicitar DNI y sin notas, no se muestra nada.
   const subtitle =
     p.notas_internas || (fields.dni.active ? (p.dni ? `DNI ${p.dni}` : 'Sin notas') : null)
@@ -371,6 +390,27 @@ function ParticipantRow({
               )}
             </div>
             {subtitle && <div className={styles.sub}>{subtitle}</div>}
+            {showMobileLine && (
+              <div className={styles.mobileLine}>
+                {canInvite && (
+                  <ManualInvitationButton
+                    participant={p}
+                    onClick={actions.onInviteManually}
+                    labeled
+                  />
+                )}
+                {missingContactBadge}
+                {p.invitacion_manual && (
+                  <ToneBadge
+                    size="sm"
+                    icon={Hand}
+                    title={describeManualInvitation(p.invitacion_manual)}
+                  >
+                    Marcada como enviada a mano
+                  </ToneBadge>
+                )}
+              </div>
+            )}
           </div>
         </div>
       </TableCell>
@@ -382,6 +422,7 @@ function ParticipantRow({
             <span className={styles.muted}>Sin teléfono</span>
           )}
           <span className={styles.sub}>{p.correo || 'Sin correo'}</span>
+          {!isMobile && missingContactBadge}
         </div>
       </TableCell>
       <TableCell className={styles.passes}>
@@ -412,7 +453,11 @@ function ParticipantRow({
         </div>
       </TableCell>
       <TableCell>
-        <ParticipantDeliveries participant={p} {...actions} />
+        <ParticipantDeliveries
+          participant={isMobile ? { ...p, invitacion_manual: null } : p}
+          {...actions}
+          canInviteManually={actions.canInviteManually && !isMobile}
+        />
       </TableCell>
       <TableCell className={styles.actionsCell}>
         <ParticipantRowActions participant={p} {...actions} />

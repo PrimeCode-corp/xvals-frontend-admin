@@ -22,7 +22,8 @@ import {
   type RequestMissingDataResult,
   requestMissingDataResultSchema,
   importResultSchema,
-  type NoticeChannel,
+  type ManualInvitation,
+  manualInvitationSchema,
   type NoticeResult,
   noticeResultSchema,
   type Participant,
@@ -38,6 +39,9 @@ import {
 /** Los avisos se envían de forma síncrona: la respuesta llega al terminar. */
 const NOTICE_TIMEOUT = 300_000
 
+/** Los avisos y los pedidos de datos salen solo por correo; sin `canal`, el backend elegiría otro. */
+const EMAIL_CHANNEL = 'correo'
+
 /** El backend responde `{ success: false, error }` cuando el proveedor rechaza el envío. */
 function assertSent(result: SendInvitationResult): SendInvitationResult {
   if (!result.success) throw new Error(result.error || 'Error desconocido')
@@ -50,10 +54,20 @@ export const participantsService = {
     return participantListSchema.parse(data)
   },
 
-  async create(eventId: EventId, payload: CreateParticipantRequest): Promise<Participant> {
-    const { data } = await apiClient.post<unknown>('/invitados/', payload, {
-      params: eventParams(eventId),
-    })
+  /**
+   * Registra un invitado. Si ya hay uno idéntico responde 409 `posible_duplicado`; con
+   * `confirmDuplicate` se crea de todos modos.
+   */
+  async create(
+    eventId: EventId,
+    payload: CreateParticipantRequest,
+    confirmDuplicate = false,
+  ): Promise<Participant> {
+    const { data } = await apiClient.post<unknown>(
+      '/invitados/',
+      confirmDuplicate ? { ...payload, confirmar_duplicado: true } : payload,
+      { params: eventParams(eventId) },
+    )
     return participantSchema.parse(data)
   },
 
@@ -73,32 +87,28 @@ export const participantsService = {
     await apiClient.delete(`/invitados/${id}/`, { params: eventParams(eventId) })
   },
 
-  /** Elimina (borrado lógico) varios participantes a la vez. Con `noticeChannel`, les avisa. */
-  async removeMany(
-    eventId: EventId,
-    ids: number[],
-    noticeChannel?: NoticeChannel,
-  ): Promise<DeleteManyResult> {
+  /** Elimina (borrado lógico) varios participantes a la vez. Con `notify`, les avisa por correo. */
+  async removeMany(eventId: EventId, ids: number[], notify = false): Promise<DeleteManyResult> {
     const { data } = await apiClient.post<unknown>(
       '/invitados/eliminar/',
-      noticeChannel ? { ids, avisar: true, canal: noticeChannel } : { ids },
-      noticeChannel
+      notify ? { ids, avisar: true, canal: EMAIL_CHANNEL } : { ids },
+      notify
         ? { params: eventParams(eventId), timeout: NOTICE_TIMEOUT }
         : { params: eventParams(eventId) },
     )
     return deleteManyResultSchema.parse(data)
   },
 
-  /** Cancela la invitación: estado `cancelado` y enlace anulado. Con `noticeChannel`, le avisa. */
+  /** Cancela la invitación: estado `cancelado` y enlace anulado. Con `notify`, le avisa por correo. */
   async cancelInvitation(
     eventId: EventId,
     id: number,
-    noticeChannel?: NoticeChannel,
+    notify = false,
   ): Promise<CancelInvitationResult> {
     const { data } = await apiClient.post<unknown>(
       `/invitados/${id}/cancelar/`,
-      noticeChannel ? { avisar: true, canal: noticeChannel } : { avisar: false },
-      noticeChannel
+      notify ? { avisar: true, canal: EMAIL_CHANNEL } : { avisar: false },
+      notify
         ? { params: eventParams(eventId), timeout: NOTICE_TIMEOUT }
         : { params: eventParams(eventId) },
     )
@@ -113,15 +123,11 @@ export const participantsService = {
     return participantSchema.parse(data)
   },
 
-  /** Envía a los invitados sus datos actualizados, con el enlace a su invitación. */
-  async notifyUpdatedData(
-    eventId: EventId,
-    ids: number[],
-    canal: NoticeChannel,
-  ): Promise<NoticeResult> {
+  /** Envía por correo a los invitados sus datos actualizados, con el enlace a su invitación. */
+  async notifyUpdatedData(eventId: EventId, ids: number[]): Promise<NoticeResult> {
     const { data } = await apiClient.post<unknown>(
       '/invitados/avisar-datos/',
-      { invitado_ids: ids, canal },
+      { invitado_ids: ids, canal: EMAIL_CHANNEL },
       { params: eventParams(eventId), timeout: NOTICE_TIMEOUT },
     )
     return noticeResultSchema.parse(data)
@@ -186,17 +192,18 @@ export const participantsService = {
   },
 
   /**
-   * Pide a los invitados que completen sus datos faltantes (correo propio o la invitación por
-   * WhatsApp con el enlace a `/i/<token>/datos`). Síncrono, como el envío masivo.
+   * Pide por correo a los invitados que completen sus datos faltantes. Síncrono, como el envío
+   * masivo.
    */
   async requestMissingData(
     eventId: EventId,
     payload: IRequestMissingDataRequest,
   ): Promise<RequestMissingDataResult> {
-    const { data } = await apiClient.post<unknown>('/invitados/pedir-datos/', payload, {
-      params: eventParams(eventId),
-      timeout: 300_000,
-    })
+    const { data } = await apiClient.post<unknown>(
+      '/invitados/pedir-datos/',
+      { ...payload, canal: EMAIL_CHANNEL },
+      { params: eventParams(eventId), timeout: NOTICE_TIMEOUT },
+    )
     return requestMissingDataResultSchema.parse(data)
   },
 
@@ -251,12 +258,12 @@ export const participantsService = {
 
   /**
    * Registra la inscripción en nombre del invitado (queda confirmado). Con `avisar`, el backend le
-   * envía la confirmación de asistencia antes de responder.
+   * envía por correo la confirmación de asistencia antes de responder.
    */
   async enroll(eventId: EventId, id: number, payload: IEnrollRequest): Promise<EnrollResult> {
     const { data } = await apiClient.post<unknown>(
       `/invitados/${id}/inscribir/`,
-      payload,
+      payload.avisar ? { ...payload, canal: EMAIL_CHANNEL } : payload,
       payload.avisar
         ? { params: eventParams(eventId), timeout: NOTICE_TIMEOUT }
         : { params: eventParams(eventId) },
@@ -264,6 +271,25 @@ export const participantsService = {
     return enrollResultSchema.parse(data)
   },
 
+  /** Texto, enlace y teléfono para invitar a mano por WhatsApp. No registra nada. */
+  async manualInvitation(eventId: EventId, id: number): Promise<ManualInvitation> {
+    const { data } = await apiClient.get<unknown>(`/invitados/${id}/invitacion-manual/`, {
+      params: eventParams(eventId),
+    })
+    return manualInvitationSchema.parse(data)
+  },
+
+  /** Marca la invitación como enviada a mano. No se puede deshacer; repetirlo suma otra marca. */
+  async markManualInvitation(eventId: EventId, id: number): Promise<Participant> {
+    const { data } = await apiClient.post<unknown>(
+      `/invitados/${id}/invitacion-manual/`,
+      undefined,
+      { params: eventParams(eventId) },
+    )
+    return participantSchema.parse(data)
+  },
+
+  /** Plantilla oficial de Meta. Solo la usa Chat: la invitación sale por correo. */
   async sendWhatsApp(eventId: EventId, id: number): Promise<SendInvitationResult> {
     const { data } = await apiClient.post<unknown>(
       `/invitados/${id}/enviar-waba/`,

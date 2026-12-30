@@ -6,15 +6,15 @@ import { getErrorMessage } from '@/shared/api-client'
 
 import { participantsKeys } from '../constants/participants.keys'
 import { participantsService } from '../services/participants.service'
-import type { NoticeChannel, UpdateParticipantRequest } from '../types/participants.schemas'
+import type { UpdateParticipantRequest } from '../types/participants.schemas'
 import { toastNoticeError, toastWithNotice } from '../utils/notice-toast'
 import { useInvalidateParticipants } from './useInvalidateParticipants'
 
 interface IEditParticipantVariables {
   id: number
   payload: UpdateParticipantRequest
-  /** Canal del aviso de datos actualizados. Sin canal, no se le avisa. */
-  noticeChannel?: NoticeChannel
+  /** Le avisa por correo de sus datos actualizados. */
+  notify: boolean
 }
 
 /**
@@ -27,11 +27,11 @@ export function useEditParticipant() {
 
   return useMutation({
     mutationKey: participantsKeys.update(),
-    mutationFn: async ({ id, payload, noticeChannel }: IEditParticipantVariables) => {
+    mutationFn: async ({ id, payload, notify }: IEditParticipantVariables) => {
       const participant = await participantsService.update(eventId, id, payload)
-      if (!noticeChannel) return { participant }
+      if (!notify) return { participant }
       try {
-        const notice = await participantsService.notifyUpdatedData(eventId, [id], noticeChannel)
+        const notice = await participantsService.notifyUpdatedData(eventId, [id])
         return { participant, notice }
       } catch (error) {
         return { participant, noticeError: getErrorMessage(error) }
@@ -44,5 +44,7 @@ export function useEditParticipant() {
       else toast.success(done)
       return invalidate()
     },
+    // El formulario muestra el error: en su campo o en un toast
+    meta: { skipErrorToast: true },
   })
 }

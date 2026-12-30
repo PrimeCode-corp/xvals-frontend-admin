@@ -52,7 +52,9 @@ export function AppTopbar() {
       )}
 
       {/* key: la conversación es sobre un evento; al cambiarlo empieza otra */}
-      {can('assistant.use') && eventId !== null && <AssistantLauncher key={eventId} />}
+      {can('assistant.use') && eventId !== null && (
+        <AssistantLauncher key={eventId} chatEnabled={can('chat.use')} />
+      )}
 
       <div className={styles.right}>
         <span

@@ -7,7 +7,7 @@ import { participantsService } from '../services/participants.service'
 import type { IRequestMissingDataRequest } from '../types/participants.schemas'
 import { useInvalidateParticipants } from './useInvalidateParticipants'
 
-/** Pide a los invitados sus datos faltantes. Por WhatsApp crea envíos: se refresca la lista. */
+/** Pide por correo a los invitados sus datos faltantes. */
 export function useRequestMissingData() {
   const eventId = useEventId()
   const invalidate = useInvalidateParticipants()

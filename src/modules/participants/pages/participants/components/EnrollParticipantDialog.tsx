@@ -163,9 +163,9 @@ function EnrollForm({
   })
 
   const onSubmit = (values: EnrollmentFormValues) => {
-    const { avisar, canal } = notice.getValues()
+    const { avisar } = notice.getValues()
     enroll.mutate(
-      { participant, payload: toEnrollRequest(values, rules, avisar ? canal : undefined) },
+      { participant, payload: toEnrollRequest(values, rules, avisar) },
       {
         onSuccess: onDone,
         onError: (error) => {
@@ -319,11 +319,7 @@ function EnrollForm({
 
         {canSend && (
           <div className={styles.span2}>
-            <NoticeFields
-              idPrefix="enroll_notice"
-              form={notice}
-              hint="Le envía la confirmación de su asistencia."
-            />
+            <NoticeFields form={notice} hint="Le envía la confirmación de su asistencia." />
           </div>
         )}
       </FieldGroup>

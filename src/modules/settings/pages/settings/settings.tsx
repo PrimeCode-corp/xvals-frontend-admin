@@ -31,7 +31,6 @@ import {
 import {
   CONFIGURABLE_FIELDS,
   isAlwaysRequiredField,
-  isContactField,
   RESPONSE_FIELDS,
   isToggleableField,
   PARTICIPANT_FIELD_NAMES,
@@ -40,18 +39,19 @@ import {
 import { ResponseDeadlineCard } from './components/ResponseDeadlineCard'
 import { settingsStyles as styles } from './settings.styles'
 
-/** Correo y celular no se configuran: los registra el anfitrión y el invitado no los llena. */
-type SettingsField = Exclude<ConfigurableField, 'correo' | 'telefono'>
-
-const SETTINGS_FIELDS = CONFIGURABLE_FIELDS.filter(
-  (field): field is SettingsField => !isContactField(field),
-)
-
-const FIELD_LABELS: Record<SettingsField, { title: string; description: string }> = {
+const FIELD_LABELS: Record<ConfigurableField, { title: string; description: string }> = {
   nombres: { title: 'Nombres', description: 'Con él saludamos al invitado.' },
   ap_paterno: { title: 'Apellido paterno', description: 'Forma parte del nombre completo.' },
   ap_materno: { title: 'Apellido materno', description: 'Forma parte del nombre completo.' },
   dni: { title: 'DNI', description: 'Para identificar al invitado con su documento.' },
+  correo: {
+    title: 'Correo electrónico',
+    description: 'Lo registras tú. Por aquí le llegan la invitación y los avisos.',
+  },
+  telefono: {
+    title: 'Celular / WhatsApp',
+    description: 'Lo registras tú. Sirve para invitarlo a mano por WhatsApp.',
+  },
 }
 
 const RESPONSE_LABELS: Record<ResponseField, { title: string; description: string }> = {
@@ -167,7 +167,7 @@ function FieldsSettingsForm({ settings }: { settings: AppSettings }) {
       },
     })
 
-  const renderFieldRow = (field: SettingsField) => {
+  const renderFieldRow = (field: ConfigurableField) => {
     const label = FIELD_LABELS[field]
     const toggleable = isToggleableField(field)
     const active = toggleable ? (values[`${field}_activo`] ?? false) : true
@@ -225,7 +225,7 @@ function FieldsSettingsForm({ settings }: { settings: AppSettings }) {
           <span className={styles.switchCell}>Activo</span>
           <span className={styles.switchCell}>Obligatorio</span>
         </div>
-        {SETTINGS_FIELDS.map(renderFieldRow)}
+        {CONFIGURABLE_FIELDS.map(renderFieldRow)}
       </div>
 
       <Alert className={styles.note}>
@@ -233,10 +233,10 @@ function FieldsSettingsForm({ settings }: { settings: AppSettings }) {
         <AlertDescription>
           <strong>Activo:</strong> el dato existe y se pide; si lo desactivas, lo guardado se
           oculta, pero no se borra. <strong>Obligatorio:</strong> el invitado no puede confirmar su
-          asistencia sin él. En el panel solo necesitas su correo o celular (al menos uno): los
-          registras tú y no se le piden al invitado. Los demás datos que dejes vacíos se los
-          pediremos en su formulario. Si marcas un dato como obligatorio, quienes ya confirmaron sin
-          él quedan con la invitación bloqueada hasta completarlo.
+          asistencia sin él. El correo y el celular son siempre obligatorios: los registras tú y no
+          se le piden al invitado. Los demás datos que dejes vacíos se los pediremos en su
+          formulario. Si marcas un dato como obligatorio, quienes ya confirmaron sin él quedan con
+          la invitación bloqueada hasta completarlo.
         </AlertDescription>
       </Alert>
 

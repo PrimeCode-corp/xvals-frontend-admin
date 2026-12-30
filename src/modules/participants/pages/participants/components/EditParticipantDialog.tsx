@@ -1,10 +1,9 @@
 import { zodResolver } from '@hookform/resolvers/zod'
 import { Ban, CircleCheck, UserRoundPen } from 'lucide-react'
-import type { FormEvent } from 'react'
+import { type FormEvent, useRef } from 'react'
 import { useForm } from 'react-hook-form'
 
 import { useParticipantFields } from '@/modules/settings'
-import { getFieldErrors } from '@/shared/api-client'
 import { Callout } from '@/shared/components/callout'
 import { Button } from '@/shared/components/ui/button'
 import { Dialog, DialogClose, DialogContent, DialogFooter } from '@/shared/components/ui/dialog'
@@ -27,7 +26,9 @@ import {
   getEditParticipantFormSchema,
   type Participant,
 } from '../../../types/participants.schemas'
+import { changedValues } from '../../../utils/changed-values'
 import { needsEnrollment } from '../../../utils/enrollment'
+import { showFormErrors } from '../../../utils/form-errors'
 import { omitInactiveFields } from '../../../utils/inactive-fields'
 import { participantsStyles as styles } from '../participants.styles'
 import { DialogHeading } from './DialogHeading'
@@ -98,6 +99,8 @@ interface IEditParticipantFormProps {
 
 function EditParticipantForm({ participant, onDone, canSend }: IEditParticipantFormProps) {
   const update = useEditParticipant()
+  /** `null` si se cerró el diálogo mientras se guardaba. */
+  const formRef = useRef<HTMLFormElement>(null)
   const notice = useNoticeForm()
   const cancelled = participant.estado === 'cancelado'
   // Sin inscripción no se puede pasar a confirmado desde aquí (el backend lo rechaza)
@@ -112,35 +115,44 @@ function EditParticipantForm({ participant, onDone, canSend }: IEditParticipantF
     setError,
     formState: { errors },
   } = useForm<EditParticipantFormValues>({
-    // Schema según los campos activos de Ajustes; solo exige correo o celular (memoizado)
-    resolver: zodResolver(getEditParticipantFormSchema(fields, ageEditable)),
+    // Schema según los campos activos de Ajustes; solo exige correo y celular, salvo a un
+    // invitado antiguo que no los tenga y al que no se le toquen (memoizado)
+    resolver: zodResolver(getEditParticipantFormSchema(fields, participant)),
     defaultValues: toFormValues(participant),
   })
 
-  const onSubmit = (values: EditParticipantFormValues) => {
-    const { estado, pases_confirmados, edad, ...data } = values
-    const { avisar, canal } = notice.getValues()
-    // La edad solo viaja si se corrigió: el backend la cambia en su respuesta vigente
-    const age = ageEditable && Number(edad) !== participant.edad ? { edad: Number(edad) } : {}
-    update.mutate(
-      {
+  /** Los que ahora mismo muestran su error al lado (las notas no). */
+  const fieldsWithError = (values: EditParticipantFormValues) => {
+    const hidden = new Set<string>(['notas_internas'])
+    if (cancelled) hidden.add('estado').add('pases_confirmados')
+    if (cancelled || !ageEditable) hidden.add('edad')
+    const active = Object.keys(omitInactiveFields(values, fields)) as (keyof typeof values)[]
+    return active.filter((field) => !hidden.has(field))
+  }
+
+  const onSubmit = async (values: EditParticipantFormValues) => {
+    const { avisar } = notice.getValues()
+    const { edad, ...data } = changedValues(toFormValues(participant), values)
+    if (cancelled) {
+      // Un cancelado solo cambia de estado al reactivar su invitación
+      delete data.estado
+      delete data.pases_confirmados
+    }
+    try {
+      await update.mutateAsync({
         id: participant.id,
-        // Un cancelado solo cambia de estado al reactivar su invitación
-        payload: omitInactiveFields(
-          cancelled ? data : { ...data, estado, pases_confirmados, ...age },
-          fields,
-        ),
-        noticeChannel: avisar ? canal : undefined,
-      },
-      {
-        onSuccess: onDone,
-        onError: (error) => {
-          for (const [field, message] of Object.entries(getFieldErrors(error))) {
-            if (field in values) setError(field as keyof EditParticipantFormValues, { message })
-          }
+        payload: {
+          ...omitInactiveFields(data, fields),
+          // El backend la cambia en su respuesta vigente
+          ...(ageEditable && edad !== undefined && { edad: Number(edad) }),
         },
-      },
-    )
+        notify: avisar,
+      })
+      // Si se cerró mientras guardaba, puede haber otro invitado abierto
+      if (formRef.current) onDone()
+    } catch (error) {
+      showFormErrors(error, formRef.current ? fieldsWithError(values) : [], setError)
+    }
   }
 
   return (
@@ -150,14 +162,14 @@ function EditParticipantForm({ participant, onDone, canSend }: IEditParticipantF
         title="Editar participante"
         description={participant.nombre_visible}
       />
-      <form noValidate onSubmit={handleSubmit(onSubmit)}>
+      <form ref={formRef} noValidate onSubmit={(event) => void handleSubmit(onSubmit)(event)}>
         <FieldGroup className={styles.formGrid}>
           <ParticipantCommonFields
             idPrefix="edit"
             register={register}
             errors={errors}
             fields={fields}
-            missing={participant.datos_faltantes}
+            missing={[...participant.datos_faltantes, ...(participant.contacto_faltante ?? [])]}
           />
 
           <ParticipantFormSection>
@@ -233,7 +245,7 @@ function EditParticipantForm({ participant, onDone, canSend }: IEditParticipantF
           {/* El enlace de un cancelado no abre: no se le avisa */}
           {canSend && !cancelled && (
             <div className={styles.span2}>
-              <NoticeFields idPrefix="edit_notice" form={notice} />
+              <NoticeFields form={notice} />
             </div>
           )}
         </FieldGroup>
