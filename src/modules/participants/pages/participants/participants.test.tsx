@@ -13,7 +13,7 @@ import {
   cancelledParticipantsHandler,
   createDuplicateParticipantHandler,
   createParticipantInvalidPhoneHandler,
-  deleteBatchesHandler,
+  deleteWithBatchesHandlers,
   deleteParticipantsNoticeFailedHandler,
   deleteParticipantsOutOfTimeHandler,
   enrolledDeclinedParticipantsHandler,
@@ -252,6 +252,40 @@ describe('ParticipantsPage', () => {
     expect(
       within(dialog).getByRole('group', { name: 'Campos del formulario público' }),
     ).toBeInTheDocument()
+  })
+
+  it('si ya se les pidió lo mismo, lo explica y permite enviarlo de nuevo', async () => {
+    const bodies: Record<string, unknown>[] = []
+    server.use(
+      http.post(`${env.VITE_API_URL}/invitados/pedir-datos/`, async ({ request }) => {
+        const body = (await request.json()) as Record<string, unknown>
+        bodies.push(body)
+        const sent = body.omitir_enviados ? 0 : 1
+        return HttpResponse.json({
+          total_procesados: sent,
+          enviados_exitosos: sent,
+          fallidos: 0,
+          omitidos_ya_enviados: 1 - sent,
+          detalles: [],
+        })
+      }),
+    )
+    const { user } = await renderPage()
+    await user.click(screen.getByRole('button', { name: /Datos incompletos/ }))
+    await user.click(screen.getByRole('button', { name: 'Pedir datos faltantes' }))
+    const dialog = screen.getByRole('dialog')
+    await user.click(within(dialog).getByRole('button', { name: 'Enviar' }))
+
+    expect(await within(dialog).findByText('1 omitido: ya lo había recibido.')).toBeInTheDocument()
+    await user.click(within(dialog).getByRole('button', { name: 'Enviar de nuevo' }))
+    await waitFor(() =>
+      expect(within(dialog).getByLabelText('Resumen del envío')).toHaveTextContent('1Enviados'),
+    )
+    expect(bodies.map((b) => b.omitir_enviados)).toEqual([true, false])
+    // Otro envío a propósito: otra clave
+    expect(bodies[0].clave).not.toBe(bodies[1].clave)
+    await user.click(within(dialog).getByRole('button', { name: 'Cerrar' }))
+    await user.click(screen.getByRole('button', { name: /Datos incompletos/ }))
   })
 
   it('en el resumen de "Pedir datos faltantes" muestra los omitidos que no asistirán', async () => {
@@ -1112,6 +1146,29 @@ describe('ParticipantsPage · cancelar y avisar', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
   })
 
+  it('al cancelar, un aviso dudoso no se cuenta como fallido', async () => {
+    server.use(
+      cancelInvitationHandlerWith({
+        ...NOTICE_FAILED,
+        detalles: [
+          {
+            invitado_id: 1,
+            nombre: 'Ana Torres',
+            canal: 'correo',
+            resultado: { success: false, dudoso: true, code: 'NETWORK_ERROR' },
+          },
+        ],
+      }),
+    )
+    const { user } = await renderPageWithToasts()
+    const dialog = await openCancel(user)
+    await user.click(noticeCheckbox(dialog))
+    await user.click(within(dialog).getByRole('button', { name: 'Cancelar invitación' }))
+
+    expect(await screen.findByText('Invitación de "Ana Torres" cancelada')).toBeInTheDocument()
+    expect(screen.getByText(/No se pudo confirmar si llegó/)).toBeInTheDocument()
+  })
+
   it('al eliminar a uno con aviso fallido, lo elimina y muestra el error', async () => {
     server.use(deleteParticipantsNoticeFailedHandler)
     const { user } = await renderPageWithToasts()
@@ -1159,18 +1216,21 @@ describe('ParticipantsPage · cancelar y avisar', () => {
     await user.click(within(dialog).getByRole('button', { name: 'Eliminar' }))
   }
 
-  it('con aviso, elimina por tandas de 5 y suma los resultados', async () => {
-    const sizes: number[] = []
+  it('con aviso, elimina a todos de una vez y avisa por tandas', async () => {
+    const requests: [string, Record<string, unknown> | null][] = []
     server.use(
       manyParticipantsHandler,
-      deleteBatchesHandler((ids) => sizes.push(ids.length)),
+      ...deleteWithBatchesHandlers(5, (path, body) => requests.push([path, body])),
     )
     const { user } = await renderPageWithToasts()
     await deleteTwelve(user)
 
     expect(await screen.findByText('12 participantes eliminados')).toBeInTheDocument()
-    expect(screen.getByText('3 avisos enviados')).toBeInTheDocument()
-    expect(sizes).toEqual([5, 5, 2])
+    expect(screen.getByText('12 avisos enviados')).toBeInTheDocument()
+    expect(requests.map(([path]) => path)).toEqual(['eliminar', 'continuar', 'continuar'])
+    expect(requests[0][1]).toMatchObject({ avisar: true, clave: expect.any(String) })
+    expect(requests[0][1]?.ids).toHaveLength(12)
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument())
   })
 
   it('al eliminar a varios, nombra a todos los que no se pudo avisar', async () => {
@@ -1196,20 +1256,55 @@ describe('ParticipantsPage · cancelar y avisar', () => {
     ).toBeInTheDocument()
   })
 
-  it('si falla una tanda, muestra lo hecho y conserva la selección', async () => {
+  it('si se corta entre tandas, dice que ya se eliminaron y deja cerrar o continuar', async () => {
     server.use(
       manyParticipantsHandler,
-      deleteBatchesHandler(() => {}, 2),
+      http.post(`${env.VITE_API_URL}/envios/lotes/7/continuar/`, () => HttpResponse.error()),
+      ...deleteWithBatchesHandlers(5, () => {}),
     )
     const { user } = await renderPageWithToasts()
     await deleteTwelve(user)
 
+    const dialog = await screen.findByRole('alertdialog')
     expect(
-      await screen.findByText('5 participantes eliminados, 7 sin procesar'),
+      await within(dialog).findByText('Se perdió la conexión con el servidor'),
     ).toBeInTheDocument()
-    expect(screen.getByText(/1 aviso enviado por correo/)).toBeInTheDocument()
+    expect(within(dialog).getByText(/Se eliminaron 12 participantes/)).toBeInTheDocument()
+    expect(within(dialog).getByText('5 de 12')).toBeInTheDocument()
+    expect(within(dialog).getByRole('button', { name: 'Continuar envío' })).toBeEnabled()
+
+    await user.click(within(dialog).getByRole('button', { name: 'Cerrar' }))
     await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument())
-    expect(screen.getByText('12 seleccionados')).toBeInTheDocument()
+    expect(screen.queryByText(/seleccionados/)).not.toBeInTheDocument()
+  })
+
+  it('al eliminar a uno, si el correo está detenido lo dice y remite a Envíos', async () => {
+    server.use(
+      http.post(`${env.VITE_API_URL}/invitados/eliminar/`, () =>
+        HttpResponse.json({
+          eliminados: 1,
+          aviso: {
+            ...NOTICE_SKIPPED,
+            omitidos_sin_invitacion: 0,
+            terminado: false,
+            pendientes: 1,
+            detenido: { motivo: 'correo_sin_configurar', error: 'x', reintentar_en: null },
+          },
+        }),
+      ),
+    )
+    const { user } = await renderPageWithToasts()
+    await user.click(screen.getByRole('button', { name: 'Eliminar a Ana Torres' }))
+    const dialog = await screen.findByRole('alertdialog')
+    await user.click(noticeCheckbox(dialog))
+    await user.click(within(dialog).getByRole('button', { name: 'Eliminar' }))
+
+    expect(
+      await screen.findByText('"Ana Torres" eliminado, pero falta avisarle'),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByText('El envío de correos no está configurado. Continúa el aviso desde Envíos.'),
+    ).toBeInTheDocument()
   })
 })
 

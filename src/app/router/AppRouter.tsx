@@ -17,7 +17,6 @@ import { DashboardPage } from '@/modules/dashboard'
 import { DELIVERIES_ROUTES, DeliveriesPage } from '@/modules/deliveries'
 import { EVENTS_ROUTES, EventsPage, useEventHref, useEvents } from '@/modules/events'
 import { INTEGRATIONS_ROUTES, IntegrationsPage } from '@/modules/integrations'
-import { INVITATION_ROUTES, InvitationPage } from '@/modules/invitation'
 import { PARTICIPANTS_ROUTES, ParticipantsPage } from '@/modules/participants'
 import { SEATING_ROUTES, SeatingPage } from '@/modules/seating'
 import { SECURITY_ROUTES, SecurityPage } from '@/modules/security'
@@ -68,9 +67,6 @@ export function AppRouter() {
 
         {/* Enlace del correo para restablecer la contraseña: por token, con o sin sesión, sin layout */}
         <Route path={AUTH_ROUTES.RESET_PASSWORD} element={<ResetPasswordPage />} />
-
-        {/* Página pública del invitado: con o sin sesión, sin layout */}
-        <Route path={INVITATION_ROUTES.PAGE} element={<InvitationPage />} />
 
         {/* Rutas privadas: requieren sesión y usan MainLayout */}
         <Route element={<ProtectedRoute />}>

@@ -35,9 +35,10 @@ import {
   sendInvitationResultSchema,
   type UpdateParticipantRequest,
 } from '../types/participants.schemas'
+import { SEND_BATCH_TIMEOUT } from './send-batches.service'
 
-/** Los avisos se envían de forma síncrona: la respuesta llega al terminar. */
-const NOTICE_TIMEOUT = 300_000
+/** Peticiones que envían un correo antes de responder: el backend espera hasta 15 s al proveedor. */
+const SINGLE_EMAIL_TIMEOUT = 30_000
 
 /** Los avisos y los pedidos de datos salen solo por correo; sin `canal`, el backend elegiría otro. */
 const EMAIL_CHANNEL = 'correo'
@@ -87,13 +88,16 @@ export const participantsService = {
     await apiClient.delete(`/invitados/${id}/`, { params: eventParams(eventId) })
   },
 
-  /** Elimina (borrado lógico) varios participantes a la vez. Con `notify`, les avisa por correo. */
-  async removeMany(eventId: EventId, ids: number[], notify = false): Promise<DeleteManyResult> {
+  /**
+   * Elimina (borrado lógico) varios participantes a la vez. Con `noticeKey`, además les avisa por
+   * correo: se eliminan todos en esta petición y los avisos siguen por tandas.
+   */
+  async removeMany(eventId: EventId, ids: number[], noticeKey?: string): Promise<DeleteManyResult> {
     const { data } = await apiClient.post<unknown>(
       '/invitados/eliminar/',
-      notify ? { ids, avisar: true, canal: EMAIL_CHANNEL } : { ids },
-      notify
-        ? { params: eventParams(eventId), timeout: NOTICE_TIMEOUT }
+      noticeKey ? { ids, avisar: true, canal: EMAIL_CHANNEL, clave: noticeKey } : { ids },
+      noticeKey
+        ? { params: eventParams(eventId), timeout: SEND_BATCH_TIMEOUT }
         : { params: eventParams(eventId) },
     )
     return deleteManyResultSchema.parse(data)
@@ -109,7 +113,7 @@ export const participantsService = {
       `/invitados/${id}/cancelar/`,
       notify ? { avisar: true, canal: EMAIL_CHANNEL } : { avisar: false },
       notify
-        ? { params: eventParams(eventId), timeout: NOTICE_TIMEOUT }
+        ? { params: eventParams(eventId), timeout: SINGLE_EMAIL_TIMEOUT }
         : { params: eventParams(eventId) },
     )
     return cancelInvitationResultSchema.parse(data)
@@ -123,12 +127,15 @@ export const participantsService = {
     return participantSchema.parse(data)
   },
 
-  /** Envía por correo a los invitados sus datos actualizados, con el enlace a su invitación. */
-  async notifyUpdatedData(eventId: EventId, ids: number[]): Promise<NoticeResult> {
+  /**
+   * Envía por correo a los invitados sus datos actualizados, con el enlace a su invitación. Omite a
+   * quien ya recibió ese aviso con los datos de ahora.
+   */
+  async notifyUpdatedData(eventId: EventId, ids: number[], key: string): Promise<NoticeResult> {
     const { data } = await apiClient.post<unknown>(
       '/invitados/avisar-datos/',
-      { invitado_ids: ids, canal: EMAIL_CHANNEL },
-      { params: eventParams(eventId), timeout: NOTICE_TIMEOUT },
+      { invitado_ids: ids, canal: EMAIL_CHANNEL, clave: key },
+      { params: eventParams(eventId), timeout: SEND_BATCH_TIMEOUT },
     )
     return noticeResultSchema.parse(data)
   },
@@ -192,8 +199,8 @@ export const participantsService = {
   },
 
   /**
-   * Pide por correo a los invitados que completen sus datos faltantes. Síncrono, como el envío
-   * masivo.
+   * Pide por correo a los invitados que completen sus datos faltantes. Es la primera tanda; las
+   * demás, con `sendBatchesService.resume`.
    */
   async requestMissingData(
     eventId: EventId,
@@ -202,7 +209,7 @@ export const participantsService = {
     const { data } = await apiClient.post<unknown>(
       '/invitados/pedir-datos/',
       { ...payload, canal: EMAIL_CHANNEL },
-      { params: eventParams(eventId), timeout: NOTICE_TIMEOUT },
+      { params: eventParams(eventId), timeout: SEND_BATCH_TIMEOUT },
     )
     return requestMissingDataResultSchema.parse(data)
   },
@@ -265,7 +272,7 @@ export const participantsService = {
       `/invitados/${id}/inscribir/`,
       payload.avisar ? { ...payload, canal: EMAIL_CHANNEL } : payload,
       payload.avisar
-        ? { params: eventParams(eventId), timeout: NOTICE_TIMEOUT }
+        ? { params: eventParams(eventId), timeout: SINGLE_EMAIL_TIMEOUT }
         : { params: eventParams(eventId) },
     )
     return enrollResultSchema.parse(data)
@@ -305,7 +312,7 @@ export const participantsService = {
     const { data } = await apiClient.post<unknown>(
       `/invitados/${id}/enviar-correo/`,
       {},
-      { params: eventParams(eventId) },
+      { params: eventParams(eventId), timeout: SINGLE_EMAIL_TIMEOUT },
     )
     return assertSent(sendInvitationResultSchema.parse(data))
   },

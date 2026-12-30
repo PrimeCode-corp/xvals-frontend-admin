@@ -4,9 +4,11 @@ export { ParticipantsPage } from './pages/participants'
 // Components
 export { ParticipantStatusBadge } from './components/ParticipantStatusBadge'
 export { DeliveryStatusBadge } from './components/DeliveryStatusBadge'
+export { SendBatchNotes, SendBatchProgress } from './components/SendBatchProgress'
 
 // Hooks
 export { useParticipants } from './hooks/useParticipants'
+export { useSendBatch } from './hooks/useSendBatch'
 export { useSendParticipantWhatsApp } from './hooks/useSendParticipantWhatsApp'
 export { useInvalidateParticipants } from './hooks/useInvalidateParticipants'
 
@@ -27,13 +29,18 @@ export { participantsKeys } from './constants/participants.keys'
 export { PARTICIPANTS_ROUTES } from './constants/participants.routes'
 
 // Utils
-export { emailErrorMessage } from './utils/email-errors'
+export { emailErrorMessage, UNCERTAIN_EMAIL_MESSAGE } from './utils/email-errors'
+export { failedDetails } from './utils/send-batch'
 export {
   activeParticipants,
   confirmedPasses,
   summarizeParticipants,
+  wasSent,
 } from './utils/participants-stats'
 export type { IParticipantsSummary, ParticipantFilter } from './utils/participants-stats'
+
+// Services
+export { SEND_BATCH_TIMEOUT } from './services/send-batches.service'
 
 // Schemas y tipos
 export {
@@ -41,10 +48,15 @@ export {
   participantListSchema,
   participantStatusSchema,
   deliveryStatusSchema,
-  emailOutcomeSchema,
   createParticipantFormSchema,
   editParticipantFormSchema,
 } from './types/participants.schemas'
+export {
+  emailOutcomeSchema,
+  sendBatchResultSchema,
+  sendBatchShape,
+} from './types/send-batch.schemas'
+export type { SendBatchResult } from './types/send-batch.schemas'
 export type {
   Participant,
   ParticipantStatus,

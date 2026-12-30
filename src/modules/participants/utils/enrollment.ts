@@ -11,7 +11,7 @@ import type {
   IEnrollRequest,
   Participant,
 } from '../types/participants.schemas'
-import { emailErrorMessage } from './email-errors'
+import { emailErrorMessage, UNCERTAIN_EMAIL_MESSAGE } from './email-errors'
 import { CHANNEL_LABELS, toastNoticeError } from './notice-toast'
 
 /**
@@ -83,6 +83,8 @@ export function toastEnrollment(done: string, confirmation: EnrollmentConfirmati
     toast.warning(done, {
       description: 'No se le envió la confirmación: no tiene correo o su invitación está anulada.',
     })
+  } else if (confirmation.dudoso) {
+    toast.warning(done, { description: `Confirmación: ${UNCERTAIN_EMAIL_MESSAGE}` })
   } else if (!confirmation.enviada) {
     toastNoticeError(done, emailErrorMessage(confirmation.code))
   } else {

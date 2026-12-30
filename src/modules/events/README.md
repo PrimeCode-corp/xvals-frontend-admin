@@ -33,6 +33,7 @@ Sin `?evento=`, el backend responde 400 `evento_requerido` a quien ve varios.
 - **Store:** `useEventsLastEventStore` guarda solo el id del último evento abierto (`localStorage`, clave `events-storage`).
 - **Errores** (`EVENT_ERROR_REASONS`): 409 `limite_eventos` se explica en el formulario. Al restaurar, `limite_eventos`, `planner_no_disponible`, `anfitrion_con_evento` y `anfitrion_no_disponible` dejan elegir a otra persona o a nadie.
 - `planner` y `anfitrion` se leen así y se escriben con `planner_id` y `anfitrion_id` (`AssignPeopleDialog`, `UnlinkHostDialog`).
+- **Desvincular:** con planner y anfitrión (`permisos.desvincular`), `UnlinkPeopleDialog` pregunta cuál de los dos lo conserva (`useUnlinkEvent` → `POST /eventos/:id/desvincular/ { conserva }`). `evento: null` es que quien lo pidió ya no lo ve: sale de la lista. Con anfitrión y sin planner sigue `UnlinkHostDialog`.
 - `invitacion_expirada`: pasó la fecha y los enlaces de los invitados ya no abren. No depende de `estado`.
 - El estado `finalizado` se muestra como "Archivado". Es una etiqueta para ordenar: se pone y se quita a mano, no bloquea la edición ni libera cupo.
 - El cupo del planner (`cuenta.eventos.total` de `limite`) cuenta todos sus eventos, activos y archivados.

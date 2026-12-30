@@ -1,21 +1,34 @@
-import { useMutation } from '@tanstack/react-query'
-
 import { useEventId } from '@/modules/events'
 
-import { participantsKeys } from '../constants/participants.keys'
 import { participantsService } from '../services/participants.service'
-import type { IRequestMissingDataRequest } from '../types/participants.schemas'
+import { requestMissingDataResultSchema } from '../types/participants.schemas'
 import { useInvalidateParticipants } from './useInvalidateParticipants'
+import { useSendBatch } from './useSendBatch'
 
-/** Pide por correo a los invitados sus datos faltantes. */
+interface IRequestMissingDataOptions {
+  /** También a quienes ya se les pidieron esos mismos datos. */
+  resend?: boolean
+}
+
+/** Pide por correo a los invitados sus datos faltantes, por tandas. Sin `ids`, a todos los incompletos. */
 export function useRequestMissingData() {
   const eventId = useEventId()
-  const invalidate = useInvalidateParticipants()
-
-  return useMutation({
-    mutationKey: participantsKeys.requestMissingData(),
-    mutationFn: (request: IRequestMissingDataRequest) =>
-      participantsService.requestMissingData(eventId, request),
-    onSuccess: () => invalidate(),
+  const batch = useSendBatch({
+    schema: requestMissingDataResultSchema,
+    onSettled: useInvalidateParticipants(),
   })
+
+  const request = (
+    ids: number[] | undefined,
+    { resend = false }: IRequestMissingDataOptions = {},
+  ) =>
+    batch.start((key) =>
+      participantsService.requestMissingData(eventId, {
+        ...(ids && { invitado_ids: ids }),
+        omitir_enviados: !resend,
+        clave: key,
+      }),
+    )
+
+  return { batch, request }
 }

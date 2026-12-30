@@ -7,7 +7,9 @@ import { getErrorMessage } from '@/shared/api-client'
 import { participantsKeys } from '../constants/participants.keys'
 import { participantsService } from '../services/participants.service'
 import type { UpdateParticipantRequest } from '../types/participants.schemas'
+import { finishNotice } from '../utils/finish-notice'
 import { toastNoticeError, toastWithNotice } from '../utils/notice-toast'
+import { createSendKey } from '../utils/send-batch'
 import { useInvalidateParticipants } from './useInvalidateParticipants'
 
 interface IEditParticipantVariables {
@@ -29,17 +31,17 @@ export function useEditParticipant() {
     mutationKey: participantsKeys.update(),
     mutationFn: async ({ id, payload, notify }: IEditParticipantVariables) => {
       const participant = await participantsService.update(eventId, id, payload)
-      if (!notify) return { participant }
+      if (!notify) return { participant, outcome: null }
       try {
-        const notice = await participantsService.notifyUpdatedData(eventId, [id])
-        return { participant, notice }
+        const first = await participantsService.notifyUpdatedData(eventId, [id], createSendKey())
+        return { participant, outcome: await finishNotice(eventId, first) }
       } catch (error) {
-        return { participant, noticeError: getErrorMessage(error) }
+        return { participant, outcome: null, noticeError: getErrorMessage(error) }
       }
     },
-    onSuccess: ({ participant, notice, noticeError }) => {
+    onSuccess: ({ participant, outcome, noticeError }) => {
       const done = `"${participant.nombre_visible}" actualizado`
-      if (notice) toastWithNotice(done, notice)
+      if (outcome) toastWithNotice(done, outcome.notice, undefined, outcome.pause)
       else if (noticeError) toastNoticeError(done, noticeError)
       else toast.success(done)
       return invalidate()

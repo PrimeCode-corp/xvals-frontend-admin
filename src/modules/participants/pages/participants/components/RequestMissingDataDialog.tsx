@@ -4,11 +4,12 @@ import { formatFieldNames } from '@/modules/settings'
 import { Callout } from '@/shared/components/callout'
 import { Button } from '@/shared/components/ui/button'
 import { Dialog, DialogClose, DialogContent, DialogFooter } from '@/shared/components/ui/dialog'
-import { Spinner } from '@/shared/components/ui/spinner'
 
+import { SendBatchNotes, SendBatchProgress } from '../../../components/SendBatchProgress'
 import { useRequestMissingData } from '../../../hooks/useRequestMissingData'
 import type { RequestMissingDataResult } from '../../../types/participants.schemas'
 import { emailErrorMessage } from '../../../utils/email-errors'
+import { countSkipped, failedDetails } from '../../../utils/send-batch'
 import { participantsStyles as styles } from '../participants.styles'
 import { DialogHeading } from './DialogHeading'
 
@@ -30,17 +31,23 @@ interface IRequestMissingDataDialogProps {
  * verificar su código y llenar lo que les falta. Al terminar muestra el resumen del envío.
  */
 export function RequestMissingDataDialog({ target, onClose }: IRequestMissingDataDialogProps) {
-  const request = useRequestMissingData()
+  const { batch, request } = useRequestMissingData()
+  const { status, result } = batch
 
   const close = () => {
+    // Enviando, primero hay que detenerlo
+    if (status === 'running') return
     onClose()
-    request.reset()
+    batch.reset()
   }
 
   const send = () => {
-    if (!target) return
-    request.mutate(target.ids ? { invitado_ids: target.ids } : {})
+    if (target) request(target.ids)
   }
+
+  // Si a todos ya se les pidió lo mismo, no salió ninguno: se puede repetir a propósito
+  const alreadyAsked = result ? result.omitidos_ya_enviados + result.omitidos_dudosos : 0
+  const canResend = status === 'finished' && result?.total_procesados === 0 && alreadyAsked > 0
 
   const count = target?.count ?? 0
 
@@ -57,26 +64,37 @@ export function RequestMissingDataDialog({ target, onClose }: IRequestMissingDat
           }
         />
 
-        {request.data ? (
+        {status !== 'idle' ? (
           <>
-            <RequestSummary result={request.data} />
-            <DialogFooter className={styles.dialogFooter}>
-              <DialogClose render={<Button type="button" />}>Cerrar</DialogClose>
-            </DialogFooter>
+            <SendBatchProgress batch={batch} />
+            {status === 'finished' && result && <RequestSummary result={result} />}
+            {status !== 'running' && (
+              <DialogFooter className={styles.dialogFooter}>
+                {canResend && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => request(target?.ids, { resend: true })}
+                  >
+                    <Send /> Enviar de nuevo
+                  </Button>
+                )}
+                <DialogClose render={<Button type="button" />}>Cerrar</DialogClose>
+              </DialogFooter>
+            )}
           </>
         ) : (
           <>
             <p className={styles.requestNote}>
               El correo lleva la lista de lo que falta. El invitado verifica su código y llena solo
-              eso. Se omite a quien no tiene correo.
+              eso. Se omite a quien no tiene correo o ya recibió este mismo pedido.
             </p>
             <DialogFooter className={styles.dialogFooter}>
               <DialogClose render={<Button type="button" variant="outline" />}>
                 Cancelar
               </DialogClose>
-              <Button onClick={send} disabled={request.isPending || count === 0}>
-                {request.isPending ? <Spinner /> : <Send />}
-                {request.isPending ? 'Enviando…' : 'Enviar'}
+              <Button onClick={send} disabled={count === 0}>
+                <Send /> Enviar
               </Button>
             </DialogFooter>
           </>
@@ -87,7 +105,7 @@ export function RequestMissingDataDialog({ target, onClose }: IRequestMissingDat
 }
 
 function RequestSummary({ result }: { result: RequestMissingDataResult }) {
-  const failures = result.detalles?.filter((d) => d.resultado && !d.resultado.success) ?? []
+  const failures = failedDetails(result)
   const skipped = result.omitidos_sin_contacto ?? 0
 
   return (
@@ -101,11 +119,12 @@ function RequestSummary({ result }: { result: RequestMissingDataResult }) {
         />
         <SummaryStat label="Sin correo" value={skipped} />
       </div>
-      {result.total_procesados === 0 && (
+      {result.total_procesados === 0 && countSkipped(result) === 0 && (
         <Callout tone="info" icon={CircleCheck}>
           No había participantes con datos faltantes a quienes enviar.
         </Callout>
       )}
+      <SendBatchNotes result={result} />
       {skipped > 0 && (
         <Callout tone="info" icon={CircleAlert}>
           {skipped === 1

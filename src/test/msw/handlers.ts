@@ -4,7 +4,6 @@ import type { AttendanceGuest } from '@/modules/attendance'
 import type { LoginRequest, Session, TwoFactorChallenge } from '@/modules/auth'
 import type { Delivery } from '@/modules/deliveries'
 import type { DeletedEvent, EventPermissions, QuinceEvent } from '@/modules/events'
-import type { Invitation } from '@/modules/invitation'
 import type {
   EnrollmentInfo,
   ExportColumn,
@@ -473,6 +472,7 @@ function permissionsFor(event: TestEvent): EventPermissions {
     asignar_planner: admin,
     asignar_anfitrion: admin,
     desvincular_anfitrion: manager && event.anfitrion !== null,
+    desvincular: manager && event.planner !== null && event.anfitrion !== null,
     crear_anfitrion: manager && event.anfitrion === null,
   }
 }
@@ -557,6 +557,18 @@ export function eventHandlersWith(initial: TestEvent[]) {
       }
       events = events.map((item) => (item.id === updated.id ? updated : item))
       return HttpResponse.json(withPermissions(updated))
+    }),
+    http.post(apiUrl('/eventos/:id/desvincular/'), async ({ params, request }) => {
+      const event = find(params.id)
+      if (!event) return eventNotFound()
+      const { conserva } = (await request.json()) as { conserva: 'planner' | 'anfitrion' }
+      const updated = { ...event, [conserva === 'planner' ? 'anfitrion' : 'planner']: null }
+      // El planner que lo entrega deja de verlo
+      const lost = mockRole === 'planner' && conserva === 'anfitrion'
+      events = lost
+        ? events.filter((item) => item !== event)
+        : events.map((item) => (item === event ? updated : item))
+      return HttpResponse.json({ conserva, evento: lost ? null : withPermissions(updated) })
     }),
     http.delete(apiUrl('/eventos/:id/'), ({ params }) => {
       const event = find(params.id)
@@ -1498,7 +1510,20 @@ export const panelResponsesHandler = http.get(apiUrl('/invitados/:id/respuestas/
 
 // ---------- Avisos al invitado (invitación cancelada, datos actualizados) ----------
 
+/** Un envío que terminó en una sola tanda. */
+const FINISHED_BATCH = {
+  dudosos: 0,
+  lote: 7,
+  terminado: true,
+  pendientes: 0,
+  en_curso: 0,
+  retomado: false,
+  omitidos_ya_enviados: 0,
+  omitidos_dudosos: 0,
+}
+
 const NOTICE_SENT: NoticeResult & { canal: string } = {
+  ...FINISHED_BATCH,
   total_procesados: 1,
   enviados_exitosos: 1,
   fallidos: 0,
@@ -1511,7 +1536,7 @@ const NOTICE_SENT: NoticeResult & { canal: string } = {
   ],
 }
 
-/** 12 invitados (tandas de 5, 5 y 2). Úsalo con `server.use(...)`. */
+/** 12 invitados. Úsalo con `server.use(...)`. */
 export const manyParticipantsHandler = http.get(apiUrl('/invitados/'), () =>
   HttpResponse.json([
     TEST_PARTICIPANTS[0],
@@ -1525,16 +1550,41 @@ export const manyParticipantsHandler = http.get(apiUrl('/invitados/'), () =>
   ]),
 )
 
-/** Elimina con aviso y entrega los ids de cada petición; falla desde la número `failFrom`. */
-export function deleteBatchesHandler(onBatch: (ids: number[]) => void, failFrom = Infinity) {
-  let requests = 0
-  return http.post(apiUrl('/invitados/eliminar/'), async ({ request }) => {
-    const { ids } = (await request.json()) as { ids: number[] }
-    onBatch(ids)
-    requests++
-    if (requests >= failFrom) return HttpResponse.error()
-    return HttpResponse.json({ eliminados: ids.length, message: 'Eliminados.', aviso: NOTICE_SENT })
-  })
+/**
+ * Elimina a todos en la primera petición y avisa por tandas de `size`; entrega la ruta y el cuerpo de
+ * cada petición.
+ */
+export function deleteWithBatchesHandlers(
+  size: number,
+  onRequest: (path: string, body: Record<string, unknown> | null) => void,
+) {
+  let total = 0
+  let sent = 0
+  const next = () => {
+    const count = Math.min(size, total - sent)
+    sent += count
+    return {
+      ...NOTICE_SENT,
+      total_procesados: count,
+      enviados_exitosos: count,
+      terminado: sent === total,
+      pendientes: total - sent,
+      acumulado: { enviados: sent, fallidos: 0, dudosos: 0 },
+      detalles: [],
+    }
+  }
+  return [
+    http.post(apiUrl('/invitados/eliminar/'), async ({ request }) => {
+      const body = (await request.json()) as { ids: number[] }
+      onRequest('eliminar', body)
+      total = body.ids.length
+      return HttpResponse.json({ eliminados: total, message: 'Eliminados.', aviso: next() })
+    }),
+    http.post(apiUrl('/envios/lotes/7/continuar/'), () => {
+      onRequest('continuar', null)
+      return HttpResponse.json(next())
+    }),
+  ]
 }
 
 export const NOTICE_FAILED: typeof NOTICE_SENT = {
@@ -1695,45 +1745,8 @@ export const massSendEmailHandler = http.post(apiUrl('/invitados/enviar-masivo-c
   }),
 )
 
-// ---------- Invitación pública ----------
-
-export const TEST_INVITATION: Invitation = {
-  nombre_completo: 'Ana Torres',
-  pases_asignados: 1,
-  pases_totales: 2,
-  pases_confirmados: 0,
-  estado: 'pendiente',
-  solicitar_dni: true,
-  preguntas: {
-    alergias: { active: true, required: false },
-    mensaje: { active: true, required: false },
-  },
-  evento: {
-    nombre_quinceanera: 'Amanda',
-    fecha: '2026-12-21',
-    hora: '20:00:00',
-    lugar_nombre: 'Salón Imperial',
-  },
-}
-
-export const invitationHandler = http.get(apiUrl('/invitados/token/:token/'), ({ params }) =>
-  params.token === 'tok-ana'
-    ? HttpResponse.json(TEST_INVITATION)
-    : HttpResponse.json({ error: 'No encontrado' }, { status: 404 }),
-)
-
-export const respondInvitationHandler = http.post(
-  apiUrl('/invitados/token/:token/'),
-  async ({ request }) => {
-    const body = (await request.json()) as { estado: string; pases_confirmados?: number }
-    return HttpResponse.json({
-      success: true,
-      estado: body.estado,
-      pases_confirmados: body.pases_confirmados ?? 0,
-      respondido_en: '2026-11-27T12:00:00Z',
-    })
-  },
-)
+/** Ningún envío quedó a medias. */
+export const pendingBatchesHandler = http.get(apiUrl('/envios/lotes/'), () => HttpResponse.json([]))
 
 // ---------- Asistente ----------
 
@@ -2209,8 +2222,7 @@ export const handlers = [
   deleteParticipantsHandler,
   deliveriesHandler,
   massSendEmailHandler,
-  invitationHandler,
-  respondInvitationHandler,
+  pendingBatchesHandler,
   assistantHandler,
   settingsHandler,
   updateSettingsHandler,

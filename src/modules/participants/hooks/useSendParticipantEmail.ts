@@ -6,7 +6,7 @@ import { useEventId } from '@/modules/events'
 import { participantsKeys } from '../constants/participants.keys'
 import { participantsService } from '../services/participants.service'
 import type { Participant } from '../types/participants.schemas'
-import { sendErrorMessage } from '../utils/blocked-invitation'
+import { isUncertainSend, sendErrorMessage } from '../utils/blocked-invitation'
 import { useInvalidateParticipants } from './useInvalidateParticipants'
 
 /** Envía la invitación por correo (Mailtrap) a un invitado. */
@@ -26,7 +26,8 @@ export function useSendParticipantEmail() {
     // Error propio: si la invitación está bloqueada (409), explica qué falta y cómo desbloquearla
     meta: { skipErrorToast: true },
     onError: (error, participant) => {
-      toast.error(sendErrorMessage(error, participant.nombre_visible))
+      const notify = isUncertainSend(error) ? toast.warning : toast.error
+      notify(sendErrorMessage(error, participant.nombre_visible))
     },
     // El intento queda registrado aunque falle: se refresca igual.
     onSettled: () => invalidate(),

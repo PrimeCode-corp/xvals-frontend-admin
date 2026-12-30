@@ -37,6 +37,8 @@ export const eventPermissionsSchema = z.object({
   asignar_planner: z.boolean().default(false),
   asignar_anfitrion: z.boolean().default(false),
   desvincular_anfitrion: z.boolean().default(false),
+  /** Elegir si lo conserva el planner o el anfitrión (`false` si no tiene a los dos). */
+  desvincular: z.boolean().default(false),
   /** Dar de alta a su anfitrión (`false` si ya tiene uno). */
   crear_anfitrion: z.boolean().default(false),
 })
@@ -93,7 +95,21 @@ export const deletedEventSchema = z.object({
 
 export const deletedEventListSchema = z.array(deletedEventSchema)
 
+/** Quién se queda con un quinceaños que tenían un planner y un anfitrión. */
+export const eventKeeperSchema = z.enum(['planner', 'anfitrion'])
+
+export const unlinkResultSchema = z.object({
+  conserva: eventKeeperSchema,
+  /** `null`: quien lo pidió ya no lo ve (el planner que lo entregó). */
+  evento: eventSchema.nullable(),
+})
+
 // Formularios
+
+export const unlinkFormSchema = z.object({
+  /** Vacío: aún sin elegir. */
+  conserva: z.union([eventKeeperSchema, z.literal('')]),
+})
 
 /** Responsables del evento: id del usuario, o vacío para ninguno. */
 export const eventPeopleFormSchema = z.object({ planner_id: z.string(), anfitrion_id: z.string() })
@@ -131,6 +147,9 @@ export const eventFormSchema = z.object({
   codigo_vestimenta: z.string().trim().max(MAX_DRESS_CODE_LENGTH, tooLong(MAX_DRESS_CODE_LENGTH)),
 })
 
+export type EventKeeper = z.infer<typeof eventKeeperSchema>
+export type UnlinkResult = z.infer<typeof unlinkResultSchema>
+export type UnlinkFormValues = z.infer<typeof unlinkFormSchema>
 export type EventStatus = z.infer<typeof eventStatusSchema>
 export type QuinceEvent = z.infer<typeof eventSchema>
 export type EventPermissions = z.infer<typeof eventPermissionsSchema>

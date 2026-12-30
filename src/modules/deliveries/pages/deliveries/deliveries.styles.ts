@@ -34,6 +34,11 @@ export const deliveriesStyles = {
   failureItem: cn(
     'rounded-lg bg-danger-bg px-2.5 py-2 text-[12.5px] text-destructive [&_strong]:text-foreground',
   ),
+  // Envíos sin terminar
+  batchList: cn('flex flex-col gap-3'),
+  batchItem: cn('flex flex-col gap-3 rounded-xl border bg-surface-2 px-3.5 py-3'),
+  batchHead: cn('flex flex-wrap items-center justify-between gap-3'),
+  retryRow: cn('mt-2.5'),
   // Historial
   historyCard: cn('gap-0 pb-0'),
   historyHeader: cn('border-b pb-4'),
@@ -52,6 +57,6 @@ export const deliveriesStyles = {
   providerCode: cn('max-w-[120px] truncate font-mono text-[12.5px] text-foreground'),
   copyButton: cn('size-[26px] text-muted-foreground'),
   muted: cn('text-muted-foreground'),
-  errorText: cn('block max-w-[200px] truncate text-destructive'),
+  errorText: cn('block max-w-[200px] truncate text-destructive data-[tone=warning]:text-warning'),
   emptyCell: cn('p-0'),
 } as const

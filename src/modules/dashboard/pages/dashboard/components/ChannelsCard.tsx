@@ -66,6 +66,11 @@ export function ChannelsCard({ participants }: { participants: Participant[] }) 
             <span className={styles.channelNote}>· solo invitados con correo</span>
           </div>
           <ChannelStats summary={email} />
+          {email.uncertain > 0 && (
+            <p className={styles.channelNote}>
+              {email.uncertain} sin confirmar: no sabemos si el correo llegó
+            </p>
+          )}
         </div>
       </CardContent>
     </Card>

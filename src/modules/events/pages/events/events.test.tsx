@@ -211,6 +211,66 @@ describe('EventsPage', () => {
     expect(await menuOf(user, 'Amanda Claribel')).toContain('Crear anfitrión')
   })
 
+  const SHARED_EVENT: TestEvent = {
+    ...TEST_EVENT,
+    planner: { id: '12', name: 'Paula Luna' },
+    anfitrion: { id: '30', name: 'Hugo Paz' },
+  }
+
+  it('el planner lo entrega al anfitrión: avisa que no podrá deshacerlo y sale de su lista', async () => {
+    const { user } = renderEvents([SHARED_EVENT, TEST_EVENT_2], 'planner')
+    await chooseAction(user, 'Amanda Claribel', 'Desvincular')
+    const dialog = within(await screen.findByRole('alertdialog'))
+
+    // Hay que elegir: ninguna opción viene marcada
+    expect(dialog.getByRole('button', { name: 'Desvincular' })).toBeDisabled()
+    await user.click(dialog.getByRole('radio', { name: /Hugo Paz \(anfitrión\)/ }))
+    expect(dialog.getByText('Paula Luna perderá el acceso al confirmar')).toBeInTheDocument()
+    expect(dialog.getByText(/No podrás deshacerlo/)).toBeInTheDocument()
+    await user.click(dialog.getByRole('button', { name: 'Desvincular a Paula Luna' }))
+
+    expect(
+      await screen.findByText('Hugo Paz conserva el quinceaños de Amanda Claribel.'),
+    ).toBeInTheDocument()
+    expect(screen.queryByRole('article', { name: 'Amanda Claribel' })).not.toBeInTheDocument()
+    expect(await card('Valentina Ríos')).toBeInTheDocument()
+  })
+
+  it('administrador: lo conserva el planner y le indica cómo volver a vincularlos', async () => {
+    const { user } = renderEvents([SHARED_EVENT])
+    await chooseAction(user, 'Amanda Claribel', 'Desvincular')
+    const dialog = within(await screen.findByRole('alertdialog'))
+    await user.click(dialog.getByRole('radio', { name: /Paula Luna \(planner\)/ }))
+    expect(dialog.getByText(/usa "Asignar responsables"/)).toBeInTheDocument()
+    await user.click(dialog.getByRole('button', { name: 'Desvincular a Hugo Paz' }))
+
+    const updated = within(await card('Amanda Claribel'))
+    await waitFor(() => expect(updated.queryByText('Anfitrión: Hugo Paz')).not.toBeInTheDocument())
+    expect(updated.getByText('Planner: Paula Luna')).toBeInTheDocument()
+  })
+
+  it('si el anfitrión no puede conservarlo, lo explica en el diálogo', async () => {
+    const { user } = renderEvents([SHARED_EVENT])
+    failWith('post', '/eventos/:id/desvincular/', 409, {
+      error: 'La cuenta de Hugo está desactivada.',
+      motivo: 'anfitrion_no_disponible',
+    })
+    await chooseAction(user, 'Amanda Claribel', 'Desvincular')
+    const dialog = within(await screen.findByRole('alertdialog'))
+    await user.click(dialog.getByRole('radio', { name: /Hugo Paz \(anfitrión\)/ }))
+    await user.click(dialog.getByRole('button', { name: 'Desvincular a Paula Luna' }))
+
+    expect(await dialog.findByText('La cuenta de Hugo está desactivada.')).toBeInTheDocument()
+  })
+
+  it('el anfitrión con planner no puede desvincular', async () => {
+    renderEvents([SHARED_EVENT], 'anfitrion')
+    await card('Amanda Claribel')
+    expect(
+      screen.queryByRole('button', { name: 'Acciones para Amanda Claribel' }),
+    ).not.toBeInTheDocument()
+  })
+
   it('crea al anfitrión de un quinceaños, sin elegir rol ni evento', async () => {
     const { user } = renderEvents([TEST_EVENT], 'planner')
     const bodies: unknown[] = []

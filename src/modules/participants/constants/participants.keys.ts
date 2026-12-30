@@ -21,7 +21,8 @@ export const participantsKeys = {
   exportColumns: (eventId: EventId) =>
     [...participantsKeys.all, 'export-columns', eventId] as const,
   importExcel: () => [...participantsKeys.all, 'import-excel'] as const,
-  requestMissingData: () => [...participantsKeys.all, 'request-missing-data'] as const,
+  /** Envío a varios por tandas. */
+  sendBatch: () => [...participantsKeys.all, 'send-batch'] as const,
   /** Historial de respuestas de un invitado (bajo `all`: se refresca con la lista). */
   responses: (eventId: EventId, id: number) =>
     [...participantsKeys.all, 'responses', eventId, id] as const,

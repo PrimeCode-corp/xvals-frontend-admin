@@ -4,6 +4,7 @@ import {
   CheckCheck,
   CircleAlert,
   CircleCheck,
+  CircleQuestionMark,
   CircleX,
   Clock,
   type LucideIcon,
@@ -37,6 +38,13 @@ export const DELIVERY_STATUS: Record<DeliveryStatus, IStatusConfig> = {
   entregado: { tone: 'success', icon: CheckCheck, label: 'Entregado' },
   leido: { tone: 'primary', icon: CheckCheck, label: 'Leído' },
   fallido: { tone: 'danger', icon: CircleAlert, label: 'Fallido' },
+}
+
+/** El correo salió, pero no se sabe si llegó. */
+export const UNCERTAIN_DELIVERY: IStatusConfig = {
+  tone: 'warning',
+  icon: CircleQuestionMark,
+  label: 'Sin confirmar',
 }
 
 /** Opciones de estado que se pueden elegir al editar. */

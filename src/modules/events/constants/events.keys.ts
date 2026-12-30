@@ -6,6 +6,7 @@ export const eventsKeys = {
   deleted: () => [...eventsKeys.all, 'deleted'] as const,
   create: () => [...eventsKeys.all, 'create'] as const,
   update: () => [...eventsKeys.all, 'update'] as const,
+  unlink: () => [...eventsKeys.all, 'unlink'] as const,
   remove: () => [...eventsKeys.all, 'remove'] as const,
   restore: () => [...eventsKeys.all, 'restore'] as const,
 } as const

@@ -16,11 +16,11 @@ describe('participantsService · avisos solo por correo', () => {
       '/invitados/2/cancelar/',
       () => participantsService.cancelInvitation(EVENT_ID, 2, true),
     ],
-    ['eliminar', '/invitados/eliminar/', () => participantsService.removeMany(EVENT_ID, [2], true)],
+    ['eliminar', '/invitados/eliminar/', () => participantsService.removeMany(EVENT_ID, [2], 'k1')],
     [
       'avisar datos',
       '/invitados/avisar-datos/',
-      () => participantsService.notifyUpdatedData(EVENT_ID, [2]),
+      () => participantsService.notifyUpdatedData(EVENT_ID, [2], 'k1'),
     ],
     [
       'pedir datos',

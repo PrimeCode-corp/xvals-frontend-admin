@@ -28,3 +28,13 @@ export const MASS_SEND_AUDIENCES = {
     confirm: 'solo a los pendientes (sin respuesta) entre',
   },
 } as const satisfies Record<MassSendAudience, unknown>
+
+const BATCH_TYPE_LABELS: Record<string, string> = {
+  invitacion: 'Invitación',
+  pedir_datos: 'Pedido de datos faltantes',
+  avisar_datos: 'Aviso de datos actualizados',
+  cancelacion: 'Aviso de cancelación',
+}
+
+/** Qué se estaba enviando en un lote. */
+export const batchTypeLabel = (type: string) => BATCH_TYPE_LABELS[type] ?? 'Envío por correo'

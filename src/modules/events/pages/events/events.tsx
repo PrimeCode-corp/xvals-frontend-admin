@@ -24,6 +24,7 @@ import { DeleteEventDialog } from './components/DeleteEventDialog'
 import { type EventAction, EventCard } from './components/EventCard'
 import { EventFormDialog } from './components/EventFormDialog'
 import { UnlinkHostDialog } from './components/UnlinkHostDialog'
+import { UnlinkPeopleDialog } from './components/UnlinkPeopleDialog'
 import { eventsStyles as styles } from './events.styles'
 
 type EventsView = 'actuales' | 'eliminados'
@@ -156,6 +157,9 @@ export function EventsPage() {
       )}
       {action?.kind === 'unlink-host' && (
         <UnlinkHostDialog event={action.event} onClose={closeAction} />
+      )}
+      {action?.kind === 'unlink' && (
+        <UnlinkPeopleDialog event={action.event} onClose={closeAction} />
       )}
       {action?.kind === 'create-host' && (
         <CreateUserDialog

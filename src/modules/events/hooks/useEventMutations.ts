@@ -4,7 +4,12 @@ import { securityKeys } from '@/modules/security'
 
 import { eventsKeys } from '../constants/events.keys'
 import { eventsService } from '../services/events.service'
-import type { QuinceEvent, RestoreEventRequest, UpdateEventRequest } from '../types/events.schemas'
+import type {
+  EventKeeper,
+  QuinceEvent,
+  RestoreEventRequest,
+  UpdateEventRequest,
+} from '../types/events.schemas'
 
 /** La lista y la cuenta: si se puede crear otro evento y el cupo vienen en `/cuenta/`. */
 const refreshList = (queryClient: QueryClient) =>
@@ -53,6 +58,38 @@ export function useUpdateEvent() {
       return queryClient.invalidateQueries()
     },
     // P. ej. un 404: la lista estaba desactualizada
+    onError: () => refreshList(queryClient),
+  })
+}
+
+interface IUnlinkEventVariables {
+  id: number
+  keeper: EventKeeper
+}
+
+/**
+ * Separa al planner y al anfitrión de un evento. Si quien lo pide deja de verlo, sale de la lista (y
+ * del selector del menú). Quien lo usa muestra el error.
+ */
+export function useUnlinkEvent() {
+  const queryClient = useQueryClient()
+
+  return useMutation({
+    mutationKey: eventsKeys.unlink(),
+    mutationFn: ({ id, keeper }: IUnlinkEventVariables) => eventsService.unlink(id, keeper),
+    meta: { skipErrorToast: true },
+    onSuccess: ({ evento }, { id }) => {
+      queryClient.setQueryData<QuinceEvent[]>(eventsKeys.lists(), (list) =>
+        evento
+          ? list?.map((item) => (item.id === id ? evento : item))
+          : list?.filter((item) => item.id !== id),
+      )
+      if (evento) queryClient.setQueryData(eventsKeys.detail(id), evento)
+      else queryClient.removeQueries({ queryKey: eventsKeys.detail(id) })
+      // Cambian los permisos, el cupo del planner y qué anfitriones están libres
+      return queryClient.invalidateQueries()
+    },
+    // P. ej. `sin_vinculo`: la lista estaba desactualizada
     onError: () => refreshList(queryClient),
   })
 }

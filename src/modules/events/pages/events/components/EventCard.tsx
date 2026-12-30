@@ -38,7 +38,7 @@ import { eventPath } from '../../../utils/event-path'
 import { eventsStyles as styles } from '../events.styles'
 
 /** Acciones del menú que abren un diálogo. */
-export type EventAction = 'delete' | 'assign' | 'create-host' | 'unlink-host'
+export type EventAction = 'delete' | 'assign' | 'create-host' | 'unlink-host' | 'unlink'
 
 interface IEventCardProps {
   event: QuinceEvent
@@ -60,8 +60,10 @@ export function EventCard({
   const name = quinceaneraFullName(event.nombre_quinceanera)
   const { permisos } = event
   const canAssign = permisos.asignar_planner || permisos.asignar_anfitrion
-  const canUnlink = permisos.desvincular_anfitrion && event.anfitrion !== null
-  const hasPeopleActions = permisos.crear_anfitrion || canAssign || canUnlink
+  // Con planner y anfitrión se elige quién lo conserva; con solo anfitrión, se le quita
+  const canUnlink = permisos.desvincular && event.planner !== null && event.anfitrion !== null
+  const canUnlinkHost = !canUnlink && permisos.desvincular_anfitrion && event.anfitrion !== null
+  const hasPeopleActions = permisos.crear_anfitrion || canAssign || canUnlink || canUnlinkHost
   const active = event.estado === 'activo'
   const date = formatEventDate(event.fecha)
   const time = formatEventTime(event.hora)
@@ -134,6 +136,11 @@ export function EventCard({
                   </DropdownMenuItem>
                 )}
                 {canUnlink && (
+                  <DropdownMenuItem onClick={() => onAction('unlink')}>
+                    <UserMinus /> Desvincular
+                  </DropdownMenuItem>
+                )}
+                {canUnlinkHost && (
                   <DropdownMenuItem onClick={() => onAction('unlink-host')}>
                     <UserMinus /> Desvincular anfitrión
                   </DropdownMenuItem>

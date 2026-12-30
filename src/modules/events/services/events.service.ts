@@ -4,10 +4,13 @@ import {
   type CreateEventRequest,
   type DeletedEvent,
   deletedEventListSchema,
+  type EventKeeper,
   eventListSchema,
   eventSchema,
   type QuinceEvent,
   type RestoreEventRequest,
+  type UnlinkResult,
+  unlinkResultSchema,
   type UpdateEventRequest,
 } from '../types/events.schemas'
 
@@ -32,6 +35,14 @@ export const eventsService = {
   async update(id: number, changes: UpdateEventRequest): Promise<QuinceEvent> {
     const { data } = await apiClient.patch<unknown>(`/eventos/${id}/`, changes)
     return eventSchema.parse(data)
+  },
+
+  /** Quita al planner o al anfitrión; `keeper` conserva el evento. No se puede pasar a otra persona. */
+  async unlink(id: number, keeper: EventKeeper): Promise<UnlinkResult> {
+    const { data } = await apiClient.post<unknown>(`/eventos/${id}/desvincular/`, {
+      conserva: keeper,
+    })
+    return unlinkResultSchema.parse(data)
   },
 
   /** Con o sin datos. El equipo de XVals lo puede restaurar. */

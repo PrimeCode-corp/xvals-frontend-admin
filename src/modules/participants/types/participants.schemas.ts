@@ -7,6 +7,8 @@ import {
   toPanelFields,
 } from '@/modules/settings'
 
+import { emailOutcomeSchema, sendBatchShape } from './send-batch.schemas'
+
 // Estados
 
 export const participantStatusSchema = z.enum(['pendiente', 'confirmado', 'rechazado', 'cancelado'])
@@ -22,6 +24,8 @@ export const lastDeliverySchema = z.object({
   error_codigo: z.union([z.string(), z.number()]).nullish(),
   error_detalle: z.string().nullish(),
   proveedor_id: z.string().nullish(),
+  /** No se sabe si llegó. Lo decide el backend: no se deduce de `estado`. */
+  dudoso: z.boolean().nullish(),
 })
 
 /** Asistente registrado en un pase (titular o acompañante). */
@@ -146,12 +150,6 @@ export const participantSchema = z
 
 export const participantListSchema = z.array(participantSchema)
 
-/** Qué pasó con un correo. `code` es texto libre y puede faltar: se traduce con `emailErrorMessage`. */
-export const emailOutcomeSchema = z.object({
-  success: z.boolean(),
-  code: z.union([z.string(), z.number()]).nullish(),
-})
-
 /** Resultado de enviar la invitación a un participante (WhatsApp o correo). */
 export const sendInvitationResultSchema = z.object({
   success: z.boolean(),
@@ -181,9 +179,7 @@ export const noticeFormSchema = z.object({ avisar: z.boolean() })
 
 /** Un fallo de envío no es un error HTTP: llega en `fallidos` y la acción no se revierte. */
 export const noticeResultSchema = z.object({
-  total_procesados: z.number(),
-  enviados_exitosos: z.number(),
-  fallidos: z.number(),
+  ...sendBatchShape,
   omitidos_sin_contacto: z.number(),
   /** Cancelación: nunca recibió la invitación ni respondió. */
   omitidos_sin_invitacion: z.number(),
@@ -200,10 +196,25 @@ export const noticeResultSchema = z.object({
   ),
 })
 
+/** Sin nadie a quien avisar. */
+export const EMPTY_NOTICE: NoticeResult = noticeResultSchema.parse({
+  total_procesados: 0,
+  enviados_exitosos: 0,
+  fallidos: 0,
+  omitidos_sin_contacto: 0,
+  omitidos_sin_invitacion: 0,
+  omitidos_cancelados: 0,
+  detalles: [],
+})
+
 export const cancelInvitationResultSchema = z.object({
   invitado: participantSchema,
   /** `null` si no se pidió avisar. */
-  aviso: noticeResultSchema.nullish(),
+  aviso: noticeResultSchema.nullish().transform((notice) => {
+    // No es un lote: aquí un dudoso viene contado entre los fallidos
+    const uncertain = notice?.detalles.filter((d) => d.resultado?.dudoso).length ?? 0
+    return notice && { ...notice, dudosos: uncertain, fallidos: notice.fallidos - uncertain }
+  }),
 })
 
 /** Resultado de eliminar varios participantes. */
@@ -513,9 +524,7 @@ export const importFixFormSchema = getImportFixFormSchema(DEFAULT_PARTICIPANT_FI
 // Pedir datos faltantes (POST /invitados/pedir-datos/)
 
 export const requestMissingDataResultSchema = z.object({
-  total_procesados: z.number(),
-  enviados_exitosos: z.number(),
-  fallidos: z.number(),
+  ...sendBatchShape,
   omitidos_sin_contacto: z.number().nullish(),
   /** Aún no responden, así que no se les pide nada todavía. */
   omitidos_sin_responder: z
@@ -656,6 +665,8 @@ export const enrollmentConfirmationSchema = z.object({
   enviada: z.boolean(),
   /** Por qué no salió. Puede ser `null` aunque falle: si salió lo dice `enviada`. */
   code: z.union([z.string(), z.number()]).nullish(),
+  /** No se sabe si llegó. */
+  dudoso: z.boolean().nullish(),
 })
 
 export const enrollResultSchema = z.object({
@@ -755,4 +766,8 @@ export type RequestMissingDataResult = z.infer<typeof requestMissingDataResultSc
 export interface IRequestMissingDataRequest {
   /** Sin ids: todos los participantes con datos faltantes. */
   invitado_ids?: number[]
+  /** Omite a quienes ya se les pidieron esos mismos datos. */
+  omitir_enviados?: boolean
+  /** Identifica el envío: repetir la petición con la misma no lo duplica. */
+  clave?: string
 }

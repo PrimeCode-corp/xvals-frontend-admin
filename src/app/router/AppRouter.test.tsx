@@ -153,11 +153,10 @@ describe('AppRouter', () => {
     expect(useAuthSessionStore.getState().token).toBeNull()
   })
 
-  it('la invitación pública /i/:token se ve sin sesión y sin MainLayout', async () => {
+  it('el panel no tiene página del invitado: /i/:token es una ruta inexistente', () => {
     renderAt('/i/tok-ana')
 
-    expect(await screen.findByRole('heading', { name: '¡Hola, Ana Torres!' })).toBeInTheDocument()
-    expect(window.location.pathname).toBe('/i/tok-ana')
+    expect(screen.getByRole('heading', { name: '404' })).toBeInTheDocument()
     expectNoMainLayout()
   })
 })

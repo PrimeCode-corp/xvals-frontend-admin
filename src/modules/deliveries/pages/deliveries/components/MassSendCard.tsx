@@ -1,9 +1,15 @@
 import { zodResolver } from '@hookform/resolvers/zod'
-import { CircleAlert, CircleCheck, Mail, Rocket } from 'lucide-react'
+import { CircleAlert, CircleCheck, Mail, Rocket, RotateCcw } from 'lucide-react'
 import { useState } from 'react'
 import { Controller, useForm, useWatch } from 'react-hook-form'
 
-import { emailErrorMessage, useParticipants } from '@/modules/participants'
+import {
+  emailErrorMessage,
+  failedDetails,
+  SendBatchNotes,
+  SendBatchProgress,
+  useParticipants,
+} from '@/modules/participants'
 import { Callout } from '@/shared/components/callout'
 import {
   AlertDialog,
@@ -28,25 +34,31 @@ import { RadioGroup, RadioGroupItem } from '@/shared/components/ui/radio-group'
 import { Spinner } from '@/shared/components/ui/spinner'
 
 import { MASS_SEND_AUDIENCES } from '../../../constants/deliveries.constants'
-import { useMassSend } from '../../../hooks/useMassSend'
+import type { MassSend } from '../../../hooks/useMassSend'
 import {
   type MassSendAudience,
   massSendAudienceSchema,
   type MassSendFormValues,
   massSendFormSchema,
 } from '../../../types/deliveries.schemas'
-import { getMassSendConfirmText } from '../../../utils/mass-send-confirm'
+import {
+  countBlocked,
+  countResends,
+  getMassSendConfirmText,
+  resendWarning,
+} from '../../../utils/mass-send-confirm'
 import { deliveriesStyles as styles } from '../deliveries.styles'
 
-// Por defecto, envío filtrado a los pendientes, incluso a quienes ya la recibieron.
+// Por defecto nadie la recibe dos veces: reenviar hay que pedirlo.
 const DEFAULT_VALUES: MassSendFormValues = {
   audience: 'pendientes',
-  skipAlreadySent: false,
+  skipAlreadySent: true,
 }
 
 /** Lanza el envío masivo por correo y muestra el resumen. */
-export function MassSendCard() {
-  const massSend = useMassSend()
+export function MassSendCard({ massSend }: { massSend: MassSend }) {
+  const { batch } = massSend
+  const isSending = batch.status === 'running'
   const [pendingValues, setPendingValues] = useState<MassSendFormValues | null>(null)
 
   const { control, handleSubmit } = useForm<MassSendFormValues>({
@@ -60,23 +72,23 @@ export function MassSendCard() {
 
   const onConfirm = () => {
     if (!pendingValues) return
-    massSend.mutate(pendingValues)
+    massSend.send(pendingValues)
     setPendingValues(null)
   }
 
-  // Aviso previo con la lista ya cargada: bloqueados (datos faltantes) entre los destinatarios
+  // Avisos previos con la lista ya cargada
   const { data: participants = [] } = useParticipants()
-  const blockedCount = (audience: MassSendAudience) =>
-    participants.filter(
-      (p) =>
-        p.invitacion_bloqueada &&
-        p.estado !== 'cancelado' &&
-        (audience === 'todos' || p.estado === 'pendiente'),
-    ).length
+  const blockedCount = pendingValues ? countBlocked(participants, pendingValues.audience) : 0
+  const resends =
+    pendingValues && !pendingValues.skipAlreadySent
+      ? countResends(participants, pendingValues.audience)
+      : null
+  const isResend = resends !== null && resends.sent + resends.uncertain > 0
 
-  const result = massSend.data
+  const result = batch.status === 'finished' ? batch.result : null
   const skippedWithoutData = result?.omitidos_sin_dato ?? 0
-  const failures = result?.detalles?.filter((d) => !d.resultado?.success) ?? []
+  const failures = result ? failedDetails(result) : []
+  const alreadySent = result ? result.omitidos_ya_enviados + result.omitidos_dudosos : 0
 
   return (
     <Card>
@@ -85,8 +97,8 @@ export function MassSendCard() {
           <Rocket /> Envío masivo
         </CardTitle>
         <CardDescription>
-          Envía la invitación por correo. Por defecto va solo a los pendientes, incluso a quienes ya
-          la recibieron.
+          Envía la invitación por correo. Por defecto va solo a los pendientes que aún no la
+          recibieron.
         </CardDescription>
       </CardHeader>
       <CardContent>
@@ -131,7 +143,8 @@ export function MassSendCard() {
                     Omitir a quienes ya la recibieron por correo
                   </span>
                   <span className={styles.optionHint}>
-                    Márcalo para enviarla solo a quienes aún no tienen un correo enviado con éxito.
+                    Desmárcalo solo si quieres que les llegue otra vez, por ejemplo como
+                    recordatorio.
                   </span>
                 </span>
               </label>
@@ -144,42 +157,59 @@ export function MassSendCard() {
           </Callout>
 
           <div className={styles.submitRow}>
-            <Button type="submit" size="lg" disabled={massSend.isPending}>
-              {massSend.isPending ? <Spinner /> : <Rocket />}
-              {massSend.isPending
+            <Button type="submit" size="lg" disabled={isSending}>
+              {isSending ? <Spinner /> : <Rocket />}
+              {isSending
                 ? 'Enviando…'
                 : `Enviar por correo a ${MASS_SEND_AUDIENCES[audience].button}`}
             </Button>
           </div>
         </form>
 
+        {(isSending || batch.status === 'paused') && (
+          <div className={styles.result}>
+            <SendBatchProgress batch={batch} />
+          </div>
+        )}
+
         {result && (
           <div className={styles.result}>
-            <div className={styles.resultSummary}>
-              <div className={styles.resultStat}>
-                <span className={styles.resultLabel}>Procesados</span>
-                <strong className={styles.resultValue}>{result.total_procesados}</strong>
-              </div>
-              <div className={styles.resultStat}>
-                <span className={styles.resultLabel}>Exitosos</span>
-                <strong className={styles.resultValue}>
-                  <span className={styles.success}>{result.enviados_exitosos}</span>
-                </strong>
-              </div>
-              <div className={styles.resultStat}>
-                <span className={styles.resultLabel}>Fallidos</span>
-                <strong className={styles.resultValue}>
-                  <span className={result.fallidos ? styles.danger : undefined}>
-                    {result.fallidos}
-                  </span>
-                </strong>
-              </div>
-            </div>
-            {result.total_procesados === 0 && (
+            {result.retomado && (
               <Callout tone="info" icon={CircleCheck}>
-                No había participantes que cumplan los filtros.
+                Continuamos un envío igual que había quedado a medias. El resumen los incluye a
+                todos.
               </Callout>
             )}
+            {result.total_procesados > 0 && (
+              <div className={styles.resultSummary}>
+                <div className={styles.resultStat}>
+                  <span className={styles.resultLabel}>Procesados</span>
+                  <strong className={styles.resultValue}>{result.total_procesados}</strong>
+                </div>
+                <div className={styles.resultStat}>
+                  <span className={styles.resultLabel}>Exitosos</span>
+                  <strong className={styles.resultValue}>
+                    <span className={styles.success}>{result.enviados_exitosos}</span>
+                  </strong>
+                </div>
+                <div className={styles.resultStat}>
+                  <span className={styles.resultLabel}>Fallidos</span>
+                  <strong className={styles.resultValue}>
+                    <span className={result.fallidos ? styles.danger : undefined}>
+                      {result.fallidos}
+                    </span>
+                  </strong>
+                </div>
+              </div>
+            )}
+            {result.total_procesados === 0 && (
+              <Callout tone="info" icon={CircleCheck} title="No se envió ningún correo">
+                {alreadySent > 0
+                  ? 'No queda nadie nuevo a quien enviarla. Para que les llegue otra vez a quienes ya la recibieron, desmarca "Omitir a quienes ya la recibieron por correo".'
+                  : 'No había participantes que cumplan los filtros.'}
+              </Callout>
+            )}
+            <SendBatchNotes result={result} />
             {result.omitidos_datos_incompletos > 0 && (
               <Callout tone="warning" icon={CircleAlert}>
                 {result.omitidos_datos_incompletos === 1
@@ -214,6 +244,16 @@ export function MassSendCard() {
                     </li>
                   ))}
                 </ul>
+                <div className={styles.retryRow}>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => massSend.sendTo(failures.map((f) => f.invitado_id))}
+                  >
+                    <RotateCcw /> Reintentar los fallidos
+                  </Button>
+                </div>
               </Callout>
             )}
           </div>
@@ -226,21 +266,26 @@ export function MassSendCard() {
       >
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Confirmar envío masivo</AlertDialogTitle>
+            <AlertDialogTitle>
+              {isResend ? '¿Enviar otra vez la invitación?' : 'Confirmar envío masivo'}
+            </AlertDialogTitle>
             <AlertDialogDescription>
               {pendingValues && getMassSendConfirmText(pendingValues)}
-              {pendingValues && blockedCount(pendingValues.audience) > 0 && (
+              {isResend && <span className={styles.confirmWarning}>{resendWarning(resends)}</span>}
+              {blockedCount > 0 && (
                 <span className={styles.confirmWarning}>
-                  {blockedCount(pendingValues.audience) === 1
+                  {blockedCount === 1
                     ? '1 participante tiene la invitación bloqueada por datos incompletos y se omitirá.'
-                    : `${blockedCount(pendingValues.audience)} participantes tienen la invitación bloqueada por datos incompletos y se omitirán.`}
+                    : `${blockedCount} participantes tienen la invitación bloqueada por datos incompletos y se omitirán.`}
                 </span>
               )}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>Cancelar</AlertDialogCancel>
-            <AlertDialogAction onClick={onConfirm}>Enviar</AlertDialogAction>
+            <AlertDialogAction onClick={onConfirm}>
+              {isResend ? 'Enviar otra vez' : 'Enviar'}
+            </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>

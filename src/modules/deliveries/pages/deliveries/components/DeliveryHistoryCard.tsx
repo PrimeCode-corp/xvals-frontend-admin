@@ -1,7 +1,11 @@
 import { Copy, History, Inbox, Layers, Mail, MessageCircle, RefreshCw, Search } from 'lucide-react'
 import { toast } from 'sonner'
 
-import { DeliveryStatusBadge, emailErrorMessage } from '@/modules/participants'
+import {
+  DeliveryStatusBadge,
+  emailErrorMessage,
+  UNCERTAIN_EMAIL_MESSAGE,
+} from '@/modules/participants'
 import { EmptyState } from '@/shared/components/empty-state'
 import { InitialsAvatar } from '@/shared/components/initials-avatar'
 import { SegmentedControl } from '@/shared/components/segmented-control'
@@ -198,7 +202,7 @@ function DeliveryRow({ delivery: d }: { delivery: Delivery }) {
         </span>
       </TableCell>
       <TableCell>
-        <DeliveryStatusBadge status={d.estado} />
+        <DeliveryStatusBadge status={d.estado} uncertain={d.dudoso} />
       </TableCell>
       <TableCell>
         {d.proveedor_id ? (
@@ -223,7 +227,11 @@ function DeliveryRow({ delivery: d }: { delivery: Delivery }) {
       </TableCell>
       <TableCell>{formatShortDateTime(d.enviado_en || d.creado_en)}</TableCell>
       <TableCell>
-        {error ? (
+        {d.dudoso ? (
+          <span className={styles.errorText} title={UNCERTAIN_EMAIL_MESSAGE} data-tone="warning">
+            {UNCERTAIN_EMAIL_MESSAGE}
+          </span>
+        ) : error ? (
           <span className={styles.errorText} title={error}>
             {d.error_codigo ? `[${d.error_codigo}] ` : ''}
             {error}

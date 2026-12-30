@@ -3,7 +3,7 @@ import { z } from 'zod'
 import { formatFieldNames } from '@/modules/settings'
 import { getErrorMessage, getErrorResponseData, parseApiError } from '@/shared/api-client'
 
-import { emailErrorMessage } from './email-errors'
+import { emailErrorMessage, UNCERTAIN_EMAIL_MESSAGE } from './email-errors'
 
 /** Aviso para quien tiene la invitación bloqueada por datos faltantes. */
 export const BLOCKED_INVITATION_HINT = 'Invitación bloqueada hasta completar los datos'
@@ -20,11 +20,17 @@ const failedEmailSchema = z.object({
   code: z.union([z.string(), z.number()]).nullish(),
 })
 
+const uncertainSendSchema = z.object({ dudoso: z.literal(true) })
+
 /** 409: no se intentó. */
 const NOT_SENT_MESSAGES: Record<string, string> = {
   cancelado: 'su invitación está cancelada. Reactívala para enviársela.',
   sin_correo: 'no tiene un correo registrado. Agrégalo al editar sus datos.',
 }
+
+/** El correo salió, pero no se sabe si llegó: no es un fallo. */
+export const isUncertainSend = (error: unknown): boolean =>
+  uncertainSendSchema.safeParse(getErrorResponseData(error)).success
 
 /**
  * Mensaje del error de un envío individual: por `motivo` si no se intentó (si faltan datos, dice
@@ -39,6 +45,7 @@ export function sendErrorMessage(error: unknown, name: string): string {
       : ''
     return `No se envió: la invitación de ${name} está bloqueada${missing}. Completa sus datos o usa "Pedir datos faltantes".`
   }
+  if (isUncertainSend(error)) return `Correo a ${name}: ${UNCERTAIN_EMAIL_MESSAGE}`
   const failed = failedEmailSchema.safeParse(data)
   if (failed.success) return `No se envió a ${name}. ${emailErrorMessage(failed.data.code)}`
   const reason = NOT_SENT_MESSAGES[parseApiError(error)?.motivo ?? '']

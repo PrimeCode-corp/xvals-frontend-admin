@@ -30,14 +30,14 @@ Todo es del evento de la URL (`useEventId` de `@/modules/events`): cada petició
 
 ## API pública (`index.ts`)
 
-`SettingsPage`, `useAppSettings`, `useResponseDeadline`, `formatEventDateTime`, `useParticipantFields`, `useUpdateAppSettings`, `settingsKeys`, `SETTINGS_ROUTES`, `CONFIGURABLE_FIELDS`, `DEFAULT_PARTICIPANT_FIELDS`, `TOGGLEABLE_FIELDS`, `isToggleableField`, `PARTICIPANT_FIELD_NAMES`, `formatFieldNames`, `toParticipantFields`, `toPanelFields`, los schemas (`appSettingsSchema`, `configurableFieldSchema`, `fieldsSettingsFormSchema`) y sus tipos.
+`SettingsPage`, `useAppSettings`, `useResponseDeadline`, `formatEventDateTime`, `useParticipantFields`, `useUpdateAppSettings`, `settingsKeys`, `SETTINGS_ROUTES`, `CONFIGURABLE_FIELDS`, `DEFAULT_PARTICIPANT_FIELDS`, `TOGGLEABLE_FIELDS`, `isToggleableField`, `PARTICIPANT_FIELD_NAMES`, `formatFieldNames`, `toParticipantFields`, `toPanelFields`, los schemas (`configurableFieldSchema`, `fieldsSettingsFormSchema`) y sus tipos.
 
 ## Preguntas del formulario de confirmación
 
 - `alergias_activo/_obligatorio` y `mensaje_activo/_obligatorio` (palabras para la quinceañera); por defecto activas y opcionales (si un backend viejo no las manda, el schema usa esos valores).
 - Las responde siempre el invitado al confirmar: no se registran, editan ni importan, no cuentan como datos faltantes.
 - Activo: el formulario de confirmación hace la pregunta. Obligatorio: no se puede confirmar sin responderla.
-- En Ajustes van en un bloque aparte ("Preguntas del formulario de confirmación"). La primera fila es Edad, fija en "Siempre / Siempre" (sin interruptores ni clave en la configuración): el formulario del invitado siempre pide la edad (en número) y la exige. `useResponseFields()` / `toResponseFields()` dan `{ alergias, mensaje }` con `{ active, required }`. Las usan la vista previa del participante (oculta las inactivas) y `invitation` (vía `configuracion` del token: oculta las inactivas y exige las obligatorias al confirmar).
+- En Ajustes van en un bloque aparte ("Preguntas del formulario de confirmación"). La primera fila es Edad, fija en "Siempre / Siempre" (sin interruptores ni clave en la configuración): el formulario del invitado siempre pide la edad (en número) y la exige. `useResponseFields()` da `{ alergias, mensaje }` con `{ active, required }`. Lo usa la vista previa del participante, que oculta las inactivas.
 
 ## Obligatorio = formulario del invitado
 

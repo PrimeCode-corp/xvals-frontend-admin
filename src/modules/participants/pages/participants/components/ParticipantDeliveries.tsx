@@ -8,7 +8,7 @@ import { cn } from '@/shared/utils/cn'
 import { DeliveryStatusBadge } from '../../../components/DeliveryStatusBadge'
 import type { Participant } from '../../../types/participants.schemas'
 import { BLOCKED_INVITATION_HINT } from '../../../utils/blocked-invitation'
-import { emailErrorMessage } from '../../../utils/email-errors'
+import { emailErrorMessage, UNCERTAIN_EMAIL_MESSAGE } from '../../../utils/email-errors'
 import { describeManualInvitation } from '../../../utils/manual-invitation'
 import { participantsStyles as styles } from '../participants.styles'
 import { ManualInvitationButton } from './ManualInvitationButton'
@@ -66,12 +66,15 @@ export function ParticipantDeliveries({
         )}
         <DeliveryStatusBadge
           status={p.ultimo_envio_correo?.estado}
+          uncertain={p.ultimo_envio_correo?.dudoso}
           size="sm"
           iconOnly
           detail={
-            p.ultimo_envio_correo?.estado === 'fallido'
-              ? emailErrorMessage(p.ultimo_envio_correo.error_codigo)
-              : undefined
+            p.ultimo_envio_correo?.dudoso
+              ? UNCERTAIN_EMAIL_MESSAGE
+              : p.ultimo_envio_correo?.estado === 'fallido'
+                ? emailErrorMessage(p.ultimo_envio_correo.error_codigo)
+                : undefined
           }
         />
       </span>
@@ -95,6 +98,7 @@ export function ParticipantDeliveries({
           {p.ultimo_envio && (
             <DeliveryStatusBadge
               status={p.ultimo_envio.estado}
+              uncertain={p.ultimo_envio.dudoso}
               size="sm"
               iconOnly
               detail={p.ultimo_envio.error_detalle || p.ultimo_envio.proveedor_id}

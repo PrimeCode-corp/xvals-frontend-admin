@@ -15,6 +15,10 @@ const EMAIL_ERROR_MESSAGES: Record<string, string> = {
 const DEFAULT_EMAIL_ERROR =
   'El servicio de correo no pudo enviarlo. Inténtalo de nuevo; si sigue fallando, avisa a la administración.'
 
+/** El correo salió hacia el proveedor, pero no se confirmó: no es un fallo. */
+export const UNCERTAIN_EMAIL_MESSAGE =
+  'No sabemos si llegó: el servicio de correo no lo confirmó. Pregúntale antes de enviarlo otra vez.'
+
 /** Por qué no salió un correo, en palabras de quien opera. Sin `code` o con uno nuevo, un texto genérico. */
 export function emailErrorMessage(code: string | number | null | undefined): string {
   return EMAIL_ERROR_MESSAGES[String(code)] ?? DEFAULT_EMAIL_ERROR
