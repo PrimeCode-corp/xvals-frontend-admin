@@ -1,13 +1,13 @@
 import { Clock, LayoutDashboard, Percent, Ticket, UserCheck, UserPlus, Users } from 'lucide-react'
 import { Link } from 'react-router'
 
+import { useEventHref, useEventPermissions } from '@/modules/events'
 import {
   activeParticipants,
   PARTICIPANTS_ROUTES,
   summarizeParticipants,
   useParticipants,
 } from '@/modules/participants'
-import { usePermissions } from '@/modules/security'
 import { useEventInfo } from '@/modules/settings'
 import { useSystemStatus } from '@/modules/system'
 import { PageHeader } from '@/shared/components/page-header'
@@ -26,9 +26,10 @@ import { dashboardStyles as styles } from './dashboard.styles'
 export function DashboardPage() {
   const { data: participants = [], isPending } = useParticipants()
   const { data: status, apiOnline } = useSystemStatus()
-  const { can } = usePermissions()
+  const { can } = useEventPermissions()
   const canManageGuests = can('participants.write')
   const { firstName } = useEventInfo()
+  const href = useEventHref()
 
   const summary = summarizeParticipants(participants)
   const { counts, passCounts, totalPasses } = summary
@@ -47,7 +48,7 @@ export function DashboardPage() {
           firstName ? `los XV de ${firstName}` : 'el evento'
         }.`}
         actions={
-          <Button nativeButton={false} render={<Link to={PARTICIPANTS_ROUTES.LIST} />}>
+          <Button nativeButton={false} render={<Link to={href(PARTICIPANTS_ROUTES.LIST)} />}>
             {canManageGuests ? <UserPlus /> : <Users />}
             {canManageGuests ? 'Gestionar invitados' : 'Ver invitados'}
           </Button>

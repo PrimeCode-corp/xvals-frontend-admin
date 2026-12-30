@@ -85,7 +85,9 @@ describe('ExportParticipantsDialog', () => {
 
     expect(await screen.findByText('Excel de participantes descargado')).toBeInTheDocument()
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
-    expect(exported).toEqual([{ columnas: 'dni,nombres,ap_paterno,ap_materno,telefono' }])
+    expect(exported).toEqual([
+      { evento: '1', columnas: 'dni,nombres,ap_paterno,ap_materno,telefono' },
+    ])
   })
 
   describe('hoja «Balance»', () => {
@@ -192,7 +194,7 @@ describe('ExportParticipantsDialog', () => {
     ).toBeChecked()
     await user.click(exportButton(dialog))
     await waitFor(() => expect(exported).toHaveLength(1))
-    expect(Object.keys(exported[0])).toEqual(['columnas'])
+    expect(Object.keys(exported[0])).toEqual(['evento', 'columnas'])
   })
 
   it('si a nadie le faltan datos, esa opción está deshabilitada', async () => {
@@ -257,6 +259,7 @@ describe('ExportParticipantsDialog', () => {
     await waitFor(() =>
       expect(exported).toEqual([
         {
+          evento: '1',
           columnas:
             'estado,consentimiento,consentimiento_en,tutor_nombre,tutor_parentesco,tutor_dni',
         },
@@ -314,7 +317,7 @@ describe('ExportParticipantsDialog', () => {
     await user.click(exportButton(dialog))
     await waitFor(() =>
       expect(exported).toEqual([
-        { columnas: 'nombres,ap_paterno,ap_materno,telefono,pases_asignados' },
+        { evento: '1', columnas: 'nombres,ap_paterno,ap_materno,telefono,pases_asignados' },
       ]),
     )
   })

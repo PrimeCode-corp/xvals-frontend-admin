@@ -10,8 +10,8 @@ import {
 import { useState } from 'react'
 import { toast } from 'sonner'
 
+import { useEventPermissions } from '@/modules/events'
 import { type Participant, ParticipantStatusBadge, useParticipants } from '@/modules/participants'
-import { usePermissions } from '@/modules/security'
 import { getErrorMessage } from '@/shared/api-client'
 import { Callout } from '@/shared/components/callout'
 import { EmptyState } from '@/shared/components/empty-state'
@@ -45,7 +45,7 @@ export function SeatingPage() {
   const { data: tables = [] } = tablesQuery
   const { data: participants = [], isPending: participantsPending } = useParticipants()
   // Cliente: solo lectura
-  const canWrite = usePermissions().can('seating.write')
+  const canWrite = useEventPermissions().can('seating.write')
   const assign = useAssignTable()
 
   const [formTarget, setFormTarget] = useState<ITableFormTarget | null>(null)

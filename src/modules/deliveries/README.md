@@ -4,11 +4,13 @@ Envíos masivos de la invitación (WhatsApp o correo) e historial auditable de c
 
 ## Rutas
 
-| Ruta      | Página           | Acceso                    |
-| --------- | ---------------- | ------------------------- |
-| `/envios` | `DeliveriesPage` | Con sesión (`MainLayout`) |
+| Ruta                          | Página           | Acceso                    |
+| ----------------------------- | ---------------- | ------------------------- |
+| `/quinceanos/:eventId/envios` | `DeliveriesPage` | Con sesión (`MainLayout`) |
 
 ## Datos
+
+Todo es del evento de la URL (`useEventId` de `@/modules/events`): cada petición lleva `?evento=<id>` y las query keys, su id.
 
 - **Servidor:** `deliveriesService` → `GET /envios/`, `POST /invitados/enviar-masivo-waba/` y `/enviar-masivo-correo/`. `useDeliveries` usa `staleTime: 0` porque los envíos individuales se lanzan desde otros módulos. `useMassSend` invalida envíos, invitados y estado del sistema.
 - El envío masivo es un formulario RHF (canal, destinatarios, omitir ya enviados y modo texto) y pide confirmación con un `AlertDialog` cuyo texto arma `getMassSendConfirmText` (`utils/`) según la elección.

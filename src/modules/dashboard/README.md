@@ -4,11 +4,13 @@ Resumen del evento: KPIs en pases e invitados, distribución de confirmaciones, 
 
 ## Rutas
 
-| Ruta | Página          | Acceso                    |
-| ---- | --------------- | ------------------------- |
-| `/`  | `DashboardPage` | Con sesión (`MainLayout`) |
+| Ruta                   | Página          | Acceso                    |
+| ---------------------- | --------------- | ------------------------- |
+| `/quinceanos/:eventId` | `DashboardPage` | Con sesión (`MainLayout`) |
 
 ## Datos
+
+Todo es del evento de la URL (`useEventId` de `@/modules/events`): cada petición lleva `?evento=<id>` y las query keys, su id.
 
 No tiene services propios: lee `useParticipants` (`@/modules/participants`) y `useSystemStatus` (`@/modules/system`). Los cálculos están en `utils/dashboard-stats.ts`. Los invitados cancelados no cuentan en los totales, los pases, los porcentajes ni los envíos por canal.
 

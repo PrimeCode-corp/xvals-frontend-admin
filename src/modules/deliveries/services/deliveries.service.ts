@@ -1,3 +1,4 @@
+import { type EventId, eventParams } from '@/modules/events'
 import { apiClient } from '@/shared/api-client'
 
 import { DELIVERY_CHANNELS } from '../constants/deliveries.constants'
@@ -10,25 +11,24 @@ import {
 } from '../types/deliveries.schemas'
 
 export const deliveriesService = {
-  async list(): Promise<Delivery[]> {
-    const { data } = await apiClient.get<unknown>('/envios/')
+  async list(eventId: EventId): Promise<Delivery[]> {
+    const { data } = await apiClient.get<unknown>('/envios/', { params: eventParams(eventId) })
     return deliveryListSchema.parse(data)
   },
 
   /** Envía la invitación por el canal elegido, filtrando por destinatarios y envíos previos. */
-  async massSend({
-    channel,
-    audience,
-    skipAlreadySent,
-    useTextFallback,
-  }: MassSendFormValues): Promise<MassSendResult> {
+  async massSend(
+    eventId: EventId,
+    { channel, audience, skipAlreadySent, useTextFallback }: MassSendFormValues,
+  ): Promise<MassSendResult> {
     const body: Record<string, unknown> = {
-      base_url: window.location.origin,
       destinatarios: audience,
       omitir_enviados: skipAlreadySent,
     }
     if (channel === 'whatsapp') body.use_text_fallback = useTextFallback
-    const { data } = await apiClient.post<unknown>(DELIVERY_CHANNELS[channel].endpoint, body)
+    const { data } = await apiClient.post<unknown>(DELIVERY_CHANNELS[channel].endpoint, body, {
+      params: eventParams(eventId),
+    })
     return massSendResultSchema.parse(data)
   },
 }

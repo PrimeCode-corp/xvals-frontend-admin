@@ -11,9 +11,8 @@ import {
 import { useState } from 'react'
 
 import { DEFAULT_WABA_TEMPLATE, useWabaConfig } from '@/modules/integrations'
-import { buildInvitationUrl } from '@/modules/invitation'
+import { usePermissions } from '@/modules/security'
 import {
-  eventTitle,
   formatFieldNames,
   useEventInfo,
   useParticipantFields,
@@ -34,6 +33,7 @@ import {
   TableRow,
 } from '@/shared/components/ui/table'
 import { INVITATION_HEADER_IMAGE_URL } from '@/shared/constants/brand'
+import { eventTitle } from '@/shared/utils/event-info'
 import { formatDateTime } from '@/shared/utils/format-date'
 
 import { ParticipantStatusBadge } from '../../../components/ParticipantStatusBadge'
@@ -146,10 +146,24 @@ export function InvitationPreviewDialog({
   )
 }
 
-function WhatsAppPreview({ participant }: { participant: Participant }) {
+/** Plantilla de Meta configurada. Solo para quien puede leer las credenciales de integraciones. */
+function ActiveTemplateNote() {
   const { data: wabaConfig } = useWabaConfig()
   const templateName = wabaConfig?.template_name || DEFAULT_WABA_TEMPLATE.TEMPLATE_NAME
   const languageCode = wabaConfig?.language_code || DEFAULT_WABA_TEMPLATE.LANGUAGE_CODE
+
+  return (
+    <div className={styles.previewNote}>
+      <Callout tone="info" title="Plantilla activa">
+        <code>{templateName}</code> ({languageCode}) con imagen de cabecera y 4 variables:
+        quinceañera, invitado, pases y enlace.
+      </Callout>
+    </div>
+  )
+}
+
+function WhatsAppPreview({ participant }: { participant: Participant }) {
+  const { can } = usePermissions()
   const title = eventTitle(useEventInfo().firstName)
 
   return (
@@ -181,19 +195,14 @@ function WhatsAppPreview({ participant }: { participant: Participant }) {
               <span>
                 Confirma aquí:
                 <br />
-                <code className={styles.waCode}>{buildInvitationUrl(participant)}</code>
+                <code className={styles.waCode}>{participant.enlace_invitacion}</code>
               </span>
             </div>
             <div className={styles.waTime}>12:00</div>
           </div>
         </div>
       </div>
-      <div className={styles.previewNote}>
-        <Callout tone="info" title="Plantilla activa">
-          <code>{templateName}</code> ({languageCode}) con imagen de cabecera y 4 variables:
-          quinceañera, invitado, pases y enlace.
-        </Callout>
-      </div>
+      {can('integrations.manage') && <ActiveTemplateNote />}
     </>
   )
 }
@@ -204,7 +213,7 @@ interface IConfirmationDetailsProps {
 }
 
 function ConfirmationDetails({ participant, onCopyLink }: IConfirmationDetailsProps) {
-  const url = buildInvitationUrl(participant)
+  const url = participant.enlace_invitacion
   const fields = useParticipantFields()
   // Preguntas de confirmación inactivas: no se muestran
   const questions = useResponseFields()

@@ -155,7 +155,7 @@ describe('DashboardPage · evento', () => {
     expect(await screen.findByText(withName)).toBeInTheDocument()
 
     server.use(settingsHandlerWith({ nombre_quinceanera: null }))
-    await act(() => queryClient.invalidateQueries({ queryKey: settingsKeys.detail() }))
+    await act(() => queryClient.invalidateQueries({ queryKey: settingsKeys.detail(1) }))
 
     expect(
       await screen.findByText('Estado de confirmaciones, envíos y servicios para el evento.'),

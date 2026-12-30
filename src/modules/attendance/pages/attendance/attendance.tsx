@@ -2,7 +2,7 @@ import { CircleAlert, DoorOpen, Search, Users } from 'lucide-react'
 import { useRef, useState } from 'react'
 import { toast } from 'sonner'
 
-import { usePermissions } from '@/modules/security'
+import { useEventPermissions } from '@/modules/events'
 import { getErrorMessage } from '@/shared/api-client'
 import { Callout } from '@/shared/components/callout'
 import { EmptyState } from '@/shared/components/empty-state'
@@ -50,7 +50,7 @@ export function AttendancePage() {
   const attendance = useAttendance()
   const guests = attendance.data?.invitados ?? NO_GUESTS
   // Cliente: solo lectura
-  const canWrite = usePermissions().can('attendance.write')
+  const canWrite = useEventPermissions().can('attendance.write')
   const setEntry = useSetEntry()
 
   const search = useAttendanceFiltersStore(selectSearch)

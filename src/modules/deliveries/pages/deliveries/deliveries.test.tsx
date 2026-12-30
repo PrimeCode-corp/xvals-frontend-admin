@@ -1,6 +1,12 @@
-import { screen } from '@testing-library/react'
+import { screen, within } from '@testing-library/react'
+import { http, HttpResponse } from 'msw/http'
+import { Toaster } from 'sonner'
 import { beforeEach, describe, expect, it } from 'vitest'
 
+import { queryClient } from '@/app/query-client'
+import { env } from '@/shared/constants/env'
+import { eventHandlersWith, TEST_EVENT } from '@/test/msw/handlers'
+import { server } from '@/test/msw/server'
 import { renderWithProviders } from '@/test/render'
 import { loginAs } from '@/test/session'
 
@@ -8,7 +14,10 @@ import { DeliveriesPage } from './deliveries'
 
 describe('DeliveriesPage', () => {
   // El envío masivo exige `deliveries.send`: rol conocido desde el inicio.
-  beforeEach(() => loginAs('superadmin'))
+  beforeEach(() => {
+    queryClient.clear()
+    loginAs('superadmin')
+  })
 
   it('muestra el historial y filtra los fallidos', async () => {
     const { user } = renderWithProviders(<DeliveriesPage />)
@@ -68,5 +77,32 @@ describe('DeliveriesPage · cliente', () => {
     expect(await screen.findByText('3 registros · 1 fallidos')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /Enviar por/ })).not.toBeInTheDocument()
     expect(screen.queryByText('Envío masivo')).not.toBeInTheDocument()
+  })
+
+  it('si los enlaces todavía no abren, lo avisa y muestra el rechazo del envío', async () => {
+    server.use(
+      ...eventHandlersWith([{ ...TEST_EVENT, enlace_disponible: false }]),
+      http.post(`${env.VITE_API_URL}/invitados/enviar-masivo-waba/`, () =>
+        HttpResponse.json(
+          { error: 'Los enlaces aún no están listos.', motivo: 'enlace_no_disponible' },
+          { status: 409 },
+        ),
+      ),
+    )
+    const { user } = renderWithProviders(
+      <>
+        <DeliveriesPage />
+        <Toaster />
+      </>,
+      // El cliente de la app: notifica los errores de mutaciones con un toast
+      { queryClient, initialEntries: ['/quinceanos/1/envios'] },
+    )
+    expect(await screen.findByText(/enlaces de los invitados .* todavía no abren/)).toBeVisible()
+
+    await user.click(screen.getByRole('button', { name: 'Enviar por WhatsApp a pendientes' }))
+    await user.click(
+      within(screen.getByRole('alertdialog')).getByRole('button', { name: /Enviar/ }),
+    )
+    expect(await screen.findByText('Los enlaces aún no están listos.')).toBeInTheDocument()
   })
 })

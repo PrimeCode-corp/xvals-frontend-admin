@@ -1,6 +1,8 @@
 import { useMutation } from '@tanstack/react-query'
 import { toast } from 'sonner'
 
+import { useEventId } from '@/modules/events'
+
 import { participantsKeys } from '../constants/participants.keys'
 import { participantsService } from '../services/participants.service'
 import type { NoticeChannel, Participant } from '../types/participants.schemas'
@@ -15,16 +17,21 @@ interface IDeleteParticipantVariables {
 
 /** Elimina un invitado y, si se pide, le avisa (con aviso va por la ruta de eliminar varios). */
 export function useDeleteParticipant() {
+  const eventId = useEventId()
   const invalidate = useInvalidateParticipants()
 
   return useMutation({
     mutationKey: participantsKeys.remove(),
     mutationFn: async ({ participant, noticeChannel }: IDeleteParticipantVariables) => {
       if (!noticeChannel) {
-        await participantsService.remove(participant.id)
+        await participantsService.remove(eventId, participant.id)
         return null
       }
-      const { aviso } = await participantsService.removeMany([participant.id], noticeChannel)
+      const { aviso } = await participantsService.removeMany(
+        eventId,
+        [participant.id],
+        noticeChannel,
+      )
       return aviso ?? null
     },
     onSuccess: (aviso, { participant }) => {

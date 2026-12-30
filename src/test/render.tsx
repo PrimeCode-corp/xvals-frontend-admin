@@ -4,6 +4,10 @@ import userEvent from '@testing-library/user-event'
 import type { ReactElement, ReactNode } from 'react'
 import { MemoryRouter, type MemoryRouterProps } from 'react-router'
 
+import { eventsKeys } from '@/modules/events'
+
+import { TEST_EVENT, withPermissions } from './msw/handlers'
+
 /** QueryClient nuevo por test, sin reintentos para que los errores lleguen enseguida. */
 export function createTestQueryClient() {
   return new QueryClient({
@@ -15,15 +19,19 @@ export function createTestQueryClient() {
 }
 
 interface IProvidersOptions {
-  /** Entradas iniciales del `MemoryRouter`. Por defecto `['/']`. */
+  /** Entradas iniciales del `MemoryRouter`. Por defecto, el evento 1: `['/quinceanos/1']`. */
   initialEntries?: MemoryRouterProps['initialEntries']
   queryClient?: QueryClient
 }
 
 function createWrapper({
-  initialEntries = ['/'],
+  initialEntries = ['/quinceanos/1'],
   queryClient = createTestQueryClient(),
 }: IProvidersOptions) {
+  // Las secciones de un evento se montan con él ya cargado (`EventScope`)
+  if (initialEntries[0] === '/quinceanos/1') {
+    queryClient.setQueryData(eventsKeys.detail(TEST_EVENT.id), withPermissions(TEST_EVENT))
+  }
   function Wrapper({ children }: { children: ReactNode }) {
     return (
       <QueryClientProvider client={queryClient}>

@@ -20,7 +20,7 @@ function useApplyMailtrapResponse() {
   const queryClient = useQueryClient()
   return (response: MailtrapConfigResponse) => {
     queryClient.setQueryData(integrationsKeys.mailtrapConfig(), response)
-    return queryClient.invalidateQueries({ queryKey: systemKeys.status() })
+    return queryClient.invalidateQueries({ queryKey: systemKeys.statuses() })
   }
 }
 
@@ -65,7 +65,7 @@ export function useTestMailtrap() {
     onSettled: () =>
       Promise.all([
         queryClient.invalidateQueries({ queryKey: integrationsKeys.mailtrapConfig() }),
-        queryClient.invalidateQueries({ queryKey: systemKeys.status() }),
+        queryClient.invalidateQueries({ queryKey: systemKeys.statuses() }),
       ]),
   })
 }

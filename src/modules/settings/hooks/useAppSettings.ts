@@ -1,9 +1,12 @@
 import { useQuery } from '@tanstack/react-query'
 
+import { useEventId } from '@/modules/events'
+import { formatEventDate, quinceaneraFirstName } from '@/shared/utils/event-info'
+
 import { settingsKeys } from '../constants/settings.keys'
 import { settingsService } from '../services/settings.service'
 import type { ParticipantFieldsConfig, ResponseFieldsConfig } from '../types/settings.schemas'
-import { formatEventDate, formatEventDateTime, quinceaneraFirstName } from '../utils/event-info'
+import { formatEventDateTime } from '../utils/event-info'
 import {
   DEFAULT_PARTICIPANT_FIELDS,
   DEFAULT_RESPONSE_FIELDS,
@@ -12,11 +15,13 @@ import {
 } from '../utils/participant-fields'
 import { isDeadlinePassed, timeZoneLabel } from '../utils/response-deadline'
 
-/** Configuración general del evento (`GET /configuracion/`). */
+/** Configuración general del evento de la URL (`GET /configuracion/`). */
 export function useAppSettings() {
+  const eventId = useEventId()
+
   return useQuery({
-    queryKey: settingsKeys.detail(),
-    queryFn: settingsService.get,
+    queryKey: settingsKeys.detail(eventId),
+    queryFn: () => settingsService.get(eventId),
     staleTime: 5 * 60_000,
   })
 }

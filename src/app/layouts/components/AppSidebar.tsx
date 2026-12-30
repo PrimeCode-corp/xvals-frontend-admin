@@ -1,9 +1,9 @@
-import { CalendarHeart, LogOut, PanelLeftClose, PanelLeftOpen } from 'lucide-react'
+import { LogOut, PanelLeftClose, PanelLeftOpen } from 'lucide-react'
 import { NavLink, useLocation } from 'react-router'
 
 import { selectUser, useAuthSessionStore, useLogout } from '@/modules/auth'
-import { SECURITY_ROUTES, useAccount, usePermissions } from '@/modules/security'
-import { eventTitle, useEventInfo } from '@/modules/settings'
+import { useActiveEvent, useEventPermissions } from '@/modules/events'
+import { SECURITY_ROUTES, useAccount } from '@/modules/security'
 import { type SystemStatus, useSystemStatus } from '@/modules/system'
 import { AppIcon, Wordmark } from '@/shared/components/brand'
 import { InitialsAvatar } from '@/shared/components/initials-avatar'
@@ -23,7 +23,8 @@ import {
 } from '@/shared/components/ui/sidebar'
 
 import { appSidebarStyles as styles } from '../MainLayout.styles'
-import { isNavItemActive, visibleNavGroups } from '../navigation'
+import { isNavItemActive, navItemHref, visibleNavGroups } from '../navigation'
+import { EventSwitcher } from './EventSwitcher'
 import { StatusDot, type StatusLevel } from './StatusDot'
 
 interface ISystemItem {
@@ -49,7 +50,7 @@ function getSystemItems(status: SystemStatus | undefined, apiOnline: boolean): I
     },
     {
       label: 'Correo',
-      // `sandbox: null` (rol cliente): solo se sabe que está configurado.
+      // `sandbox: null` (rol sin detalles del sistema): solo se sabe que está configurado.
       value: !correo?.configured
         ? 'Sin configurar'
         : correo.sandbox == null
@@ -75,8 +76,9 @@ export function AppSidebar() {
   const sessionUser = useAuthSessionStore(selectUser)
   const { data: account } = useAccount()
   const userName = account?.name || sessionUser?.name || ''
-  const { can } = usePermissions()
-  const event = useEventInfo()
+  const { can } = useEventPermissions()
+  const { eventId } = useActiveEvent()
+  const closeOnMobile = () => isMobile && setOpenMobile(false)
 
   return (
     <Sidebar collapsible="icon" className={styles.sidebar} aria-label="Menú principal">
@@ -87,18 +89,9 @@ export function AppSidebar() {
       </SidebarHeader>
 
       <SidebarContent className={styles.content}>
-        <div className={styles.event}>
-          <div className={styles.eventIcon}>
-            <CalendarHeart />
-          </div>
-          <div>
-            <span className={styles.eventName}>{eventTitle(event.firstName)}</span>
-            {/* Sin fecha (evento sin fecha o configuración cargando): la línea no se muestra */}
-            {event.date && <span className={styles.eventDate}>{event.date}</span>}
-          </div>
-        </div>
+        <EventSwitcher onNavigate={closeOnMobile} />
 
-        {visibleNavGroups(can).map((group) => (
+        {visibleNavGroups(can, eventId !== null).map((group) => (
           <SidebarGroup key={group.label} className={styles.group}>
             <SidebarGroupLabel className={styles.groupLabel}>{group.label}</SidebarGroupLabel>
             <SidebarMenu className={styles.menu}>
@@ -112,11 +105,7 @@ export function AppSidebar() {
                       tooltip={item.label}
                       className={styles.menuButton}
                       render={
-                        <NavLink
-                          to={item.to}
-                          end={item.to === '/'}
-                          onClick={() => isMobile && setOpenMobile(false)}
-                        />
+                        <NavLink to={navItemHref(item, eventId)} end onClick={closeOnMobile} />
                       }
                     >
                       <Icon strokeWidth={active ? 2.1 : 1.8} />
@@ -148,7 +137,7 @@ export function AppSidebar() {
             to={SECURITY_ROUTES.PAGE}
             className={styles.user}
             title="Seguridad de la cuenta"
-            onClick={() => isMobile && setOpenMobile(false)}
+            onClick={closeOnMobile}
           >
             <InitialsAvatar name={userName} />
             <span className={styles.userText}>

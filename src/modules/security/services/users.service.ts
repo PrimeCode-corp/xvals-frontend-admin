@@ -2,7 +2,7 @@ import { apiClient } from '@/shared/api-client'
 
 import {
   closeUserSessionsResponseSchema,
-  type CreateUserFormValues,
+  type CreateUserRequest,
   type CreateUserResponse,
   createUserResponseSchema,
   type InvitationResult,
@@ -13,7 +13,7 @@ import {
   type UpdateUserRequest,
 } from '../types/security.schemas'
 
-/** Usuarios del panel. Superadmin ve todos; un administrador, los clientes que creó. */
+/** Usuarios del panel: el backend decide a quiénes ve cada rol. */
 export const usersService = {
   async getUsers(): Promise<ManagedUser[]> {
     const { data } = await apiClient.get<unknown>('/usuarios/')
@@ -21,7 +21,7 @@ export const usersService = {
   },
 
   /** Crea el usuario y le envía la invitación por correo (`invitacion.enviada`). */
-  async createUser(payload: CreateUserFormValues): Promise<CreateUserResponse> {
+  async createUser(payload: CreateUserRequest): Promise<CreateUserResponse> {
     const { data } = await apiClient.post<unknown>('/usuarios/', payload)
     return createUserResponseSchema.parse(data)
   },

@@ -1,23 +1,22 @@
 import type { ReactNode } from 'react'
 
 import { NoAccessPage } from '@/app/pages/no-access'
-import { usePermissions } from '@/modules/security'
+import { type PanelCapability, useEventPermissions } from '@/modules/events'
 import { Spinner } from '@/shared/components/ui/spinner'
-import type { Capability } from '@/shared/permissions'
 
 import { requirePermissionStyles as styles } from './RequirePermission.styles'
 
 interface IRequirePermissionProps {
-  capability: Capability
+  capability: PanelCapability
   children: ReactNode
 }
 
 /**
- * Guard de rutas por rol: sin la capacidad muestra "No tienes acceso" (dentro del layout, con
+ * Guard de rutas, por rol o por los permisos en el evento: sin la capacidad muestra "No tienes acceso" (dentro del layout, con
  * enlace al resumen). Mientras el rol no se conoce espera, para no negar ni mostrar de más.
  */
 export function RequirePermission({ capability, children }: IRequirePermissionProps) {
-  const { can, isPending } = usePermissions()
+  const { can, isPending } = useEventPermissions()
 
   if (isPending) {
     return (

@@ -64,7 +64,8 @@ export interface IParticipantActions {
   canSend: boolean
   /**
    * Nombre completo de la quinceañera (`nombre_quinceanera` de la configuración), para el
-   * recordatorio por WhatsApp Web. Sin él no se ofrece el recordatorio.
+   * recordatorio por WhatsApp Web. En blanco, el mensaje dice "la quinceañera"; `null` (la
+   * configuración no llegó o no lo trae), no se ofrece el recordatorio.
    */
   quinceaneraName: string | null
 }
@@ -101,7 +102,7 @@ export function ParticipantRowActions({
   const hasHistory = (p.total_respuestas ?? 0) > 0
   // Recordatorio a un pendiente por WhatsApp Web: lo envía la persona desde su WhatsApp, sin WABA
   const reminderUrl =
-    canSend && p.estado === 'pendiente' && quinceaneraName?.trim()
+    canSend && p.estado === 'pendiente' && quinceaneraName !== null
       ? buildWhatsAppReminderUrl(p, quinceaneraName)
       : null
 
@@ -216,10 +217,12 @@ export function ParticipantRowActions({
                   <Pencil /> Completar datos
                 </DropdownMenuItem>
               )}
-              <DropdownMenuItem onClick={() => onRequestData(p)}>
-                <Send /> Pedir datos faltantes
-              </DropdownMenuItem>
-              <DropdownMenuSeparator />
+              {canSend && (
+                <DropdownMenuItem onClick={() => onRequestData(p)}>
+                  <Send /> Pedir datos faltantes
+                </DropdownMenuItem>
+              )}
+              {(p.invitacion_bloqueada || canSend) && <DropdownMenuSeparator />}
             </>
           )}
           {!cancelled && p.estado !== 'confirmado' && (

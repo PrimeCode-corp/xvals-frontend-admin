@@ -1,3 +1,4 @@
+import { type EventId, eventParams } from '@/modules/events'
 import { apiClient } from '@/shared/api-client'
 
 import {
@@ -7,13 +8,17 @@ import {
 } from '../types/settings.schemas'
 
 export const settingsService = {
-  async get(): Promise<AppSettings> {
-    const { data } = await apiClient.get<unknown>('/configuracion/')
+  async get(eventId: EventId): Promise<AppSettings> {
+    const { data } = await apiClient.get<unknown>('/configuracion/', {
+      params: eventParams(eventId),
+    })
     return appSettingsSchema.parse(data)
   },
 
-  async update(payload: UpdateAppSettingsRequest): Promise<AppSettings> {
-    const { data } = await apiClient.patch<unknown>('/configuracion/', payload)
+  async update(eventId: EventId, payload: UpdateAppSettingsRequest): Promise<AppSettings> {
+    const { data } = await apiClient.patch<unknown>('/configuracion/', payload, {
+      params: eventParams(eventId),
+    })
     return appSettingsSchema.parse(data)
   },
 }

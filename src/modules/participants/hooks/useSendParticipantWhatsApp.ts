@@ -1,6 +1,8 @@
 import { useMutation } from '@tanstack/react-query'
 import { toast } from 'sonner'
 
+import { useEventId } from '@/modules/events'
+
 import { participantsKeys } from '../constants/participants.keys'
 import { participantsService } from '../services/participants.service'
 import type { Participant } from '../types/participants.schemas'
@@ -9,11 +11,13 @@ import { useInvalidateParticipants } from './useInvalidateParticipants'
 
 /** Envía la invitación oficial (plantilla de Meta) por WhatsApp a un invitado. */
 export function useSendParticipantWhatsApp() {
+  const eventId = useEventId()
   const invalidate = useInvalidateParticipants()
 
   return useMutation({
     mutationKey: participantsKeys.sendWhatsApp(),
-    mutationFn: (participant: Participant) => participantsService.sendWhatsApp(participant.id),
+    mutationFn: (participant: Participant) =>
+      participantsService.sendWhatsApp(eventId, participant.id),
     onSuccess: (_result, participant) => {
       toast.success(`Invitación enviada por WhatsApp a ${participant.nombre_visible}`)
     },

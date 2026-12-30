@@ -23,7 +23,11 @@ export function useCreateUser() {
     mutationKey: securityKeys.createUser(),
     mutationFn: usersService.createUser,
     meta: { skipErrorToast: true },
-    onSuccess: ({ invitacion: _invitacion, ...user }) => upsertUser(queryClient, user),
+    onSuccess: ({ invitacion: _invitacion, ...user }, { evento }) => {
+      upsertUser(queryClient, user)
+      // Con un anfitrión nuevo cambian el evento y lo que se puede hacer en él
+      if (evento !== undefined) void queryClient.invalidateQueries()
+    },
   })
 }
 

@@ -119,7 +119,7 @@ describe('SecurityPage · Mis datos', () => {
     expect(card.getByLabelText('Apellidos')).toHaveValue('Pérez Ruiz')
   })
 
-  it('con dos pasos obligatorio pide a otro administrador cambiar el correo', async () => {
+  it('con dos pasos obligatorio pide a un administrador cambiar el correo', async () => {
     server.use(
       accountHandlerWith({
         dos_pasos: { ...TEST_ACCOUNT.dos_pasos, activo: true, obligatorio: true },
@@ -128,7 +128,7 @@ describe('SecurityPage · Mis datos', () => {
     renderPage()
     const card = await findCard('Mis datos')
 
-    expect(card.getByText(/pide a otro administrador que actualice tu correo/)).toBeInTheDocument()
+    expect(card.getByText(/pide a un administrador que actualice tu correo/)).toBeInTheDocument()
   })
 
   it('marca el correo si ya lo usa otro usuario', async () => {

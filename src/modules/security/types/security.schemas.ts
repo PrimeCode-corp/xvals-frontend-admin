@@ -1,6 +1,6 @@
 import { z } from 'zod'
 
-import { roleSchema } from '@/shared/permissions'
+import { apiRoleSchema, type Role, roleSchema, UNKNOWN_ROLE } from '@/shared/permissions'
 
 // Respuestas de la API (los campos extra se ignoran)
 
@@ -15,6 +15,16 @@ export const twoFactorStatusSchema = z.object({
   destino: z.string().nullable(),
 })
 
+/** Si puede crear un evento y, para un planner, su cupo de eventos. */
+export const eventQuotaSchema = z.object({
+  puede_crear: z.boolean(),
+  /** Por qué no: `limite_eventos`, `anfitrion_con_evento` o `sin_permiso`. */
+  motivo: z.string().nullish(),
+  /** Todos los del planner, activos y archivados. */
+  total: z.number().int().nullish(),
+  limite: z.number().int().nullish(),
+})
+
 export const accountSchema = z.object({
   id: z.coerce.string(),
   username: z.string(),
@@ -26,11 +36,24 @@ export const accountSchema = z.object({
   email: z.union([z.email(), z.literal('')]),
   /** `false` con dos pasos activo: el backend rechaza cualquier cambio de correo. */
   email_editable: z.boolean(),
-  rol: roleSchema,
+  rol: apiRoleSchema,
   fecha_registro: z.string(),
   ultimo_acceso: z.string().nullable(),
   password_cambiada_en: z.string().nullable(),
   dos_pasos: twoFactorStatusSchema,
+  /** Roles que puede dar al crear usuarios. Vacío (o ausente): no gestiona usuarios. */
+  roles_asignables: z
+    .array(apiRoleSchema)
+    .nullish()
+    .transform((roles) => (roles ?? []).filter((role): role is Role => role !== UNKNOWN_ROLE)),
+  /** Puede crear un anfitrión sin quinceaños (él creará el suyo); si no, el evento es obligatorio. */
+  puede_crear_anfitrion_sin_evento: z.boolean().default(false),
+  /** Ve los eventos eliminados y los restaura. */
+  puede_restaurar_eventos: z.boolean().default(false),
+  /** Ausente (backend anterior): no puede crear. */
+  eventos: eventQuotaSchema
+    .nullish()
+    .transform((quota): z.infer<typeof eventQuotaSchema> => quota ?? { puede_crear: false }),
 })
 
 export const changePasswordResponseSchema = z.object({
@@ -114,7 +137,7 @@ export const managedUserSchema = z.object({
   apellidos: z.string(),
   name: z.string(),
   email: z.union([z.email(), z.literal('')]),
-  rol: roleSchema,
+  rol: apiRoleSchema,
   activo: z.boolean(),
   /** `invitado`: aún no creó su contraseña con el enlace del correo. */
   estado: userStatusSchema,
@@ -122,10 +145,15 @@ export const managedUserSchema = z.object({
   ultimo_acceso: z.string().nullable(),
   dos_pasos_activo: z.boolean(),
   creado_por: z.object({ id: z.coerce.string(), name: z.string() }).nullable(),
+  /** Quinceaños de un anfitrión. */
+  evento: z.object({ id: z.number().int(), nombre_quinceanera: z.string() }).nullish(),
   /** Es el usuario con sesión: no puede cambiarse el rol ni desactivarse. */
   es_yo: z.boolean(),
   /** El backend decide si quien mira puede editarlo. */
   puede_editar: z.boolean(),
+  /** También para reactivarlo. */
+  puede_desactivar: z.boolean().default(false),
+  puede_cerrar_sesiones: z.boolean().default(false),
 })
 
 export const managedUsersSchema = z.array(managedUserSchema)
@@ -159,6 +187,8 @@ export const createUserFormSchema = z.object({
   // La invitación llega por correo: es obligatorio.
   email: z.email('Ingresa un correo válido'),
   rol: roleSchema,
+  /** Id del quinceaños de un anfitrión; vacío, ninguno. */
+  evento: z.string(),
 })
 
 export const editUserFormSchema = z.object({
@@ -184,6 +214,8 @@ export type ManagedUser = z.infer<typeof managedUserSchema>
 export type InvitationResult = z.infer<typeof invitationResultSchema>
 export type CreateUserResponse = z.infer<typeof createUserResponseSchema>
 export type CreateUserFormValues = z.infer<typeof createUserFormSchema>
+/** `evento` solo va con el rol `anfitrion`. */
+export type CreateUserRequest = Omit<CreateUserFormValues, 'evento'> & { evento?: number }
 export type EditUserFormValues = z.infer<typeof editUserFormSchema>
 export type ChangeRoleFormValues = z.infer<typeof changeRoleFormSchema>
 /** Cambios de `PATCH /usuarios/{id}/`: datos, rol o activar/desactivar. */

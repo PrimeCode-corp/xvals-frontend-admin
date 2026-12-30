@@ -1,6 +1,6 @@
 import { Send } from 'lucide-react'
 
-import { usePermissions } from '@/modules/security'
+import { LinksUnavailableNotice, useEventPermissions } from '@/modules/events'
 import { PageHeader } from '@/shared/components/page-header'
 
 import { DeliveryHistoryCard } from './components/DeliveryHistoryCard'
@@ -9,7 +9,7 @@ import { deliveriesStyles as styles } from './deliveries.styles'
 
 export function DeliveriesPage() {
   // Cliente: solo el historial (sin envío masivo)
-  const canSend = usePermissions().can('deliveries.send')
+  const canSend = useEventPermissions().can('deliveries.send')
 
   return (
     <section className={styles.page}>
@@ -22,6 +22,7 @@ export function DeliveriesPage() {
             : 'Revisa cada invitación enviada por WhatsApp o correo y su estado.'
         }
       />
+      {canSend && <LinksUnavailableNotice />}
       {canSend && <MassSendCard />}
       <DeliveryHistoryCard />
     </section>

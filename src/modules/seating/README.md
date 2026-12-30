@@ -4,9 +4,9 @@ Mesas del evento: crear las mesas y sentar a cada invitado en una.
 
 ## Rutas
 
-| Ruta     | Página        | Acceso                                               |
-| -------- | ------------- | ---------------------------------------------------- |
-| `/mesas` | `SeatingPage` | `seating.view` (todos); escribir con `seating.write` |
+| Ruta                         | Página        | Acceso                                               |
+| ---------------------------- | ------------- | ---------------------------------------------------- |
+| `/quinceanos/:eventId/mesas` | `SeatingPage` | `seating.view` (todos); escribir con `seating.write` |
 
 ## Reglas
 
@@ -17,6 +17,8 @@ Mesas del evento: crear las mesas y sentar a cada invitado en una.
 - Eliminar una mesa no elimina invitados: quedan sin mesa. Eliminar a un invitado libera su asiento (lo hace el backend).
 
 ## Datos
+
+Todo es del evento de la URL (`useEventId` de `@/modules/events`): cada petición lleva `?evento=<id>` y las query keys, su id.
 
 - **Servidor (TanStack Query):** `seatingService` → `GET/POST /mesas/`, `PATCH/DELETE /mesas/:id/` y `POST /mesas/asignar/ {mesa: id | null, invitado_ids}` (`mesa: null` quita la mesa). Respuestas validadas con `seatingTableSchema`, `assignResultSchema` y `deleteTableResultSchema`.
 - Cada mesa trae su ocupación (`capacidad`, `ocupados`, `disponibles`, `confirmados`). **Quién** está en cada una no viene en `/mesas/`: sale de la lista de invitados (`useParticipants` de `@/modules/participants`, campo `mesa`), agrupada con `groupByTable`.
@@ -31,11 +33,11 @@ Mesas del evento: crear las mesas y sentar a cada invitado en una.
 - "Agregar invitados" (`AssignGuestsDialog`): quienes no tienen mesa, confirmados primero, con búsqueda; opcionalmente también los de otras mesas (se mueven). No deja marcar más invitados que asientos libres.
 - "Nueva mesa" / "Editar mesa" (`TableFormDialog`, RHF + `tableFormSchema`): número (sugiere el siguiente), capacidad (10 por defecto) y nombre opcional.
 - "Invitados sin mesa": lista de quienes pueden asistir y aún no tienen mesa.
-- El rol `cliente` ve todo sin ninguna acción.
+- Sin permiso de escritura en el evento se ve todo sin ninguna acción.
 
 ## Dependencias
 
-`@/modules/participants` (`useParticipants`, `participantsKeys`, `ParticipantStatusBadge`, tipo `Participant`) y `@/modules/security` (`usePermissions`).
+`@/modules/participants` (`useParticipants`, `participantsKeys`, `ParticipantStatusBadge`, tipo `Participant`) y `@/modules/events` (`useEventId`, `useEventPermissions`).
 
 ## API pública (`index.ts`)
 

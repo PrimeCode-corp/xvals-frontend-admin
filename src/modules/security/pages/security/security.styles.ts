@@ -17,6 +17,7 @@ export const securityCardStyles = {
   row: cn('grid gap-5 sm:grid-cols-2'),
   actions: cn('flex flex-wrap items-center justify-end gap-2.5'),
   hint: cn('text-[13px] text-muted-foreground'),
+  userEvent: cn('mt-1 block text-xs text-muted-foreground'),
   strong: cn('font-medium text-foreground'),
   // Datos de solo lectura
   facts: cn('grid gap-x-6 gap-y-3 sm:grid-cols-2'),

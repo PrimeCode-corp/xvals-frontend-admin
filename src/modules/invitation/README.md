@@ -1,12 +1,14 @@
 # Módulo `invitation`
 
-Página pública que abre el invitado con su enlace único: datos del evento y confirmación de asistencia (pases, DNI, fecha de nacimiento, acompañantes, mensaje y consentimiento Ley 29733).
+Vista previa, dentro del panel, de la página del invitado. Los invitados reales entran por el front público (`www.xvals.net`), que usa otra ruta de la API: datos del evento y confirmación de asistencia (pases, DNI, fecha de nacimiento, acompañantes, mensaje y consentimiento Ley 29733).
 
 ## Rutas
 
-| Ruta        | Página           | Acceso                                 |
-| ----------- | ---------------- | -------------------------------------- |
-| `/i/:token` | `InvitationPage` | Pública (con o sin sesión), sin layout |
+| Ruta        | Página           | Acceso                                                                                                                           |
+| ----------- | ---------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| `/i/:token` | `InvitationPage` | Sin layout ni `ProtectedRoute`, pero la API exige sesión: sin ella (401) pide iniciarla. Un invitado de otro evento responde 404 |
+
+Responder desde aquí registra una respuesta real del invitado.
 
 ## Datos
 
@@ -16,4 +18,4 @@ Página pública que abre el invitado con su enlace único: datos del evento y c
 
 ## API pública (`index.ts`)
 
-`InvitationPage`, `useInvitation`, `useRespondInvitation`, `invitationKeys`, `INVITATION_ROUTES`, `buildInvitationUrl` (enlace que usan participants y chat), schemas y tipos.
+`InvitationPage`, `useInvitation`, `useRespondInvitation`, `invitationKeys`, `INVITATION_ROUTES`, schemas y tipos.

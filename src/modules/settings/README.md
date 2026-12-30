@@ -4,11 +4,13 @@ Configuración general del evento: qué datos del participante existen (Activo) 
 
 ## Rutas
 
-| Ruta             | Página         | Acceso                    |
-| ---------------- | -------------- | ------------------------- |
-| `/configuracion` | `SettingsPage` | Con sesión (`MainLayout`) |
+| Ruta                                 | Página         | Acceso                    |
+| ------------------------------------ | -------------- | ------------------------- |
+| `/quinceanos/:eventId/configuracion` | `SettingsPage` | Con sesión (`MainLayout`) |
 
 ## Datos
+
+Todo es del evento de la URL (`useEventId` de `@/modules/events`): cada petición lleva `?evento=<id>` y las query keys, su id.
 
 - **Servidor (TanStack Query):** `settingsService` → `GET/PATCH /configuracion/`: apellido materno y DNI con `<campo>_activo` y `<campo>_obligatorio`; además `faltantes` (participantes que ya confirmaron con datos obligatorios vacíos; lo calcula el backend). Se valida con `appSettingsSchema` (acepta el alias antiguo `solicitar_dni` = `dni_activo`). `correo_obligatorio` y `telefono_obligatorio` ya no tienen efecto: si el backend aún las manda se descartan, y el PATCH de Ajustes no las envía. Hooks: `useAppSettings`, `useUpdateAppSettings`.
 - `useParticipantFields()` devuelve `{ nombres, ap_paterno, ap_materno, dni, correo, telefono }` con `{ active, required }` efectivos (un campo inactivo nunca es obligatorio; nombres y apellido paterno siempre lo son; correo y celular siempre van activos y nunca obligatorios). `required` significa que el invitado no puede confirmar sin el dato (rige su formulario, no el panel). Mientras carga usa `DEFAULT_PARTICIPANT_FIELDS` (los valores por defecto del backend). Lo usan `participants` (formularios, tabla, búsqueda, vista previa e importación) e `invitation` (vía `configuracion` del token).

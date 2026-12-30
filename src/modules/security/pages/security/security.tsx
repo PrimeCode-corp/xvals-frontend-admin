@@ -9,8 +9,8 @@ import { Spinner } from '@/shared/components/ui/spinner'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/shared/components/ui/tabs'
 
 import { useAccount } from '../../hooks/useAccount'
-import { usePermissions } from '../../hooks/usePermissions'
 import { AccountCard } from './components/AccountCard'
+import type { IHostEvent } from './components/CreateUserDialog'
 import { PasswordCard } from './components/PasswordCard'
 import { SessionsCard } from './components/SessionsCard'
 import { TwoFactorCard } from './components/TwoFactorCard'
@@ -19,10 +19,15 @@ import { securityStyles as styles } from './security.styles'
 
 type SecurityTab = 'cuenta' | 'usuarios'
 
-export function SecurityPage() {
+interface ISecurityPageProps {
+  /** Quinceaños sin anfitrión, para crear uno. Los pasa el router: `events` importa este módulo. */
+  hostEvents?: readonly IHostEvent[]
+}
+
+export function SecurityPage({ hostEvents }: ISecurityPageProps) {
   const { data: account, isPending, isError, error, refetch } = useAccount()
-  // Superadmin y administrador gestionan usuarios en una segunda pestaña.
-  const canManageUsers = usePermissions().can('users.manage')
+  // Quien puede dar algún rol gestiona usuarios en una segunda pestaña.
+  const canManageUsers = (account?.roles_asignables.length ?? 0) > 0
   const [tab, setTab] = useState<SecurityTab>('cuenta')
 
   const accountContent = account && (
@@ -72,7 +77,7 @@ export function SecurityPage() {
             </TabsList>
             <TabsContent value="cuenta">{accountContent}</TabsContent>
             <TabsContent value="usuarios">
-              <UsersCard onOpenMyAccount={() => setTab('cuenta')} />
+              <UsersCard onOpenMyAccount={() => setTab('cuenta')} hostEvents={hostEvents} />
             </TabsContent>
           </Tabs>
         ) : (

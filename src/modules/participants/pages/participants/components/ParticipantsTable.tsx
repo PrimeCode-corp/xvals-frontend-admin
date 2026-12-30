@@ -11,7 +11,6 @@ import {
   X,
 } from 'lucide-react'
 
-import { buildInvitationUrl } from '@/modules/invitation'
 import {
   formatFieldNames,
   type ParticipantFieldsConfig,
@@ -177,7 +176,7 @@ export function ParticipantsTable({
             <span className={styles.incompleteCount}>{incompleteCount}</span>
           </Button>
         )}
-        {canWrite && onlyIncomplete && incompleteCount > 0 && (
+        {canWrite && actions.canSend && onlyIncomplete && incompleteCount > 0 && (
           <Button size="sm" onClick={onRequestMissingData}>
             <Send /> Pedir datos faltantes
           </Button>
@@ -341,7 +340,7 @@ function ParticipantRow({
                   // Ctrl/Cmd + clic abre la página del invitado en otra pestaña y la enfoca.
                   // Fuera del evento, el navegador no aplica el Ctrl (que la abriría en segundo plano).
                   if (event.ctrlKey || event.metaKey) {
-                    const url = buildInvitationUrl(p)
+                    const url = p.enlace_invitacion
                     setTimeout(() => window.open(url, '_blank', 'noopener,noreferrer'))
                   } else {
                     actions.onCopyLink(p)

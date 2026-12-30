@@ -1,6 +1,8 @@
 import { useMutation } from '@tanstack/react-query'
 import { toast } from 'sonner'
 
+import { useEventId } from '@/modules/events'
+
 import { participantsKeys } from '../constants/participants.keys'
 import { participantsService } from '../services/participants.service'
 import type { NoticeChannel, Participant } from '../types/participants.schemas'
@@ -15,12 +17,13 @@ interface ICancelInvitationVariables {
 
 /** Cancela la invitación (anula su enlace) y, si se pide, avisa al invitado. */
 export function useCancelInvitation() {
+  const eventId = useEventId()
   const invalidate = useInvalidateParticipants()
 
   return useMutation({
     mutationKey: participantsKeys.cancelInvitation(),
     mutationFn: ({ participant, noticeChannel }: ICancelInvitationVariables) =>
-      participantsService.cancelInvitation(participant.id, noticeChannel),
+      participantsService.cancelInvitation(eventId, participant.id, noticeChannel),
     onSuccess: ({ aviso }, { participant }) => {
       const done = `Invitación de "${participant.nombre_visible}" cancelada`
       if (aviso) toastWithNotice(done, aviso)

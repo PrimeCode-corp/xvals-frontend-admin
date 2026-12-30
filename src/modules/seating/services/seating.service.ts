@@ -1,3 +1,4 @@
+import { type EventId, eventParams } from '@/modules/events'
 import { apiClient } from '@/shared/api-client'
 
 import {
@@ -15,24 +16,30 @@ import {
 /** Mesas del evento. Quién está en cada una sale de la lista de invitados (`mesa`). */
 export const seatingService = {
   /** Todas las mesas, por número, con su ocupación. */
-  async listTables(): Promise<SeatingTable[]> {
-    const { data } = await apiClient.get<unknown>('/mesas/')
+  async listTables(eventId: EventId): Promise<SeatingTable[]> {
+    const { data } = await apiClient.get<unknown>('/mesas/', { params: eventParams(eventId) })
     return seatingTableListSchema.parse(data)
   },
 
-  async createTable(payload: TableFormValues): Promise<SeatingTable> {
-    const { data } = await apiClient.post<unknown>('/mesas/', payload)
+  async createTable(eventId: EventId, payload: TableFormValues): Promise<SeatingTable> {
+    const { data } = await apiClient.post<unknown>('/mesas/', payload, {
+      params: eventParams(eventId),
+    })
     return seatingTableSchema.parse(data)
   },
 
-  async updateTable({ id, changes }: IUpdateTableRequest): Promise<SeatingTable> {
-    const { data } = await apiClient.patch<unknown>(`/mesas/${id}/`, changes)
+  async updateTable(eventId: EventId, { id, changes }: IUpdateTableRequest): Promise<SeatingTable> {
+    const { data } = await apiClient.patch<unknown>(`/mesas/${id}/`, changes, {
+      params: eventParams(eventId),
+    })
     return seatingTableSchema.parse(data)
   },
 
   /** Elimina la mesa; sus invitados quedan sin mesa. Devuelve cuántos. */
-  async deleteTable(id: number): Promise<number> {
-    const { data } = await apiClient.delete<unknown>(`/mesas/${id}/`)
+  async deleteTable(eventId: EventId, id: number): Promise<number> {
+    const { data } = await apiClient.delete<unknown>(`/mesas/${id}/`, {
+      params: eventParams(eventId),
+    })
     return deleteTableResultSchema.parse(data).liberados
   },
 
@@ -40,11 +47,18 @@ export const seatingService = {
    * Sienta a los invitados en la mesa o, con `tableId: null`, les quita la mesa. Todo o nada: si
    * no caben, el backend responde 409 `mesa_llena` y no sienta a ninguno.
    */
-  async assign({ tableId, participantIds }: IAssignRequest): Promise<AssignResult> {
-    const { data } = await apiClient.post<unknown>('/mesas/asignar/', {
-      mesa: tableId,
-      invitado_ids: participantIds,
-    })
+  async assign(
+    eventId: EventId,
+    { tableId, participantIds }: IAssignRequest,
+  ): Promise<AssignResult> {
+    const { data } = await apiClient.post<unknown>(
+      '/mesas/asignar/',
+      {
+        mesa: tableId,
+        invitado_ids: participantIds,
+      },
+      { params: eventParams(eventId) },
+    )
     return assignResultSchema.parse(data)
   },
 }

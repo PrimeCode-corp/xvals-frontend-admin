@@ -1,3 +1,4 @@
+import type { EventId } from '@/modules/events'
 import { getErrorMessage } from '@/shared/api-client'
 
 import { participantsService } from '../services/participants.service'
@@ -29,6 +30,7 @@ export interface IDeleteInBatchesResult extends DeleteManyResult {
  * otra, se detiene y devuelve lo ya hecho.
  */
 export async function deleteInBatches(
+  eventId: EventId,
   ids: number[],
   noticeChannel: NoticeChannel,
 ): Promise<IDeleteInBatchesResult> {
@@ -38,6 +40,7 @@ export async function deleteInBatches(
   for (let start = 0; start < ids.length; start += BATCH_SIZE) {
     try {
       const batch = await participantsService.removeMany(
+        eventId,
         ids.slice(start, start + BATCH_SIZE),
         noticeChannel,
       )

@@ -26,6 +26,56 @@ describe('InvitationPage', () => {
     expect(await screen.findByText('Invitación no encontrada')).toBeInTheDocument()
   })
 
+  it('sin sesión (401), pide iniciar sesión', async () => {
+    server.use(
+      http.get(`${env.VITE_API_URL}/invitados/token/:token/`, () =>
+        HttpResponse.json(
+          { detail: 'Las credenciales de autenticación no se proveyeron.' },
+          { status: 401 },
+        ),
+      ),
+    )
+    renderInvitation('tok-ana')
+
+    expect(await screen.findByText('Inicia sesión para ver esta vista previa')).toBeInTheDocument()
+    expect(screen.queryByText('Invitación no encontrada')).not.toBeInTheDocument()
+  })
+
+  it('si el evento ya pasó, explica que la invitación expiró', async () => {
+    server.use(
+      http.get(`${env.VITE_API_URL}/invitados/token/:token/`, () =>
+        HttpResponse.json(
+          { error: 'La invitación venció.', motivo: 'invitacion_expirada' },
+          { status: 410 },
+        ),
+      ),
+    )
+    renderInvitation('tok-ana')
+
+    expect(await screen.findByText('Esta invitación ya expiró')).toBeInTheDocument()
+    expect(screen.queryByText('Invitación no encontrada')).not.toBeInTheDocument()
+  })
+
+  it.each([null, '', 'la quinceañera'])(
+    'sin el nombre de la quinceañera (%j), usa un texto neutro',
+    async (nombre) => {
+      server.use(
+        http.get(`${env.VITE_API_URL}/invitados/token/:token/`, () =>
+          HttpResponse.json({
+            ...TEST_INVITATION,
+            evento: { ...TEST_INVITATION.evento, nombre_quinceanera: nombre },
+          }),
+        ),
+      )
+      renderInvitation('tok-ana')
+
+      expect(
+        await screen.findByRole('heading', { level: 1, name: 'La quinceañera' }),
+      ).toBeInTheDocument()
+      expect(screen.getByRole('img', { name: 'XV de la quinceañera' })).toBeInTheDocument()
+    },
+  )
+
   it('pide el DNI de los acompañantes solo si el panel lo solicita', async () => {
     renderInvitation('tok-ana')
     await screen.findByRole('heading', { name: '¡Hola, Ana Torres!' })

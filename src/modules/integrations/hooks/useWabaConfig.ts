@@ -26,7 +26,7 @@ export function useSaveWabaConfig() {
       if (config) queryClient.setQueryData(integrationsKeys.wabaConfig(), config)
       return Promise.all([
         queryClient.invalidateQueries({ queryKey: integrationsKeys.wabaConfig() }),
-        queryClient.invalidateQueries({ queryKey: systemKeys.status() }),
+        queryClient.invalidateQueries({ queryKey: systemKeys.statuses() }),
       ])
     },
   })
@@ -45,7 +45,7 @@ export function useTestWaba() {
     onSettled: () =>
       Promise.all([
         queryClient.invalidateQueries({ queryKey: integrationsKeys.wabaConfig() }),
-        queryClient.invalidateQueries({ queryKey: systemKeys.status() }),
+        queryClient.invalidateQueries({ queryKey: systemKeys.statuses() }),
       ]),
   })
 }

@@ -2,7 +2,7 @@ import { Menu, RefreshCw } from 'lucide-react'
 import { useLocation } from 'react-router'
 
 import { AssistantLauncher } from '@/modules/assistant'
-import { usePermissions } from '@/modules/security'
+import { useActiveEvent, useEventPermissions } from '@/modules/events'
 import { useSystemStatus } from '@/modules/system'
 import {
   Breadcrumb,
@@ -24,7 +24,8 @@ export function AppTopbar() {
   const { toggleSidebar } = useSidebar()
   const { apiOnline, isFetching, refetch } = useSystemStatus()
   const current = findCurrentNav(pathname)
-  const { can } = usePermissions()
+  const { can } = useEventPermissions()
+  const { eventId } = useActiveEvent()
 
   return (
     <header className={styles.root}>
@@ -50,7 +51,8 @@ export function AppTopbar() {
         </Breadcrumb>
       )}
 
-      {can('assistant.use') && <AssistantLauncher />}
+      {/* key: la conversación es sobre un evento; al cambiarlo empieza otra */}
+      {can('assistant.use') && eventId !== null && <AssistantLauncher key={eventId} />}
 
       <div className={styles.right}>
         <span

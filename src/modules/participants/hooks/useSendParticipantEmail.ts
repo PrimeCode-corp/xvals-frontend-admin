@@ -1,6 +1,8 @@
 import { useMutation } from '@tanstack/react-query'
 import { toast } from 'sonner'
 
+import { useEventId } from '@/modules/events'
+
 import { participantsKeys } from '../constants/participants.keys'
 import { participantsService } from '../services/participants.service'
 import type { Participant } from '../types/participants.schemas'
@@ -9,11 +11,13 @@ import { useInvalidateParticipants } from './useInvalidateParticipants'
 
 /** Envía la invitación por correo (Mailtrap) a un invitado. */
 export function useSendParticipantEmail() {
+  const eventId = useEventId()
   const invalidate = useInvalidateParticipants()
 
   return useMutation({
     mutationKey: participantsKeys.sendEmail(),
-    mutationFn: (participant: Participant) => participantsService.sendEmail(participant.id),
+    mutationFn: (participant: Participant) =>
+      participantsService.sendEmail(eventId, participant.id),
     onSuccess: (result, participant) => {
       toast.success(
         `Correo enviado a ${participant.nombre_visible}${result.sandbox ? ' (Mailtrap Sandbox)' : ''}`,

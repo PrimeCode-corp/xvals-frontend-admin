@@ -32,12 +32,7 @@ export {
   toPanelFields,
   toParticipantFields,
 } from './utils/participant-fields'
-export {
-  eventTitle,
-  formatEventDate,
-  formatEventDateTime,
-  quinceaneraFirstName,
-} from './utils/event-info'
+export { formatEventDateTime } from './utils/event-info'
 
 // Schemas y tipos
 export {

@@ -3,8 +3,7 @@ import { useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router'
 import { toast } from 'sonner'
 
-import { buildInvitationUrl } from '@/modules/invitation'
-import { usePermissions } from '@/modules/security'
+import { LinksUnavailableNotice, useEventPermissions } from '@/modules/events'
 import { useAppSettings, useResponseDeadline } from '@/modules/settings'
 import { Callout } from '@/shared/components/callout'
 import { PageHeader } from '@/shared/components/page-header'
@@ -50,7 +49,7 @@ export function ParticipantsPage() {
   const sendEmail = useSendParticipantEmail()
   const setOnlyIncomplete = useParticipantsFiltersStore(selectSetOnlyIncomplete)
   // Cliente: solo lectura (sin escribir, enviar ni exportar)
-  const { can } = usePermissions()
+  const { can } = useEventPermissions()
   const canWrite = can('participants.write')
   const canSend = can('deliveries.send')
   const canExport = can('participants.export')
@@ -101,7 +100,7 @@ export function ParticipantsPage() {
   const summary = summarizeParticipants(participants)
 
   const copyLink = async (p: Participant) => {
-    const url = buildInvitationUrl(p)
+    const url = p.enlace_invitacion
     const copied = await copyToClipboard(url)
     toast.info(copied ? 'Enlace de invitación copiado' : url)
   }
@@ -153,9 +152,11 @@ export function ParticipantsPage() {
         icon={Users}
         title="Participantes"
         description={
-          canWrite
+          canWrite && canSend
             ? 'Registra invitados, revisa sus confirmaciones y envíales la invitación por WhatsApp o correo.'
-            : 'Revisa la lista de invitados, sus confirmaciones y el estado de sus invitaciones.'
+            : canWrite
+              ? 'Registra invitados y revisa sus confirmaciones y el estado de sus invitaciones.'
+              : 'Revisa la lista de invitados, sus confirmaciones y el estado de sus invitaciones.'
         }
         actions={
           <>
@@ -181,6 +182,8 @@ export function ParticipantsPage() {
           </>
         }
       />
+
+      {canSend && <LinksUnavailableNotice />}
 
       {/* Informativo: el plazo solo cierra el enlace público, no limita nada del panel */}
       {deadline.closed && (

@@ -85,6 +85,46 @@ describe('ParticipantsPage · cliente (solo lectura)', () => {
   })
 })
 
+describe('ParticipantsPage · anfitrión (escribe, pero no envía)', () => {
+  it('registra, importa, exporta y edita, sin nada que mande un mensaje al invitado', async () => {
+    const [ana, bruno] = TEST_PARTICIPANTS
+    server.use(
+      participantsHandlerWith([
+        { ...ana, datos_faltantes: ['dni'], invitacion_bloqueada: false },
+        bruno,
+      ]),
+    )
+    loginAs('anfitrion')
+    const { user } = await renderPage()
+
+    for (const name of ['Nuevo participante', 'Importar Excel', /Exportar Excel/]) {
+      expect(screen.getByRole('button', { name })).toBeInTheDocument()
+    }
+    for (const name of [
+      /^Vista previa de/,
+      /^Enviar invitación por/,
+      /^Recordar por WhatsApp/,
+      /^Copiar enlace de invitación/,
+    ]) {
+      expect(screen.queryAllByRole('button', { name })).toHaveLength(0)
+    }
+
+    // Pedir datos también manda un mensaje: ni en la barra ni en el menú de la fila
+    await user.click(screen.getByRole('button', { name: /Datos incompletos/ }))
+    expect(screen.queryByRole('button', { name: 'Pedir datos faltantes' })).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Más acciones para Ana Torres' }))
+    expect(await screen.findByRole('menuitem', { name: 'Cancelar invitación' })).toBeInTheDocument()
+    expect(
+      screen.queryByRole('menuitem', { name: 'Pedir datos faltantes' }),
+    ).not.toBeInTheDocument()
+
+    // Cancelar sigue disponible, sin la opción de avisar
+    await user.click(screen.getByRole('menuitem', { name: 'Cancelar invitación' }))
+    expect(await screen.findByRole('alertdialog')).toBeInTheDocument()
+    expect(screen.queryByText('Avisar al invitado')).not.toBeInTheDocument()
+  })
+})
+
 describe('ParticipantsPage', () => {
   it('lista los invitados con su estado', async () => {
     await renderPage()
@@ -1515,6 +1555,19 @@ describe('ParticipantsPage · recordatorio por WhatsApp Web', () => {
     expect(screen.queryAllByLabelText(/^Recordar por WhatsApp a/)).toHaveLength(0)
   })
 
+  it.each(['', '   ', 'la quinceañera'])(
+    'con el nombre de la quinceañera sin definir (%j), usa el texto neutro completo',
+    async (nombre) => {
+      server.use(settingsHandlerWith({ nombre_quinceanera: nombre }))
+      await renderPage()
+
+      const link = await screen.findByLabelText('Recordar por WhatsApp a Bruno Díaz')
+      expect(new URL(link.getAttribute('href')!).searchParams.get('text')).toContain(
+        'Para el XV años de la quinceañera. Por el momento',
+      )
+    },
+  )
+
   it('no lo ofrece si la configuración no trae el nombre de la quinceañera', async () => {
     // Sin DNI activo: el "Sin notas" de Ana desaparece cuando llega la configuración
     server.use(settingsHandlerWith({ nombre_quinceanera: null, dni_activo: false }))
@@ -1553,10 +1606,24 @@ describe('ParticipantsPage · vista previa del evento', () => {
     ).toBeInTheDocument()
 
     server.use(settingsHandlerWith({ nombre_quinceanera: null }))
-    await act(() => queryClient.invalidateQueries({ queryKey: settingsKeys.detail() }))
+    await act(() => queryClient.invalidateQueries({ queryKey: settingsKeys.detail(1) }))
 
     expect(await within(dialog).findByText('XV años · Invitación oficial')).toBeInTheDocument()
     expect(within(dialog).getByText('Invitación oficial — XV años')).toBeInTheDocument()
     expect(within(dialog).queryByText(/Valentina|Amanda/)).not.toBeInTheDocument()
+  })
+
+  it.each([
+    ['superadmin', 1],
+    ['administrador', 0],
+    ['planner', 0],
+  ] as const)('como %s, la plantilla configurada se muestra %i veces', async (role, times) => {
+    loginAs(role)
+    const { user } = await renderPage()
+
+    await user.click(await screen.findByRole('button', { name: 'Vista previa de Bruno Díaz' }))
+    const dialog = await screen.findByRole('dialog')
+    expect(within(dialog).getByText(/Confirma aquí/)).toBeInTheDocument()
+    expect(within(dialog).queryAllByText('Plantilla activa')).toHaveLength(times)
   })
 })

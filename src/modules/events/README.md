@@ -1,0 +1,65 @@
+# Módulo `events`
+
+Los quinceaños: listarlos, crearlos, editarlos, archivarlos o reabrirlos, eliminarlos y restaurarlos. También define cuál es el **evento activo**, del que dependen casi todas las páginas.
+
+## Rutas
+
+| Ruta                             | Página       | Acceso                                                        |
+| -------------------------------- | ------------ | ------------------------------------------------------------- |
+| `/quinceanos`                    | `EventsPage` | `events.view`; acciones según `permisos`                      |
+| `/quinceanos/:eventId/<sección>` | (otras)      | Cada sección es la página de su módulo, montada por el router |
+
+`/` y las rutas anteriores sin evento (`/participantes`, `/mesas`…) siguen funcionando: `ActiveEventRedirect` (`src/app/router/`) las lleva a la misma sección del evento activo o, si no hay, a la lista.
+
+## Evento activo
+
+- **Manda la URL.** Dentro de `/quinceanos/:eventId/…`, `useEventId()` da el id, y los demás módulos lo pasan a sus servicios (`?evento=<id>`, con `eventParams`) y a sus query keys. Dos pestañas pueden trabajar con eventos distintos.
+- **Fuera de un evento** (Seguridad, Integraciones, la lista), `useActiveEvent()` usa el último abierto si todavía es visible, o el único que hay. Con varios y ninguno abierto antes es `null`: no se elige por el usuario, y el menú oculta las secciones del evento.
+- `EventScope` (`src/app/router/`) envuelve las secciones: explica un evento ajeno o inexistente (404), recuerda el abierto y, al cambiar de evento, limpia filtros, búsquedas, la conversación del chat y el estado de la página.
+- El selector del menú lateral (`EventSwitcher`, `src/app/layouts/components/`) cambia de evento sin salir de la sección.
+- Para enlazar a otra sección del mismo evento, `useEventHref()`: `href('/envios')`.
+
+## Un servicio nuevo que dependa del evento
+
+1. Su primer parámetro es `eventId: EventId` y la petición lleva `params: eventParams(eventId)`, siempre en la URL, también en POST y PATCH.
+2. La query key incluye `eventId`.
+3. El hook lo toma de `useEventId()`.
+
+Sin `?evento=`, el backend responde 400 `evento_requerido` a quien ve varios.
+
+## Datos
+
+- **Servidor (TanStack Query):** `eventsService` → `GET/POST /eventos/` y `GET/PATCH/DELETE /eventos/:id/`. Hooks: `useEvents`, `useEvent` (parte de la lista si ya cargó), `useCreateEvent`, `useUpdateEvent` (también `estado`; refresca todo el panel, porque el nombre y la fecha salen en la configuración) y `useDeleteEvent`.
+- **Store:** `useEventsLastEventStore` guarda solo el id del último evento abierto (`localStorage`, clave `events-storage`).
+- **Errores** (`EVENT_ERROR_REASONS`): 409 `limite_eventos` se explica en el formulario. Al restaurar, `limite_eventos`, `planner_no_disponible`, `anfitrion_con_evento` y `anfitrion_no_disponible` dejan elegir a otra persona o a nadie.
+- `planner` y `anfitrion` se leen así y se escriben con `planner_id` y `anfitrion_id` (`AssignPeopleDialog`, `UnlinkHostDialog`).
+- `invitacion_expirada`: pasó la fecha y los enlaces de los invitados ya no abren. No depende de `estado`.
+- El estado `finalizado` se muestra como "Archivado". Es una etiqueta para ordenar: se pone y se quita a mano, no bloquea la edición ni libera cupo.
+- El cupo del planner (`cuenta.eventos.total` de `limite`) cuenta todos sus eventos, activos y archivados.
+
+## Eliminar y restaurar
+
+- El borrado es recuperable y no depende de si tiene datos. `DeleteEventDialog` explica qué deja de funcionar y, con invitados, exige escribir el nombre.
+- Con `cuenta.puede_restaurar_eventos`, la página muestra la vista "Eliminados" (`DeletedEvents`, `useDeletedEvents` → `GET /eventos/eliminados/`; `useRestoreEvent` → `POST /eventos/:id/restaurar/`). Restaurar devuelve el evento a quienes lo tenían.
+
+## Enlaces de los invitados
+
+- Los arma solo el backend: cada invitado trae `enlace_invitacion`. El formato (con o sin `uuid_publico`) depende del evento y el panel no lo interpreta.
+- `enlace_disponible: false` (ausente equivale a `true`): todavía no hay un sitio que los abra. Lo avisan la tarjeta y `LinksUnavailableNotice`, en Participantes, Chat y Envíos. No bloquea los envíos: si el backend los rechazara (409 `enlace_no_disponible`), el error sale en el toast.
+
+## Permisos
+
+Los calcula el backend para el usuario con sesión, en cada evento (`evento.permisos`). Uno que no llega no está concedido.
+
+- `useEventPermissions().can(...)` los traduce a capacidades (`EVENT_CAPABILITIES`: `participants.write` → `gestionar_invitados`, `deliveries.send` → `enviar`…) y responde también las globales del rol. Fuera de la lista de quinceaños es la única forma de consultarlos: no dupliques las reglas del backend.
+- La tarjeta de cada evento lee `permisos` directamente: editar y archivar, eliminar, crear anfitrión, asignar responsables y desvincular al anfitrión.
+- Crear otro evento y el cupo del planner vienen en la cuenta (`eventos`), que se refresca tras crear, archivar, reabrir, eliminar o restaurar.
+- `EventScope` espera a que cargue el evento: dentro de una sección los permisos ya se conocen.
+
+## Dependencias
+
+`@/modules/security` (`usePermissions`, `useAccount`, `useUsers`, `CreateUserDialog`). `settings`, `system`, `participants` y los demás módulos del evento importan este: aquí no se importan, para no crear un ciclo entre barrels.
+
+## API pública (`index.ts`)
+
+`EventsPage`, `useEventId`, `useActiveEvent`, `useEventHref`, `useEventPermissions` (+ `PanelCapability`), `useEvents`, `useEvent`, `useEventsLastEventStore`, `eventParams`, `eventPath`, `eventSection`, `eventIdFromPath`, `isEventError`, `isEventNotFound`, `EVENT_ERROR_REASONS`, `eventsKeys`, `EVENTS_ROUTES`, `eventSchema` y los tipos `EventId`, `EventPermissions`, `EventStatus` y `QuinceEvent`.

@@ -6,7 +6,7 @@ export { useInvitation, useRespondInvitation } from './hooks/useInvitation'
 
 // Constants
 export { invitationKeys } from './constants/invitation.keys'
-export { buildInvitationUrl, INVITATION_ROUTES } from './constants/invitation.routes'
+export { INVITATION_ROUTES } from './constants/invitation.routes'
 
 // Schemas y tipos
 export { invitationSchema, invitationFormSchema } from './types/invitation.schemas'

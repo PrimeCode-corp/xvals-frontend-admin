@@ -88,6 +88,74 @@ describe('Seguridad · Usuarios (superadministrador)', () => {
     expect(await screen.findByText('Nuevo Usuario')).toBeInTheDocument()
   })
 
+  it('muestra los roles nuevos y uno desconocido sin romper la lista ni ofrecer el desconocido', async () => {
+    const [ana, carlos, lucia, mario] = TEST_MANAGED_USERS
+    const extra = { ...mario, id: '5', username: 'eva', name: 'Eva Soto', rol: 'supervisor' }
+    server.use(
+      http.get(apiUrl('/usuarios/'), () =>
+        HttpResponse.json([
+          ana,
+          carlos,
+          { ...lucia, rol: 'planner' },
+          { ...mario, rol: 'anfitrion' },
+          extra,
+        ]),
+      ),
+    )
+    const { user, table } = await renderUsersTab()
+
+    expect(table.getByText('Planner')).toBeInTheDocument()
+    expect(table.getByText('Anfitrión')).toBeInTheDocument()
+    expect(table.getByText('Rol desconocido')).toBeInTheDocument()
+
+    // Con un rol desconocido no se ofrece cambiarlo
+    await openActions(user, 'Eva Soto')
+    expect(screen.queryByRole('menuitem', { name: 'Cambiar rol' })).not.toBeInTheDocument()
+    await user.keyboard('{Escape}')
+
+    // Se ofrecen los roles que manda la cuenta, con el actual seleccionado
+    await openActions(user, 'Lucía Gómez')
+    await user.click(screen.getByRole('menuitem', { name: 'Cambiar rol' }))
+    const dialog = within(await screen.findByRole('alertdialog'))
+    expect(dialog.getByLabelText('Rol')).toHaveDisplayValue('Planner')
+    expect(dialog.getAllByRole('option').map((o) => o.textContent)).toEqual([
+      'Superadministrador',
+      'Administrador',
+      'Planner',
+      'Anfitrión',
+    ])
+    expect(dialog.getByRole('button', { name: 'Cambiar rol' })).toBeDisabled()
+  })
+
+  it('a un cliente se le puede cambiar el rol, pero el suyo ya no se ofrece a otros', async () => {
+    const { user } = await renderUsersTab()
+
+    await openActions(user, 'Lucía Gómez')
+    await user.click(screen.getByRole('menuitem', { name: 'Cambiar rol' }))
+    const dialog = within(await screen.findByRole('alertdialog'))
+    expect(dialog.getByLabelText('Rol')).toHaveDisplayValue('Cliente')
+    await user.selectOptions(dialog.getByLabelText('Rol'), 'Anfitrión')
+    await user.click(dialog.getByRole('button', { name: 'Cambiar rol' }))
+    expect(await screen.findByText('Lucía Gómez ahora es Anfitrión.')).toBeInTheDocument()
+  })
+
+  it('al crear, ofrece los roles que manda la cuenta; el quinceaños, solo al anfitrión', async () => {
+    const { user } = await renderUsersTab()
+
+    await user.click(screen.getByRole('button', { name: 'Nuevo usuario' }))
+    const dialog = within(await screen.findByRole('dialog'))
+    const roles = within(dialog.getByLabelText('Rol')).getAllByRole('option')
+    expect(roles.map((o) => o.textContent)).toEqual([
+      'Superadministrador',
+      'Administrador',
+      'Planner',
+      'Anfitrión',
+    ])
+    expect(dialog.getByLabelText('Quinceaños')).toHaveDisplayValue('Ninguno: creará el suyo')
+    await user.selectOptions(dialog.getByLabelText('Rol'), 'Planner')
+    expect(dialog.queryByLabelText('Quinceaños')).not.toBeInTheDocument()
+  })
+
   it('valida en el cliente y marca el campo que rechaza el backend', async () => {
     const { user } = await renderUsersTab()
 
@@ -163,12 +231,12 @@ describe('Seguridad · Usuarios (superadministrador)', () => {
     const dialog = within(await screen.findByRole('alertdialog'))
     expect(dialog.getByText(/se cerrarán sus sesiones/)).toBeInTheDocument()
     expect(dialog.getByRole('button', { name: 'Cambiar rol' })).toBeDisabled()
-    await user.selectOptions(dialog.getByLabelText('Rol'), 'Cliente')
+    await user.selectOptions(dialog.getByLabelText('Rol'), 'Planner')
     await user.click(dialog.getByRole('button', { name: 'Cambiar rol' }))
 
-    expect(await screen.findByText('Carlos Ruiz ahora es Cliente.')).toBeInTheDocument()
+    expect(await screen.findByText('Carlos Ruiz ahora es Planner.')).toBeInTheDocument()
     const row = table.getByText('Carlos Ruiz').closest('tr') as HTMLElement
-    expect(within(row).getByText('Cliente')).toBeInTheDocument()
+    expect(within(row).getByText('Planner')).toBeInTheDocument()
   })
 
   it('desactiva tras confirmar y luego permite reactivar', async () => {
@@ -226,21 +294,100 @@ describe('Seguridad · Usuarios (superadministrador)', () => {
 })
 
 describe('Seguridad · Usuarios (administrador)', () => {
-  it('crea solo clientes: sin selector de rol ni columna "Creado por"', async () => {
+  it('crea planners y anfitriones, sin cambiar roles ni ver quién creó a cada uno', async () => {
     const { user, table } = await renderUsersTab('administrador')
 
     expect(table.queryByRole('columnheader', { name: 'Creado por' })).not.toBeInTheDocument()
 
     const dialog = await fillNewUser(user, { username: 'nuevo', email: 'nuevo@example.com' })
-    expect(dialog.queryByLabelText('Rol')).not.toBeInTheDocument()
-    expect(dialog.getByText(/Será un usuario Cliente/)).toBeInTheDocument()
+    const roles = within(dialog.getByLabelText('Rol')).getAllByRole('option')
+    expect(roles.map((o) => o.textContent)).toEqual(['Planner', 'Anfitrión'])
+    // Un anfitrión sin quinceaños: creará el suyo
     await user.click(dialog.getByRole('button', { name: 'Crear e invitar' }))
     expect(await screen.findByText('Creamos el usuario nuevo.')).toBeInTheDocument()
     const row = (await screen.findByText('Nuevo Usuario')).closest('tr') as HTMLElement
-    expect(within(row).getByText('Cliente')).toBeInTheDocument()
+    expect(within(row).getByText('Anfitrión')).toBeInTheDocument()
 
     await openActions(user, 'Carlos Ruiz')
     expect(screen.queryByRole('menuitem', { name: 'Cambiar rol' })).not.toBeInTheDocument()
+    expect(screen.getByRole('menuitem', { name: 'Desactivar' })).toBeInTheDocument()
+  })
+})
+
+describe('Seguridad · Usuarios (permisos de cada usuario)', () => {
+  it('cada acción sigue su propio permiso; sin los nuevos (backend anterior), no se ofrecen', async () => {
+    const [, carlos, lucia, mario] = TEST_MANAGED_USERS
+    const { puede_desactivar: _d, puede_cerrar_sesiones: _c, ...oldLucia } = lucia
+    server.use(
+      http.get(apiUrl('/usuarios/'), () =>
+        HttpResponse.json([
+          { ...carlos, puede_editar: false, puede_desactivar: false },
+          oldLucia,
+          { ...mario, puede_editar: false },
+        ]),
+      ),
+    )
+    const { user } = await renderUsersTab()
+    const actionsOf = async (name: string) => {
+      await openActions(user, name)
+      const items = screen.getAllByRole('menuitem').map((item) => item.textContent?.trim())
+      await user.keyboard('{Escape}')
+      return items
+    }
+
+    expect(await actionsOf('Carlos Ruiz')).toEqual(['Cerrar sus sesiones'])
+    expect(await actionsOf('Lucía Gómez')).toEqual([
+      'Editar datos',
+      'Cambiar rol',
+      'Reenviar invitación',
+    ])
+    expect(await actionsOf('Mario Vega')).toEqual(['Reactivar'])
+  })
+})
+
+describe('Seguridad · Usuarios (planner)', () => {
+  it('corrige datos y reenvía la invitación, sin desactivar ni cerrar sesiones', async () => {
+    const [, carlos, lucia] = TEST_MANAGED_USERS
+    server.use(
+      http.get(apiUrl('/usuarios/'), () =>
+        HttpResponse.json([
+          {
+            ...carlos,
+            rol: 'anfitrion',
+            puede_editar: false,
+            puede_desactivar: false,
+            puede_cerrar_sesiones: false,
+          },
+          {
+            ...lucia,
+            rol: 'anfitrion',
+            puede_desactivar: false,
+            puede_cerrar_sesiones: false,
+            evento: { id: 1, nombre_quinceanera: 'Amanda Claribel' },
+          },
+        ]),
+      ),
+    )
+    const { user, table } = await renderUsersTab('planner')
+
+    expect(table.getByText('Quinceaños de Amanda Claribel')).toBeInTheDocument()
+    expect(
+      table.queryByRole('button', { name: 'Acciones para Carlos Ruiz' }),
+    ).not.toBeInTheDocument()
+    await openActions(user, 'Lucía Gómez')
+    expect(screen.getAllByRole('menuitem').map((item) => item.textContent?.trim())).toEqual([
+      'Editar datos',
+      'Reenviar invitación',
+    ])
+  })
+
+  it('sin un quinceaños libre, no puede crear un anfitrión y se le explica', async () => {
+    const { user } = await renderUsersTab('planner')
+    await user.click(screen.getByRole('button', { name: 'Nuevo usuario' }))
+    const dialog = within(await screen.findByRole('dialog'))
+
+    expect(dialog.getByText(/No tienes un quinceaños sin anfitrión/)).toBeInTheDocument()
+    expect(dialog.getByRole('button', { name: 'Crear e invitar' })).toBeDisabled()
   })
 })
 

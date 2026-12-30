@@ -1,6 +1,7 @@
 import { useMutation } from '@tanstack/react-query'
 import { toast } from 'sonner'
 
+import { useEventId } from '@/modules/events'
 import { getErrorMessage } from '@/shared/api-client'
 
 import { participantsKeys } from '../constants/participants.keys'
@@ -21,15 +22,16 @@ interface IEditParticipantVariables {
  * salga aunque se cierre el diálogo. Si falla el aviso, lo guardado se queda: no es un error.
  */
 export function useEditParticipant() {
+  const eventId = useEventId()
   const invalidate = useInvalidateParticipants()
 
   return useMutation({
     mutationKey: participantsKeys.update(),
     mutationFn: async ({ id, payload, noticeChannel }: IEditParticipantVariables) => {
-      const participant = await participantsService.update(id, payload)
+      const participant = await participantsService.update(eventId, id, payload)
       if (!noticeChannel) return { participant }
       try {
-        const notice = await participantsService.notifyUpdatedData([id], noticeChannel)
+        const notice = await participantsService.notifyUpdatedData(eventId, [id], noticeChannel)
         return { participant, notice }
       } catch (error) {
         return { participant, noticeError: getErrorMessage(error) }

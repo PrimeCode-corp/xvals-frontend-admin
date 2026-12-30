@@ -1,5 +1,7 @@
 import { skipToken, useQuery } from '@tanstack/react-query'
 
+import { useEventId } from '@/modules/events'
+
 import { participantsKeys } from '../constants/participants.keys'
 import { participantsService } from '../services/participants.service'
 
@@ -9,9 +11,10 @@ import { participantsService } from '../services/participants.service'
  * vigentes (dependen de Ajustes y de los datos del invitado).
  */
 export function useEnrollment(id: number | null) {
+  const eventId = useEventId()
   return useQuery({
-    queryKey: participantsKeys.enrollment(id ?? 0),
-    queryFn: id === null ? skipToken : () => participantsService.enrollment(id),
+    queryKey: participantsKeys.enrollment(eventId, id ?? 0),
+    queryFn: id === null ? skipToken : () => participantsService.enrollment(eventId, id),
     staleTime: 0,
     gcTime: 0,
   })

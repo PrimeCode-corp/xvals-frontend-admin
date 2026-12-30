@@ -4,9 +4,9 @@ Asistencia en la puerta del evento: registrar a los invitados conforme llegan y 
 
 ## Rutas
 
-| Ruta          | Página           | Acceso                                                     |
-| ------------- | ---------------- | ---------------------------------------------------------- |
-| `/asistencia` | `AttendancePage` | `attendance.view` (todos); escribir con `attendance.write` |
+| Ruta                              | Página           | Acceso                                                     |
+| --------------------------------- | ---------------- | ---------------------------------------------------------- |
+| `/quinceanos/:eventId/asistencia` | `AttendancePage` | `attendance.view` (todos); escribir con `attendance.write` |
 
 ## Reglas
 
@@ -17,6 +17,8 @@ Asistencia en la puerta del evento: registrar a los invitados conforme llegan y 
 - Quien ya ingresó no se puede cancelar ni dejar sin respuesta desde Participantes (409 `ingreso_registrado` del backend) hasta deshacer su ingreso aquí.
 
 ## Datos
+
+Todo es del evento de la URL (`useEventId` de `@/modules/events`): cada petición lleva `?evento=<id>` y las query keys, su id.
 
 - **Servidor (TanStack Query):** `attendanceService` → `GET /asistencia/` (`{resumen, invitados}`, todos los invitados por nombre) y `POST /invitados/:id/ingreso/ {ingreso, extras?}` (`ingreso: false` deshace). Respuestas validadas con `attendanceSchema` y `attendanceGuestSchema`, que agrega `nombre_visible`.
 - `useAttendance` usa `staleTime: 0` y `refetchInterval` de 10 s (`ATTENDANCE_REFRESH_MS`): varias puertas registran a la vez y lo que hace una aparece sola en las otras.
@@ -32,11 +34,11 @@ Pensada para usarse de pie, desde un celular o una tablet: filas altas y botones
 - Búsqueda por nombre (sin tildes ni mayúsculas, por palabras sueltas) o por celular, y filtro Todos / Por llegar / Ingresaron (`filterAttendance`). La lista se pinta de 60 en 60 ("Mostrar más").
 - Cada fila (`AttendanceRow`): nombre, **mesa**, pases extra y, según el caso, "Registrar ingreso", la hora de ingreso con el contador de acompañantes y "Deshacer", o por qué no puede ingresar.
 - "Registrar ingreso": sin pases extra, se registra con un toque; con pases extra abre `CheckInDialog` (contador desde 0, "Ninguno" / "Todos"). El toast confirma con quién ingresó y recuerda su mesa; la búsqueda se limpia y recupera el foco para el siguiente invitado.
-- El rol `cliente` ve todo sin ninguna acción.
+- Sin permiso de escritura en el evento se ve todo sin ninguna acción.
 
 ## Dependencias
 
-`@/modules/participants` (`participantsKeys`, `participantStatusSchema`, `ParticipantStatusBadge`) y `@/modules/security` (`usePermissions`).
+`@/modules/participants` (`participantsKeys`, `participantStatusSchema`, `ParticipantStatusBadge`) y `@/modules/events` (`useEventId`, `useEventPermissions`).
 
 ## API pública (`index.ts`)
 

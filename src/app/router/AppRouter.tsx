@@ -15,14 +15,46 @@ import {
 import { CHAT_ROUTES, ChatPage } from '@/modules/chat'
 import { DashboardPage } from '@/modules/dashboard'
 import { DELIVERIES_ROUTES, DeliveriesPage } from '@/modules/deliveries'
+import { EVENTS_ROUTES, EventsPage, useEventHref, useEvents } from '@/modules/events'
 import { INTEGRATIONS_ROUTES, IntegrationsPage } from '@/modules/integrations'
 import { INVITATION_ROUTES, InvitationPage } from '@/modules/invitation'
 import { PARTICIPANTS_ROUTES, ParticipantsPage } from '@/modules/participants'
 import { SEATING_ROUTES, SeatingPage } from '@/modules/seating'
 import { SECURITY_ROUTES, SecurityPage } from '@/modules/security'
 import { SETTINGS_ROUTES, SettingsPage } from '@/modules/settings'
+import { quinceaneraFullName } from '@/shared/utils/event-info'
 
+import { ActiveEventRedirect } from './ActiveEventRedirect'
+import { EventScope } from './EventScope'
 import { RequirePermission } from './RequirePermission'
+
+/** Secciones de un evento: `/quinceanos/:eventId/<sección>`. */
+const EVENT_SECTIONS = [
+  PARTICIPANTS_ROUTES.LIST,
+  ATTENDANCE_ROUTES.PAGE,
+  SEATING_ROUTES.PAGE,
+  CHAT_ROUTES.PAGE,
+  DELIVERIES_ROUTES.PAGE,
+  SETTINGS_ROUTES.PAGE,
+]
+
+/** Ruta de una sección, relativa a la del evento. */
+const inEvent = (section: string) => section.replace(/^\//, '')
+
+/** Seguridad, con los quinceaños a los que se les puede crear un anfitrión. */
+function PanelSecurityPage() {
+  const { data: events = [] } = useEvents()
+  const hostEvents = events
+    .filter(({ permisos }) => permisos.crear_anfitrion)
+    .map((event) => ({ id: event.id, name: quinceaneraFullName(event.nombre_quinceanera) }))
+  return <SecurityPage hostEvents={hostEvents} />
+}
+
+/** Ajustes, con el enlace a los participantes incompletos del mismo evento. */
+function EventSettingsPage() {
+  const href = useEventHref()
+  return <SettingsPage incompleteParticipantsHref={href(PARTICIPANTS_ROUTES.INCOMPLETE)} />
+}
 
 export function AppRouter() {
   return (
@@ -44,54 +76,94 @@ export function AppRouter() {
         <Route element={<ProtectedRoute />}>
           <Route element={<MainLayout />}>
             {/* Cada página exige su capacidad (mapa en @/shared/permissions) */}
+            {/* Sin evento en la URL: el inicio y los enlaces de antes van al evento activo */}
+            {['/', ...EVENT_SECTIONS].map((path) => (
+              <Route
+                key={path}
+                path={path}
+                element={
+                  <RequirePermission capability="events.view">
+                    <ActiveEventRedirect />
+                  </RequirePermission>
+                }
+              />
+            ))}
+
             <Route
-              index
+              path={EVENTS_ROUTES.LIST}
               element={
-                <RequirePermission capability="dashboard.view">
-                  <DashboardPage />
+                <RequirePermission capability="events.view">
+                  <EventsPage />
                 </RequirePermission>
               }
             />
+
             <Route
-              path={PARTICIPANTS_ROUTES.LIST}
+              path={EVENTS_ROUTES.EVENT}
               element={
-                <RequirePermission capability="participants.view">
-                  <ParticipantsPage />
+                <RequirePermission capability="events.view">
+                  <EventScope />
                 </RequirePermission>
               }
-            />
-            <Route
-              path={ATTENDANCE_ROUTES.PAGE}
-              element={
-                <RequirePermission capability="attendance.view">
-                  <AttendancePage />
-                </RequirePermission>
-              }
-            />
-            <Route
-              path={SEATING_ROUTES.PAGE}
-              element={
-                <RequirePermission capability="seating.view">
-                  <SeatingPage />
-                </RequirePermission>
-              }
-            />
-            <Route
-              path={CHAT_ROUTES.PAGE}
-              element={
-                <RequirePermission capability="chat.use">
-                  <ChatPage />
-                </RequirePermission>
-              }
-            />
-            <Route
-              path={DELIVERIES_ROUTES.PAGE}
-              element={
-                <RequirePermission capability="deliveries.view">
-                  <DeliveriesPage />
-                </RequirePermission>
-              }
-            />
+            >
+              <Route
+                index
+                element={
+                  <RequirePermission capability="dashboard.view">
+                    <DashboardPage />
+                  </RequirePermission>
+                }
+              />
+              <Route
+                path={inEvent(PARTICIPANTS_ROUTES.LIST)}
+                element={
+                  <RequirePermission capability="participants.view">
+                    <ParticipantsPage />
+                  </RequirePermission>
+                }
+              />
+              <Route
+                path={inEvent(ATTENDANCE_ROUTES.PAGE)}
+                element={
+                  <RequirePermission capability="attendance.view">
+                    <AttendancePage />
+                  </RequirePermission>
+                }
+              />
+              <Route
+                path={inEvent(SEATING_ROUTES.PAGE)}
+                element={
+                  <RequirePermission capability="seating.view">
+                    <SeatingPage />
+                  </RequirePermission>
+                }
+              />
+              <Route
+                path={inEvent(CHAT_ROUTES.PAGE)}
+                element={
+                  <RequirePermission capability="chat.use">
+                    <ChatPage />
+                  </RequirePermission>
+                }
+              />
+              <Route
+                path={inEvent(DELIVERIES_ROUTES.PAGE)}
+                element={
+                  <RequirePermission capability="deliveries.view">
+                    <DeliveriesPage />
+                  </RequirePermission>
+                }
+              />
+              <Route
+                path={inEvent(SETTINGS_ROUTES.PAGE)}
+                element={
+                  <RequirePermission capability="settings.manage">
+                    <EventSettingsPage />
+                  </RequirePermission>
+                }
+              />
+            </Route>
+
             <Route
               path={INTEGRATIONS_ROUTES.PAGE}
               element={
@@ -101,18 +173,10 @@ export function AppRouter() {
               }
             />
             <Route
-              path={SETTINGS_ROUTES.PAGE}
-              element={
-                <RequirePermission capability="settings.manage">
-                  <SettingsPage incompleteParticipantsHref={PARTICIPANTS_ROUTES.INCOMPLETE} />
-                </RequirePermission>
-              }
-            />
-            <Route
               path={SECURITY_ROUTES.PAGE}
               element={
                 <RequirePermission capability="account.manage">
-                  <SecurityPage />
+                  <PanelSecurityPage />
                 </RequirePermission>
               }
             />

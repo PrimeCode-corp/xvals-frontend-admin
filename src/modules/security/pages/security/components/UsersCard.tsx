@@ -52,8 +52,9 @@ import {
   TableHeader,
   TableRow,
 } from '@/shared/components/ui/table'
-import { ROLE_LABELS, type Role } from '@/shared/permissions'
+import { type ApiRole, ROLE_LABELS, type Role, UNKNOWN_ROLE } from '@/shared/permissions'
 import type { Tone } from '@/shared/types/tone'
+import { quinceaneraFullName } from '@/shared/utils/event-info'
 import { formatRelative } from '@/shared/utils/format-date'
 
 import { usePermissions } from '../../../hooks/usePermissions'
@@ -63,13 +64,16 @@ import { useUsers } from '../../../hooks/useUsers'
 import type { ManagedUser, UserStatus } from '../../../types/security.schemas'
 import { securityCardStyles as styles } from '../security.styles'
 import { ChangeRoleDialog } from './ChangeRoleDialog'
-import { CreateUserDialog } from './CreateUserDialog'
+import { CreateUserDialog, type IHostEvent } from './CreateUserDialog'
 import { EditUserDialog } from './EditUserDialog'
 
-const ROLE_TONES: Record<Role, Tone> = {
+const ROLE_TONES: Record<ApiRole, Tone> = {
   superadmin: 'primary',
   administrador: 'accent',
+  planner: 'info',
+  anfitrion: 'success',
   cliente: 'neutral',
+  desconocido: 'warning',
 }
 
 const STATUS_BADGES: Record<UserStatus, [Tone, string]> = {
@@ -80,17 +84,23 @@ const STATUS_BADGES: Record<UserStatus, [Tone, string]> = {
 
 type Confirmation = { kind: 'deactivate' | 'close-sessions'; user: ManagedUser }
 
+type UserWithKnownRole = ManagedUser & { rol: Role }
+
+const hasKnownRole = (user: ManagedUser): user is UserWithKnownRole => user.rol !== UNKNOWN_ROLE
+
 const displayName = (user: ManagedUser) => user.name || user.username
 
 interface IUsersCardProps {
   /** Lleva a la pestaña "Mi cuenta" (la fila propia no tiene acciones aquí). */
   onOpenMyAccount: () => void
+  /** Quinceaños que se ofrecen al crear un anfitrión. */
+  hostEvents?: readonly IHostEvent[]
 }
 
 /** Usuarios del panel: alta por invitación, datos, rol, activar/desactivar y sesiones. */
-export function UsersCard({ onOpenMyAccount }: IUsersCardProps) {
+export function UsersCard({ onOpenMyAccount, hostEvents }: IUsersCardProps) {
   const { can } = usePermissions()
-  const canAssignRole = can('users.assign-role')
+  const canChangeRole = can('users.change-role')
   const showCreator = can('users.view-creator')
   const { data: users, isPending, isError, error, refetch } = useUsers()
   const update = useUpdateUser()
@@ -99,7 +109,7 @@ export function UsersCard({ onOpenMyAccount }: IUsersCardProps) {
 
   const [createOpen, setCreateOpen] = useState(false)
   const [editing, setEditing] = useState<ManagedUser | null>(null)
-  const [changingRole, setChangingRole] = useState<ManagedUser | null>(null)
+  const [changingRole, setChangingRole] = useState<UserWithKnownRole | null>(null)
   const [confirmation, setConfirmation] = useState<Confirmation | null>(null)
 
   const columns = showCreator ? 9 : 8
@@ -142,7 +152,8 @@ export function UsersCard({ onOpenMyAccount }: IUsersCardProps) {
         </Button>
       )
     }
-    if (!user.puede_editar) return null
+    const canCloseSessions = user.puede_cerrar_sesiones && user.estado === 'activo'
+    if (!user.puede_editar && !user.puede_desactivar && !canCloseSessions) return null
 
     return (
       <DropdownMenu>
@@ -159,26 +170,30 @@ export function UsersCard({ onOpenMyAccount }: IUsersCardProps) {
           <Ellipsis />
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
-          <DropdownMenuItem onClick={() => setEditing(user)}>
-            <Pencil /> Editar datos
-          </DropdownMenuItem>
-          {canAssignRole && (
+          {user.puede_editar && (
+            <DropdownMenuItem onClick={() => setEditing(user)}>
+              <Pencil /> Editar datos
+            </DropdownMenuItem>
+          )}
+          {user.puede_editar && canChangeRole && hasKnownRole(user) && (
             <DropdownMenuItem onClick={() => setChangingRole(user)}>
               <ShieldCheck /> Cambiar rol
             </DropdownMenuItem>
           )}
-          {user.estado === 'invitado' && (
+          {user.puede_editar && user.estado === 'invitado' && (
             <DropdownMenuItem onClick={() => resend(user)}>
               <Mail /> Reenviar invitación
             </DropdownMenuItem>
           )}
-          {user.estado === 'activo' && (
+          {canCloseSessions && (
             <DropdownMenuItem onClick={() => setConfirmation({ kind: 'close-sessions', user })}>
               <LogOut /> Cerrar sus sesiones
             </DropdownMenuItem>
           )}
-          <DropdownMenuSeparator />
-          {user.activo ? (
+          {user.puede_desactivar && (user.puede_editar || canCloseSessions) && (
+            <DropdownMenuSeparator />
+          )}
+          {!user.puede_desactivar ? null : user.activo ? (
             <DropdownMenuItem
               variant="destructive"
               onClick={() => setConfirmation({ kind: 'deactivate', user })}
@@ -203,9 +218,9 @@ export function UsersCard({ onOpenMyAccount }: IUsersCardProps) {
           Usuarios
         </CardTitle>
         <CardDescription>
-          {canAssignRole
+          {canChangeRole
             ? 'Quién puede entrar al panel y con qué rol. Los nuevos usuarios reciben una invitación por correo.'
-            : 'Los clientes que creaste: ven el resumen, los invitados y los envíos, sin poder cambiar nada.'}
+            : 'Los usuarios que puedes gestionar. Reciben una invitación por correo para entrar al panel.'}
         </CardDescription>
         <CardAction>
           <Button size="sm" onClick={() => setCreateOpen(true)}>
@@ -272,6 +287,11 @@ export function UsersCard({ onOpenMyAccount }: IUsersCardProps) {
                         <ToneBadge tone={ROLE_TONES[user.rol]} size="sm">
                           {ROLE_LABELS[user.rol]}
                         </ToneBadge>
+                        {user.evento && (
+                          <span className={styles.userEvent}>
+                            Quinceaños de {quinceaneraFullName(user.evento.nombre_quinceanera)}
+                          </span>
+                        )}
                       </TableCell>
                       <TableCell>
                         <ToneBadge tone={statusTone} size="sm">
@@ -291,7 +311,7 @@ export function UsersCard({ onOpenMyAccount }: IUsersCardProps) {
         )}
       </CardContent>
 
-      <CreateUserDialog open={createOpen} onOpenChange={setCreateOpen} />
+      <CreateUserDialog open={createOpen} onOpenChange={setCreateOpen} hostEvents={hostEvents} />
       {editing && (
         <EditUserDialog key={editing.id} user={editing} onClose={() => setEditing(null)} />
       )}
