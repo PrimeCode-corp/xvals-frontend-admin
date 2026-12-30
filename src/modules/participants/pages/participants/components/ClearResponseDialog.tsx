@@ -11,6 +11,7 @@ import {
 
 import { useClearResponse } from '../../../hooks/useClearResponse'
 import type { Participant } from '../../../types/participants.schemas'
+import { countErasableCompanions, erasedCompanionsText } from '../../../utils/companions'
 
 interface IClearResponseDialogProps {
   participant: Participant | null
@@ -20,6 +21,7 @@ interface IClearResponseDialogProps {
 /** Confirmación antes de limpiar la respuesta de un invitado. */
 export function ClearResponseDialog({ participant, onClose }: IClearResponseDialogProps) {
   const clear = useClearResponse()
+  const erasable = participant ? countErasableCompanions(participant) : 0
 
   const onConfirm = () => {
     if (!participant) return
@@ -35,7 +37,8 @@ export function ClearResponseDialog({ participant, onClose }: IClearResponseDial
           </AlertDialogTitle>
           <AlertDialogDescription>
             El invitado volverá a pendiente, como si no hubiera respondido. Sus datos de registro se
-            conservan y la respuesta queda en su historial: podrás restaurarla.
+            conservan y la respuesta queda en su historial: podrás restaurarla.{' '}
+            {erasable > 0 && erasedCompanionsText(erasable)}
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>

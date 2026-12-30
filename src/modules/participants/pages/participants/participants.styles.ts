@@ -137,6 +137,17 @@ export const participantsStyles = {
   enrollStatus: cn('flex items-center gap-2 text-[13px] text-muted-foreground'),
   consent: cn('flex cursor-pointer items-start gap-2.5 text-[13.5px] text-foreground'),
   consentBox: cn('mt-0.5'),
+  // Acompañantes
+  companions: cn('flex max-h-[62vh] flex-col gap-3'),
+  companionsScroll: cn('flex min-h-0 flex-col gap-3 overflow-y-auto'),
+  companionsIntro: cn('text-[13px] text-muted-foreground'),
+  companionList: cn('flex flex-col gap-3'),
+  companion: cn('rounded-[10px] border p-3'),
+  companionFields: cn('min-w-0'),
+  companionHead: cn('mb-2 flex min-h-8 flex-wrap items-center gap-2'),
+  companionRemove: cn('ml-auto'),
+  companionNote: cn('mb-3 text-[13px] text-muted-foreground'),
+  companionRefresh: cn('mt-2'),
   // Historial de respuestas
   historyStatus: cn('flex items-center gap-2 text-[13px] text-muted-foreground'),
   historyList: cn('flex max-h-[60vh] flex-col gap-3 overflow-y-auto'),

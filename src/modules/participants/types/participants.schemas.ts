@@ -30,12 +30,23 @@ export const lastDeliverySchema = z.object({
 
 /** Asistente registrado en un pase (titular o acompañante). */
 export const participantPassSchema = z.object({
+  /** Estable: identifica al acompañante al editarlo. Con un backend anterior no llega. */
+  id: z.number().nullish(),
+  /** Se reutiliza al quitar a alguien: no lo identifica. */
   numero: z.number(),
   es_titular: z.boolean().nullish(),
   nombre_completo: z.string().nullish(),
+  /** `null` los dos: el titular, o un acompañante antiguo que solo tiene nombre completo. */
+  nombres: z.string().nullish(),
+  apellidos: z.string().nullish(),
   dni: z.string().nullish(),
   fecha_nacimiento: z.string().nullish(),
   edad: z.number().nullish(),
+  /**
+   * Ingreso registrado en este pase. La puerta anota cuántos acompañantes entran, no quiénes: puede
+   * haber entrado otra persona del grupo.
+   */
+  ingreso_en: z.string().nullish(),
 })
 
 /** Mesa donde se sienta un invitado (la asigna el módulo `seating`). */
@@ -238,7 +249,7 @@ const EMAIL_REQUIRED_MESSAGE = 'El correo es obligatorio'
 const PHONE_REQUIRED_MESSAGE = 'El celular es obligatorio'
 
 const emailFormat = z.email()
-const DNI_REGEX = /^[0-9]{8}$/
+export const DNI_REGEX = /^[0-9]{8}$/
 
 /** Un campo inactivo no se valida: se oculta y el backend lo ignora. */
 const inactiveFieldSchema = z.string()
@@ -718,8 +729,8 @@ export type ParticipantStatus = z.infer<typeof participantStatusSchema>
 export type EditableParticipantStatus = z.infer<typeof editableParticipantStatusSchema>
 export type DeliveryStatus = z.infer<typeof deliveryStatusSchema>
 export type LastDelivery = z.infer<typeof lastDeliverySchema>
-export type ParticipantPass = z.infer<typeof participantPassSchema>
 export type ParticipantTable = z.infer<typeof participantTableSchema>
+export type ParticipantPass = z.infer<typeof participantPassSchema>
 export type Participant = z.infer<typeof participantSchema>
 export type ParticipantResponse = z.infer<typeof participantResponseSchema>
 export type EnrollmentInfo = z.infer<typeof enrollmentInfoSchema>

@@ -14,6 +14,7 @@ import {
   TicketCheck,
   Trash2,
   Undo2,
+  Users,
 } from 'lucide-react'
 
 import { Button } from '@/shared/components/ui/button'
@@ -27,6 +28,7 @@ import {
 import { cn } from '@/shared/utils/cn'
 
 import type { EditableParticipantStatus, Participant } from '../../../types/participants.schemas'
+import { canEditCompanions } from '../../../utils/companions'
 import { hasMissingData } from '../../../utils/participants-stats'
 import {
   buildWhatsAppReminderUrl,
@@ -48,6 +50,7 @@ export interface IParticipantActions {
   onClearResponse: (participant: Participant) => void
   /** Vuelve a la respuesta anterior a la vigente. */
   onRevertResponse: (participant: Participant) => void
+  onEditCompanions: (participant: Participant) => void
   /** Cancela la invitación (pide confirmación). */
   onCancelInvitation: (participant: Participant) => void
   /** Reactiva una invitación cancelada (pide confirmación). */
@@ -89,6 +92,7 @@ export function ParticipantRowActions({
   onRequestData,
   onClearResponse,
   onRevertResponse,
+  onEditCompanions,
   onCancelInvitation,
   onReactivateInvitation,
   onShowHistory,
@@ -225,6 +229,11 @@ export function ParticipantRowActions({
               )}
               {(p.invitacion_bloqueada || canSend) && <DropdownMenuSeparator />}
             </>
+          )}
+          {canEditCompanions(p) && (
+            <DropdownMenuItem onClick={() => onEditCompanions(p)}>
+              <Users /> Acompañantes
+            </DropdownMenuItem>
           )}
           {!cancelled && p.estado !== 'confirmado' && (
             <DropdownMenuItem onClick={() => onChangeStatus(p, 'confirmado')}>

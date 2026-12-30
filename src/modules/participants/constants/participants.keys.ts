@@ -6,6 +6,7 @@ export const participantsKeys = {
   list: (eventId: EventId) => [...participantsKeys.all, 'list', eventId] as const,
   create: () => [...participantsKeys.all, 'create'] as const,
   update: () => [...participantsKeys.all, 'update'] as const,
+  saveCompanions: () => [...participantsKeys.all, 'save-companions'] as const,
   remove: () => [...participantsKeys.all, 'remove'] as const,
   removeMany: () => [...participantsKeys.all, 'remove-many'] as const,
   cancelInvitation: () => [...participantsKeys.all, 'cancel-invitation'] as const,

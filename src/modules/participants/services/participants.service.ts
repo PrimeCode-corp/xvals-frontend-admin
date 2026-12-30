@@ -2,6 +2,7 @@ import { type EventId, eventParams } from '@/modules/events'
 import { apiClient } from '@/shared/api-client'
 import { filenameFromDisposition } from '@/shared/utils/download-file'
 
+import type { CompanionPayload } from '../types/companions.schemas'
 import {
   type CancelInvitationResult,
   cancelInvitationResultSchema,
@@ -86,6 +87,20 @@ export const participantsService = {
   /** Borrado lógico: el participante deja de listarse, pero el backend conserva su historial. */
   async remove(eventId: EventId, id: number): Promise<void> {
     await apiClient.delete(`/invitados/${id}/`, { params: eventParams(eventId) })
+  },
+
+  /** Deja estos acompañantes: edita a los que llevan `id`, crea al resto y quita a los que falten. */
+  async saveCompanions(
+    eventId: EventId,
+    id: number,
+    companions: CompanionPayload[],
+  ): Promise<Participant> {
+    const { data } = await apiClient.put<unknown>(
+      `/invitados/${id}/acompanantes/`,
+      { acompanantes: companions },
+      { params: eventParams(eventId) },
+    )
+    return participantSchema.parse(data)
   },
 
   /**

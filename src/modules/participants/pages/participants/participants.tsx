@@ -20,10 +20,12 @@ import {
   useParticipantsFiltersStore,
 } from '../../stores/participants.store'
 import type { EditableParticipantStatus, Participant } from '../../types/participants.schemas'
+import { countErasableCompanions } from '../../utils/companions'
 import { isNotEnrolledError, needsEnrollment } from '../../utils/enrollment'
 import { hasMissingData, summarizeParticipants } from '../../utils/participants-stats'
 import { CancelInvitationDialog } from './components/CancelInvitationDialog'
 import { ClearResponseDialog } from './components/ClearResponseDialog'
+import { CompanionsDialog } from './components/CompanionsDialog'
 import { CreateParticipantDialog } from './components/CreateParticipantDialog'
 import { DeleteParticipantDialog } from './components/DeleteParticipantDialog'
 import { DeleteParticipantsDialog } from './components/DeleteParticipantsDialog'
@@ -40,6 +42,7 @@ import {
   RequestMissingDataDialog,
 } from './components/RequestMissingDataDialog'
 import { ResponseHistoryDialog } from './components/ResponseHistoryDialog'
+import { RevertResponseDialog } from './components/RevertResponseDialog'
 import { participantsStyles as styles } from './participants.styles'
 
 export function ParticipantsPage() {
@@ -94,6 +97,10 @@ export function ParticipantsPage() {
   const [historyId, setHistoryId] = useState<number | null>(null)
   const historyParticipant = participants.find((p) => p.id === historyId) ?? null
   const revertResponse = useRevertResponse()
+  const [reverting, setReverting] = useState<Participant | null>(null)
+  // También sigue a la lista: si otra persona cambia a los acompañantes, se puede actualizar
+  const [companionsId, setCompanionsId] = useState<number | null>(null)
+  const companionsOf = participants.find((p) => p.id === companionsId) ?? null
   const [cancelling, setCancelling] = useState<Participant | null>(null)
   const [reactivating, setReactivating] = useState<Participant | null>(null)
   const [enrolling, setEnrolling] = useState<IEnrollTarget | null>(null)
@@ -218,7 +225,10 @@ export function ParticipantsPage() {
         onChangeStatus={changeStatus}
         onEnroll={(p) => setEnrolling({ participant: p })}
         onClearResponse={setClearing}
-        onRevertResponse={(p) => revertResponse.mutate(p)}
+        onRevertResponse={(p) =>
+          countErasableCompanions(p) > 0 ? setReverting(p) : revertResponse.mutate(p)
+        }
+        onEditCompanions={(p) => setCompanionsId(p.id)}
         onCancelInvitation={setCancelling}
         onReactivateInvitation={setReactivating}
         onShowHistory={(p) => setHistoryId(p.id)}
@@ -263,6 +273,12 @@ export function ParticipantsPage() {
         target={enrolling}
         onClose={() => setEnrolling(null)}
         canSend={canSend}
+      />
+      <CompanionsDialog participant={companionsOf} onClose={() => setCompanionsId(null)} />
+      <RevertResponseDialog
+        participant={reverting}
+        onClose={() => setReverting(null)}
+        onConfirm={(p) => revertResponse.mutate(p)}
       />
       <ClearResponseDialog participant={clearing} onClose={() => setClearing(null)} />
       <ResponseHistoryDialog participant={historyParticipant} onClose={() => setHistoryId(null)} />
