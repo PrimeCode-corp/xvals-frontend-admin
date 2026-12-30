@@ -31,6 +31,7 @@ import {
   type Participant,
 } from '../../../types/participants.schemas'
 import { toEnrollmentRules, toEnrollRequest } from '../../../utils/enrollment'
+import { isInvitationClosed } from '../../../utils/invitation-link'
 import { participantsStyles as styles } from '../participants.styles'
 import { DialogHeading } from './DialogHeading'
 import { NoticeFields } from './NoticeFields'
@@ -163,9 +164,9 @@ function EnrollForm({
   })
 
   const onSubmit = (values: EnrollmentFormValues) => {
-    const { avisar, canal } = notice.getValues()
+    const { avisar } = notice.getValues()
     enroll.mutate(
-      { participant, payload: toEnrollRequest(values, rules, avisar ? canal : undefined) },
+      { participant, payload: toEnrollRequest(values, rules, avisar) },
       {
         onSuccess: onDone,
         onError: (error) => {
@@ -317,13 +318,10 @@ function EnrollForm({
           <FieldError errors={[errors.consentimiento]} />
         </Field>
 
-        {canSend && (
+        {/* A un anulado el backend no le avisa: su enlace no abre */}
+        {canSend && !isInvitationClosed(participant) && (
           <div className={styles.span2}>
-            <NoticeFields
-              idPrefix="enroll_notice"
-              form={notice}
-              hint="Le envía la confirmación de su asistencia."
-            />
+            <NoticeFields form={notice} hint="Le envía la confirmación de su asistencia." />
           </div>
         )}
       </FieldGroup>

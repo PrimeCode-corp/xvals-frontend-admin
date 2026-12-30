@@ -1,15 +1,19 @@
 import { MutationCache, QueryClient } from '@tanstack/react-query'
 import { act, screen, waitFor, within } from '@testing-library/react'
+import { delay } from 'msw'
+import { http, HttpResponse } from 'msw/http'
 import { toast, Toaster } from 'sonner'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { type AppSettings, settingsKeys } from '@/modules/settings'
+import { type AppSettings } from '@/modules/settings'
 import { getErrorMessage } from '@/shared/api-client'
+import { env } from '@/shared/constants/env'
 import {
   cancelInvitationHandlerWith,
   cancelledParticipantsHandler,
+  createDuplicateParticipantHandler,
   createParticipantInvalidPhoneHandler,
-  deleteBatchesHandler,
+  deleteWithBatchesHandlers,
   deleteParticipantsNoticeFailedHandler,
   deleteParticipantsOutOfTimeHandler,
   enrolledDeclinedParticipantsHandler,
@@ -18,6 +22,7 @@ import {
   enrollmentHandlerWith,
   importParticipantsHandlerWith,
   manyParticipantsHandler,
+  markManualInvitationHandlerWith,
   namelessParticipantsHandler,
   NOTICE_FAILED,
   NOTICE_SKIPPED,
@@ -29,9 +34,12 @@ import {
   responseConflictHandler,
   settingsHandlerWith,
   settingsWithoutDniHandler,
+  TEST_MANUAL_INVITATION,
   TEST_PARTICIPANTS,
   updateCancelledParticipantHandler,
   updateNotEnrolledHandler,
+  sendEmailFailedHandler,
+  updateParticipantFieldErrorsHandler,
   updateParticipantHandlerWith,
   updateParticipantUnderAgeHandler,
 } from '@/test/msw/handlers'
@@ -76,12 +84,52 @@ describe('ParticipantsPage · cliente (solo lectura)', () => {
       /^Inscribir a/,
       /^Eliminar a/,
       /^Más acciones para/,
-      /^Vista previa de/,
+      /^Ver detalle de/,
       /^Enviar invitación por/,
       /^Copiar enlace de invitación/,
     ]) {
       expect(screen.queryAllByRole('button', { name })).toHaveLength(0)
     }
+  })
+})
+
+describe('ParticipantsPage · anfitrión (escribe, pero no envía)', () => {
+  it('registra, importa, exporta y edita, sin nada que mande un mensaje al invitado', async () => {
+    const [ana, bruno] = TEST_PARTICIPANTS
+    server.use(
+      participantsHandlerWith([
+        { ...ana, datos_faltantes: ['dni'], invitacion_bloqueada: false },
+        bruno,
+      ]),
+    )
+    loginAs('anfitrion')
+    const { user } = await renderPage()
+
+    for (const name of ['Nuevo participante', 'Importar Excel', /Exportar Excel/]) {
+      expect(screen.getByRole('button', { name })).toBeInTheDocument()
+    }
+    for (const name of [
+      /^Ver detalle de/,
+      /^Enviar invitación por/,
+      /^Recordar por WhatsApp/,
+      /^Copiar enlace de invitación/,
+    ]) {
+      expect(screen.queryAllByRole('button', { name })).toHaveLength(0)
+    }
+
+    // Pedir datos también manda un mensaje: ni en la barra ni en el menú de la fila
+    await user.click(screen.getByRole('button', { name: /Datos incompletos/ }))
+    expect(screen.queryByRole('button', { name: 'Pedir datos faltantes' })).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Más acciones para Ana Torres' }))
+    expect(await screen.findByRole('menuitem', { name: 'Cancelar invitación' })).toBeInTheDocument()
+    expect(
+      screen.queryByRole('menuitem', { name: 'Pedir datos faltantes' }),
+    ).not.toBeInTheDocument()
+
+    // Cancelar sigue disponible, sin la opción de avisar
+    await user.click(screen.getByRole('menuitem', { name: 'Cancelar invitación' }))
+    expect(await screen.findByRole('alertdialog')).toBeInTheDocument()
+    expect(screen.queryByText('Avisar por correo al invitado')).not.toBeInTheDocument()
   })
 })
 
@@ -94,6 +142,27 @@ describe('ParticipantsPage', () => {
     expect(within(table).getByText('Carla Ruiz')).toBeInTheDocument()
     expect(within(table).getByText('Confirmado')).toBeInTheDocument()
     expect(within(table).getByText('No asistirá')).toBeInTheDocument()
+  })
+
+  it('marca el enlace anulado en la fila y en el detalle, pero no al cancelado', async () => {
+    const [ana, bruno, carla] = TEST_PARTICIPANTS
+    server.use(
+      participantsHandlerWith([
+        { ...ana, activa: true },
+        { ...bruno, activa: false },
+        { ...carla, estado: 'cancelado', activa: false },
+      ]),
+    )
+    const { user } = await renderPage()
+    const rowOf = (name: string) => within(screen.getByText(name).closest('tr') as HTMLElement)
+    expect(rowOf('Bruno Díaz').getByText('Enlace anulado')).toBeInTheDocument()
+    expect(rowOf('Ana Torres').queryByText('Enlace anulado')).not.toBeInTheDocument()
+    expect(rowOf('Carla Ruiz').getByText('Cancelado')).toBeInTheDocument()
+    expect(rowOf('Carla Ruiz').queryByText('Enlace anulado')).not.toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Ver detalle de Bruno Díaz' }))
+    const detail = within(await screen.findByRole('dialog'))
+    expect(detail.getByText('Enlace anulado')).toBeInTheDocument()
   })
 
   it('muestra la mesa de cada invitado, o que no tiene', async () => {
@@ -160,7 +229,7 @@ describe('ParticipantsPage', () => {
     await user.click(screen.getByRole('button', { name: 'Pedir datos faltantes' }))
 
     const dialog = screen.getByRole('dialog')
-    expect(within(dialog).getByText(/Se enviará un mensaje a 1 participante/)).toBeInTheDocument()
+    expect(within(dialog).getByText(/Se enviará un correo a 1 participante/)).toBeInTheDocument()
     await user.click(within(dialog).getByRole('button', { name: 'Enviar' }))
 
     expect(await within(dialog).findByText('Enviados')).toBeInTheDocument()
@@ -204,6 +273,40 @@ describe('ParticipantsPage', () => {
     expect(
       within(dialog).getByRole('group', { name: 'Campos del formulario público' }),
     ).toBeInTheDocument()
+  })
+
+  it('si ya se les pidió lo mismo, lo explica y permite enviarlo de nuevo', async () => {
+    const bodies: Record<string, unknown>[] = []
+    server.use(
+      http.post(`${env.VITE_API_URL}/invitados/pedir-datos/`, async ({ request }) => {
+        const body = (await request.json()) as Record<string, unknown>
+        bodies.push(body)
+        const sent = body.omitir_enviados ? 0 : 1
+        return HttpResponse.json({
+          total_procesados: sent,
+          enviados_exitosos: sent,
+          fallidos: 0,
+          omitidos_ya_enviados: 1 - sent,
+          detalles: [],
+        })
+      }),
+    )
+    const { user } = await renderPage()
+    await user.click(screen.getByRole('button', { name: /Datos incompletos/ }))
+    await user.click(screen.getByRole('button', { name: 'Pedir datos faltantes' }))
+    const dialog = screen.getByRole('dialog')
+    await user.click(within(dialog).getByRole('button', { name: 'Enviar' }))
+
+    expect(await within(dialog).findByText('1 omitido: ya lo había recibido.')).toBeInTheDocument()
+    await user.click(within(dialog).getByRole('button', { name: 'Enviar de nuevo' }))
+    await waitFor(() =>
+      expect(within(dialog).getByLabelText('Resumen del envío')).toHaveTextContent('1Enviados'),
+    )
+    expect(bodies.map((b) => b.omitir_enviados)).toEqual([true, false])
+    // Otro envío a propósito: otra clave
+    expect(bodies[0].clave).not.toBe(bodies[1].clave)
+    await user.click(within(dialog).getByRole('button', { name: 'Cerrar' }))
+    await user.click(screen.getByRole('button', { name: /Datos incompletos/ }))
   })
 
   it('en el resumen de "Pedir datos faltantes" muestra los omitidos que no asistirán', async () => {
@@ -279,14 +382,13 @@ describe('ParticipantsPage', () => {
       .closest('[title]')!
     expect(badge).toHaveAttribute('title', 'Invitación bloqueada hasta completar los datos')
 
-    const whatsapp = within(row).getByRole('button', {
-      name: 'Enviar invitación por WhatsApp a Bruno Díaz',
+    const email = within(row).getByRole('button', {
+      name: 'Enviar invitación por correo a Bruno Díaz',
     })
-    expect(whatsapp).toBeDisabled()
-    expect(whatsapp).toHaveAttribute('title', 'Invitación bloqueada hasta completar los datos')
-    expect(
-      within(row).getByRole('button', { name: 'Enviar invitación por correo a Bruno Díaz' }),
-    ).toBeDisabled()
+    expect(email).toBeDisabled()
+    expect(email).toHaveAttribute('title', 'Invitación bloqueada hasta completar los datos')
+    // La invitación ya no se envía por WhatsApp desde el panel
+    expect(screen.queryByRole('button', { name: /^Enviar invitación por WhatsApp/ })).toBeNull()
 
     await user.click(within(row).getByRole('button', { name: 'Más acciones para Bruno Díaz' }))
     expect(await screen.findByRole('menuitem', { name: /Completar datos/ })).toBeInTheDocument()
@@ -355,18 +457,17 @@ describe('ParticipantsPage', () => {
     expect(screen.queryByText('Bruno Díaz')).not.toBeInTheDocument()
   })
 
-  // ---------- Formulario del panel: solo se exige el correo o el celular ----------
-  // "Obligatorio" en Ajustes rige el formulario del invitado; en el panel nada lleva asterisco.
+  // ---------- Formulario del panel: solo se exigen el correo y el celular ----------
+  // "Obligatorio" en Ajustes rige el formulario del invitado.
 
-  it('el formulario de registro solo exige el correo o el celular', async () => {
+  it('el formulario de registro solo exige el correo y el celular', async () => {
     const { user } = await renderPage()
 
     await user.click(screen.getAllByRole('button', { name: 'Nuevo participante' })[0])
     await user.click(screen.getByRole('button', { name: 'Registrar' }))
 
-    expect(
-      await screen.findAllByText('Ingresa el correo o el celular (al menos uno).'),
-    ).toHaveLength(2)
+    expect(await screen.findByText('El correo es obligatorio')).toBeInTheDocument()
+    expect(screen.getByText('El celular es obligatorio')).toBeInTheDocument()
     expect(screen.getByLabelText('Correo electrónico')).toHaveAttribute('aria-invalid', 'true')
     // Nada más se exige: ni nombres, ni apellido paterno, ni DNI (aunque Ajustes los marque)
     expect(screen.queryByText('Los nombres son obligatorios')).not.toBeInTheDocument()
@@ -385,20 +486,22 @@ describe('ParticipantsPage', () => {
     await user.type(screen.getByLabelText('Correo electrónico'), 'diego@correo.com')
   }
 
-  it('registra solo con el celular', async () => {
+  it('con solo el celular no registra: falta el correo', async () => {
     const { user } = await renderPage()
 
     await user.click(screen.getAllByRole('button', { name: 'Nuevo participante' })[0])
     await user.type(await screen.findByLabelText('Celular / WhatsApp'), '987000444')
     await user.click(screen.getByRole('button', { name: 'Registrar' }))
-    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    expect(await screen.findByText('El correo es obligatorio')).toBeInTheDocument()
+    expect(screen.queryByText('El celular es obligatorio')).not.toBeInTheDocument()
   })
 
-  it('registra solo con el correo, sin nombres ni apellido paterno', async () => {
+  it('registra solo con el correo y el celular, sin nombres ni apellido paterno', async () => {
     const { user } = await renderPage()
 
     await user.click(screen.getAllByRole('button', { name: 'Nuevo participante' })[0])
     await user.type(await screen.findByLabelText('Correo electrónico'), 'invitado@correo.com')
+    await user.type(screen.getByLabelText('Celular / WhatsApp'), '987000555')
     await user.click(screen.getByRole('button', { name: 'Registrar' }))
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
   })
@@ -420,8 +523,8 @@ describe('ParticipantsPage', () => {
       'Notas internas',
     ])
     expect(within(dialog).getByLabelText('Celular / WhatsApp')).toHaveFocus()
-    // Basta uno de los dos: lo dice una sola ayuda, debajo de ambos campos
-    expect(within(dialog).getByText(/Ingresa al menos uno: correo o celular/)).toBeInTheDocument()
+    // Los dos obligatorios: lo dice una sola ayuda, debajo de ambos campos
+    expect(within(dialog).getByText(/Los dos son obligatorios/)).toBeInTheDocument()
 
     const publicFields = within(dialog).getByRole('group', {
       name: 'Campos del formulario público',
@@ -455,6 +558,7 @@ describe('ParticipantsPage', () => {
 
     // El materno obligatorio se le pedirá al invitado: aquí no se exige
     await user.type(within(dialog).getByLabelText('Celular / WhatsApp'), '987000666')
+    await user.type(within(dialog).getByLabelText('Correo electrónico'), 'eva@correo.com')
     await user.click(screen.getByRole('button', { name: 'Registrar' }))
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
   })
@@ -471,17 +575,70 @@ describe('ParticipantsPage', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
   })
 
-  it('editar sí exige el correo o el celular', async () => {
+  it('a un invitado antiguo sin correo le guarda lo demás sin mandar su contacto', async () => {
+    const bodies: object[] = []
+    const [ana, bruno] = TEST_PARTICIPANTS
+    server.use(
+      participantsHandlerWith([ana, { ...bruno, contacto_faltante: ['correo'] }]),
+      updateParticipantHandlerWith((body) => bodies.push(body)),
+    )
+    const { user } = await renderPage()
+    expect(screen.getByText('Falta correo')).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Editar datos de Bruno Díaz' }))
+    const dialog = await screen.findByRole('dialog')
+    await user.type(within(dialog).getByLabelText('Notas internas'), 'Familia')
+    await user.click(within(dialog).getByRole('button', { name: 'Guardar cambios' }))
+    await waitFor(() => expect(bodies).toEqual([{ notas_internas: 'Familia' }]))
+  })
+
+  it('si a un invitado antiguo se le toca el contacto, exige los dos', async () => {
     const { user } = await renderPage()
 
     await user.click(screen.getByRole('button', { name: 'Editar datos de Bruno Díaz' }))
     const dialog = await screen.findByRole('dialog')
+    await user.type(within(dialog).getByLabelText('Celular / WhatsApp'), '9')
+    await user.click(within(dialog).getByRole('button', { name: 'Guardar cambios' }))
+    expect(await within(dialog).findByText('El correo es obligatorio')).toBeInTheDocument()
+    expect(within(dialog).queryByText('El celular es obligatorio')).not.toBeInTheDocument()
+  })
+
+  it('si ya hay un invitado igual, lo avisa y solo lo crea si se confirma', async () => {
+    const bodies: object[] = []
+    server.use(createDuplicateParticipantHandler((body) => bodies.push(body)))
+    const { user } = await renderPage()
+
+    await completar(user)
+    await user.click(screen.getByRole('button', { name: 'Registrar' }))
+    let alert = await screen.findByRole('alertdialog')
+    expect(alert).toHaveTextContent('Ya existe un invitado igual')
+    expect(alert).toHaveTextContent('Diego Paz')
+
+    // Volver conserva lo escrito y no crea nada
+    await user.click(within(alert).getByRole('button', { name: 'Volver al formulario' }))
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument())
+    expect(screen.getByLabelText('Nombres')).toHaveValue('Diego')
+    expect(bodies).toHaveLength(1)
+
+    await user.click(screen.getByRole('button', { name: 'Registrar' }))
+    alert = await screen.findByRole('alertdialog')
+    await user.click(within(alert).getByRole('button', { name: 'Crear de todos modos' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
+    expect(bodies.at(-1)).toMatchObject({ nombres: 'Diego', confirmar_duplicado: true })
+  })
+
+  it('editar no deja vaciar el correo ni el celular', async () => {
+    const { user } = await renderPage()
+
+    await user.click(screen.getByRole('button', { name: 'Editar datos de Ana Torres' }))
+    const dialog = await screen.findByRole('dialog')
     await user.clear(within(dialog).getByLabelText('Celular / WhatsApp'))
+    await user.clear(within(dialog).getByLabelText('Correo electrónico'))
     await user.click(within(dialog).getByRole('button', { name: 'Guardar cambios' }))
 
-    expect(
-      await within(dialog).findAllByText('Ingresa el correo o el celular (al menos uno).'),
-    ).toHaveLength(2)
+    expect(await within(dialog).findByText('El celular es obligatorio')).toBeInTheDocument()
+    expect(within(dialog).getByText('El correo es obligatorio')).toBeInTheDocument()
   })
 
   it('sin solicitar DNI, el formulario no lo muestra', async () => {
@@ -674,7 +831,11 @@ describe('ParticipantsPage', () => {
 async function renderPageWithToasts() {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false, gcTime: Infinity }, mutations: { retry: false } },
-    mutationCache: new MutationCache({ onError: (error) => toast.error(getErrorMessage(error)) }),
+    mutationCache: new MutationCache({
+      onError: (error, _variables, _result, mutation) => {
+        if (!mutation.meta?.skipErrorToast) toast.error(getErrorMessage(error))
+      },
+    }),
   })
   const utils = renderWithProviders(
     <>
@@ -861,14 +1022,13 @@ describe('ParticipantsPage · cancelar y avisar', () => {
   }
 
   const noticeCheckbox = (dialog: HTMLElement) =>
-    within(dialog).getByRole('checkbox', { name: 'Avisar al invitado' })
+    within(dialog).getByRole('checkbox', { name: 'Avisar por correo al invitado' })
 
-  it('cancela sin avisar: la casilla empieza desmarcada y sin canal', async () => {
+  it('cancela sin avisar: la casilla empieza desmarcada', async () => {
     const { user } = await renderPageWithToasts()
     const dialog = await openCancel(user)
 
     expect(noticeCheckbox(dialog)).not.toBeChecked()
-    expect(within(dialog).queryByLabelText('Canal del aviso')).not.toBeInTheDocument()
     await user.click(within(dialog).getByRole('button', { name: 'Cancelar invitación' }))
 
     expect(await screen.findByText('Invitación de "Ana Torres" cancelada')).toBeInTheDocument()
@@ -876,15 +1036,15 @@ describe('ParticipantsPage · cancelar y avisar', () => {
     await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument())
   })
 
-  it('cancela y avisa por el canal preferido', async () => {
+  it('cancela y avisa por correo, sin elegir canal', async () => {
     const { user } = await renderPageWithToasts()
     const dialog = await openCancel(user)
 
     await user.click(noticeCheckbox(dialog))
-    expect(within(dialog).getByLabelText('Canal del aviso')).toHaveValue('auto')
+    expect(within(dialog).queryByRole('combobox')).not.toBeInTheDocument()
     await user.click(within(dialog).getByRole('button', { name: 'Cancelar invitación' }))
 
-    expect(await screen.findByText('1 aviso enviado por WhatsApp')).toBeInTheDocument()
+    expect(await screen.findByText('1 aviso enviado por correo')).toBeInTheDocument()
   })
 
   it('al volver sin cancelar, la casilla se desmarca', async () => {
@@ -907,7 +1067,9 @@ describe('ParticipantsPage · cancelar y avisar', () => {
     expect(
       await screen.findByText('Invitación de "Ana Torres" cancelada, pero no se pudo avisar'),
     ).toBeInTheDocument()
-    expect(screen.getByText('Plantilla pendiente')).toBeInTheDocument()
+    expect(
+      screen.getByText('El correo registrado no es válido. Corrígelo e inténtalo de nuevo.'),
+    ).toBeInTheDocument()
     await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument())
   })
 
@@ -938,7 +1100,7 @@ describe('ParticipantsPage · cancelar y avisar', () => {
     const { user } = await renderPageWithToasts()
 
     expect(
-      screen.queryByRole('button', { name: 'Enviar invitación por WhatsApp a Ana Torres' }),
+      screen.queryByRole('button', { name: 'Enviar invitación por correo a Ana Torres' }),
     ).not.toBeInTheDocument()
     expect(
       screen.queryByRole('button', { name: 'Copiar enlace de invitación de Ana Torres' }),
@@ -954,9 +1116,135 @@ describe('ParticipantsPage · cancelar y avisar', () => {
     ])
     await user.click(screen.getByRole('menuitem', { name: 'Reactivar invitación' }))
     const dialog = await screen.findByRole('alertdialog')
-    expect(dialog).toHaveTextContent(/No se le envía ningún mensaje/)
+    expect(dialog).toHaveTextContent(
+      'recuperará el estado y los pases que tenía antes de cancelarla. No se le envía ningún mensaje.',
+    )
     await user.click(within(dialog).getByRole('button', { name: 'Reactivar invitación' }))
     expect(await screen.findByText('Invitación de "Ana Torres" reactivada')).toBeInTheDocument()
+  })
+
+  describe('con el enlace anulado', () => {
+    const [ana, bruno] = TEST_PARTICIPANTS
+    // Pendiente, con todo lo necesario para invitarle: solo se lo impide el enlace
+    const pending = {
+      ...bruno,
+      correo: 'bruno@example.com',
+      datos_faltantes: [],
+      invitacion_bloqueada: false,
+    }
+    /** Lo que le manda algo o usa su enlace, en la fila. */
+    const OFFERED = [
+      'Enviar invitación por correo a Bruno Díaz',
+      'Invitar por WhatsApp a Bruno Díaz',
+      'Recordar por WhatsApp a Bruno Díaz',
+      'Copiar enlace de invitación de Bruno Díaz',
+    ]
+    const DETAIL = ['Enviar por correo', 'Copiar enlace', 'Abrir página del invitado']
+
+    /** La lista cambia cuando `reactivar` responde. */
+    function serveRevoked(reactivate: () => HttpResponse<object>) {
+      let activa = false
+      server.use(
+        http.get(`${env.VITE_API_URL}/invitados/`, () =>
+          HttpResponse.json([ana, { ...pending, activa }]),
+        ),
+        http.post(`${env.VITE_API_URL}/invitados/2/reactivar/`, () => {
+          activa = true
+          return reactivate()
+        }),
+      )
+    }
+
+    it.each([
+      ['normal', true],
+      ['anulado', false],
+    ])('%s: envíos y enlace, en la fila y en el detalle', async (_, activa) => {
+      server.use(
+        participantsHandlerWith([
+          { ...pending, id: 9, nombre_completo: 'Ana Torres', activa: true },
+          { ...pending, activa },
+        ]),
+      )
+      const { user } = await renderPage()
+      // Cuando sale el recordatorio de Ana, ya se sabe el nombre de la quinceañera
+      await screen.findByRole('button', { name: 'Recordar por WhatsApp a Ana Torres' })
+      for (const name of OFFERED) {
+        expect(screen.queryAllByRole('button', { name })).toHaveLength(activa ? 1 : 0)
+      }
+
+      await openMenu(user, 'Bruno Díaz')
+      expect(screen.queryAllByRole('menuitem', { name: 'Reactivar invitación' })).toHaveLength(
+        activa ? 0 : 1,
+      )
+      await user.keyboard('{Escape}')
+
+      await user.click(screen.getByRole('button', { name: 'Ver detalle de Bruno Díaz' }))
+      const detail = within(await screen.findByRole('dialog'))
+      for (const name of DETAIL) {
+        expect(detail.queryAllByRole('button', { name })).toHaveLength(activa ? 1 : 0)
+      }
+    })
+
+    it('no ofrece pedirle datos ni avisarle al editarlo', async () => {
+      server.use(participantsHandlerWith([ana, { ...bruno, activa: false }]))
+      const { user } = await renderPage()
+      await openMenu(user, 'Bruno Díaz')
+      expect(
+        screen.queryByRole('menuitem', { name: 'Pedir datos faltantes' }),
+      ).not.toBeInTheDocument()
+      await user.click(screen.getByRole('menuitem', { name: 'Completar datos' }))
+      const dialog = within(await screen.findByRole('dialog'))
+      expect(dialog.getByLabelText('Estado de confirmación')).toBeInTheDocument()
+      expect(dialog.queryByRole('checkbox')).not.toBeInTheDocument()
+    })
+
+    async function reactivate() {
+      const { user } = await renderPageWithToasts()
+      await openMenu(user, 'Bruno Díaz')
+      await user.click(screen.getByRole('menuitem', { name: 'Reactivar invitación' }))
+      const dialog = await screen.findByRole('alertdialog')
+      expect(dialog).toHaveTextContent(
+        'Su enlace volverá a funcionar. Su estado y sus pases no cambian. No se le envía ningún mensaje.',
+      )
+      await user.click(within(dialog).getByRole('button', { name: 'Reactivar invitación' }))
+    }
+
+    it('al reactivarlo desaparece la marca y vuelven las acciones', async () => {
+      serveRevoked(() => HttpResponse.json({ ...pending, activa: true }))
+      await reactivate()
+      expect(await screen.findByText('Invitación de "Bruno Díaz" reactivada')).toBeInTheDocument()
+      await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument())
+      expect(screen.queryByText('Enlace anulado')).not.toBeInTheDocument()
+      for (const name of OFFERED) {
+        expect(await screen.findByRole('button', { name })).toBeInTheDocument()
+      }
+    })
+
+    it('si otra persona lo reactivó antes, lo dice y pone la fila al día', async () => {
+      serveRevoked(() =>
+        HttpResponse.json(
+          { motivo: 'no_cancelado', error: 'La invitación no está cancelada.' },
+          { status: 409 },
+        ),
+      )
+      await reactivate()
+      expect(
+        await screen.findByText('La invitación de "Bruno Díaz" ya estaba reactivada'),
+      ).toBeInTheDocument()
+      await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument())
+      expect(screen.queryByText('Enlace anulado')).not.toBeInTheDocument()
+      expect(screen.queryByText('La invitación no está cancelada.')).not.toBeInTheDocument()
+    })
+
+    it('otro error se muestra y deja intentarlo otra vez', async () => {
+      server.use(
+        participantsHandlerWith([ana, { ...pending, activa: false }]),
+        responseConflictHandler('reactivar', 'otro', 'No se pudo reactivar.'),
+      )
+      await reactivate()
+      expect(await screen.findByText('No se pudo reactivar.')).toBeInTheDocument()
+      expect(screen.getByRole('alertdialog')).toBeInTheDocument()
+    })
   })
 
   it('editar a un cancelado no envía su estado ni ofrece avisarle', async () => {
@@ -984,11 +1272,10 @@ describe('ParticipantsPage · cancelar y avisar', () => {
     await user.click(screen.getByRole('button', { name: 'Editar datos de Ana Torres' }))
     const dialog = await screen.findByRole('dialog')
     await user.click(noticeCheckbox(dialog))
-    await user.selectOptions(within(dialog).getByLabelText('Canal del aviso'), 'whatsapp')
     await user.click(within(dialog).getByRole('button', { name: 'Guardar cambios' }))
 
     expect(await screen.findByText('"Ana Torres" actualizado')).toBeInTheDocument()
-    expect(screen.getByText('1 aviso enviado por WhatsApp')).toBeInTheDocument()
+    expect(screen.getByText('1 aviso enviado por correo')).toBeInTheDocument()
   })
 
   it('al editar, si la petición del aviso falla, los cambios quedan guardados', async () => {
@@ -1006,6 +1293,29 @@ describe('ParticipantsPage · cancelar y avisar', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
   })
 
+  it('al cancelar, un aviso dudoso no se cuenta como fallido', async () => {
+    server.use(
+      cancelInvitationHandlerWith({
+        ...NOTICE_FAILED,
+        detalles: [
+          {
+            invitado_id: 1,
+            nombre: 'Ana Torres',
+            canal: 'correo',
+            resultado: { success: false, dudoso: true, code: 'NETWORK_ERROR' },
+          },
+        ],
+      }),
+    )
+    const { user } = await renderPageWithToasts()
+    const dialog = await openCancel(user)
+    await user.click(noticeCheckbox(dialog))
+    await user.click(within(dialog).getByRole('button', { name: 'Cancelar invitación' }))
+
+    expect(await screen.findByText('Invitación de "Ana Torres" cancelada')).toBeInTheDocument()
+    expect(screen.getByText(/No se pudo confirmar si llegó/)).toBeInTheDocument()
+  })
+
   it('al eliminar a uno con aviso fallido, lo elimina y muestra el error', async () => {
     server.use(deleteParticipantsNoticeFailedHandler)
     const { user } = await renderPageWithToasts()
@@ -1017,7 +1327,9 @@ describe('ParticipantsPage · cancelar y avisar', () => {
     expect(
       await screen.findByText('"Ana Torres" eliminado, pero no se pudo avisar'),
     ).toBeInTheDocument()
-    expect(screen.getByText('Plantilla pendiente')).toBeInTheDocument()
+    expect(
+      screen.getByText('El correo registrado no es válido. Corrígelo e inténtalo de nuevo.'),
+    ).toBeInTheDocument()
   })
 
   it('al eliminar a varios, ofrece avisar a los invitados', async () => {
@@ -1026,11 +1338,13 @@ describe('ParticipantsPage · cancelar y avisar', () => {
     await user.click(screen.getByRole('checkbox', { name: 'Seleccionar a Bruno Díaz' }))
     await user.click(screen.getByRole('button', { name: /Eliminar seleccionados/ }))
     const dialog = await screen.findByRole('alertdialog')
-    await user.click(within(dialog).getByRole('checkbox', { name: 'Avisar a los invitados' }))
+    await user.click(
+      within(dialog).getByRole('checkbox', { name: 'Avisar por correo a los invitados' }),
+    )
     await user.click(within(dialog).getByRole('button', { name: 'Eliminar' }))
 
     expect(await screen.findByText('2 participantes eliminados')).toBeInTheDocument()
-    expect(screen.getByText('1 aviso enviado por WhatsApp')).toBeInTheDocument()
+    expect(screen.getByText('1 aviso enviado por correo')).toBeInTheDocument()
   })
 
   // Selecciona los 12 invitados (dos páginas) y confirma eliminarlos con aviso
@@ -1043,26 +1357,31 @@ describe('ParticipantsPage · cancelar y avisar', () => {
     expect(screen.getByText('12 seleccionados')).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: /Eliminar seleccionados/ }))
     const dialog = await screen.findByRole('alertdialog')
-    await user.click(within(dialog).getByRole('checkbox', { name: 'Avisar a los invitados' }))
+    await user.click(
+      within(dialog).getByRole('checkbox', { name: 'Avisar por correo a los invitados' }),
+    )
     await user.click(within(dialog).getByRole('button', { name: 'Eliminar' }))
   }
 
-  it('con aviso, elimina por tandas de 5 y suma los resultados', async () => {
-    const sizes: number[] = []
+  it('con aviso, elimina a todos de una vez y avisa por tandas', async () => {
+    const requests: [string, Record<string, unknown> | null][] = []
     server.use(
       manyParticipantsHandler,
-      deleteBatchesHandler((ids) => sizes.push(ids.length)),
+      ...deleteWithBatchesHandlers(5, (path, body) => requests.push([path, body])),
     )
     const { user } = await renderPageWithToasts()
     await deleteTwelve(user)
 
     expect(await screen.findByText('12 participantes eliminados')).toBeInTheDocument()
-    expect(screen.getByText('3 avisos enviados')).toBeInTheDocument()
-    expect(sizes).toEqual([5, 5, 2])
+    expect(screen.getByText('12 avisos enviados')).toBeInTheDocument()
+    expect(requests.map(([path]) => path)).toEqual(['eliminar', 'continuar', 'continuar'])
+    expect(requests[0][1]).toMatchObject({ avisar: true, clave: expect.any(String) })
+    expect(requests[0][1]?.ids).toHaveLength(12)
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument())
   })
 
   it('al eliminar a varios, nombra a todos los que no se pudo avisar', async () => {
-    const error = 'No se alcanzó a enviar el aviso: se agotó el tiempo.'
+    const error = 'No se alcanzó a enviar: se agotó el tiempo. Inténtalo de nuevo.'
     server.use(namelessParticipantsHandler, deleteParticipantsOutOfTimeHandler)
     const { user } = await renderPageWithToasts()
     await user.click(
@@ -1070,7 +1389,9 @@ describe('ParticipantsPage · cancelar y avisar', () => {
     )
     await user.click(screen.getByRole('button', { name: /Eliminar seleccionados/ }))
     const dialog = await screen.findByRole('alertdialog')
-    await user.click(within(dialog).getByRole('checkbox', { name: 'Avisar a los invitados' }))
+    await user.click(
+      within(dialog).getByRole('checkbox', { name: 'Avisar por correo a los invitados' }),
+    )
     await user.click(within(dialog).getByRole('button', { name: 'Eliminar' }))
 
     expect(
@@ -1082,20 +1403,55 @@ describe('ParticipantsPage · cancelar y avisar', () => {
     ).toBeInTheDocument()
   })
 
-  it('si falla una tanda, muestra lo hecho y conserva la selección', async () => {
+  it('si se corta entre tandas, dice que ya se eliminaron y deja cerrar o continuar', async () => {
     server.use(
       manyParticipantsHandler,
-      deleteBatchesHandler(() => {}, 2),
+      http.post(`${env.VITE_API_URL}/envios/lotes/7/continuar/`, () => HttpResponse.error()),
+      ...deleteWithBatchesHandlers(5, () => {}),
     )
     const { user } = await renderPageWithToasts()
     await deleteTwelve(user)
 
+    const dialog = await screen.findByRole('alertdialog')
     expect(
-      await screen.findByText('5 participantes eliminados, 7 sin procesar'),
+      await within(dialog).findByText('Se perdió la conexión con el servidor'),
     ).toBeInTheDocument()
-    expect(screen.getByText(/1 aviso enviado por WhatsApp/)).toBeInTheDocument()
+    expect(within(dialog).getByText(/Se eliminaron 12 participantes/)).toBeInTheDocument()
+    expect(within(dialog).getByText('5 de 12')).toBeInTheDocument()
+    expect(within(dialog).getByRole('button', { name: 'Continuar envío' })).toBeEnabled()
+
+    await user.click(within(dialog).getByRole('button', { name: 'Cerrar' }))
     await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument())
-    expect(screen.getByText('12 seleccionados')).toBeInTheDocument()
+    expect(screen.queryByText(/seleccionados/)).not.toBeInTheDocument()
+  })
+
+  it('al eliminar a uno, si el correo está detenido lo dice y remite a Envíos', async () => {
+    server.use(
+      http.post(`${env.VITE_API_URL}/invitados/eliminar/`, () =>
+        HttpResponse.json({
+          eliminados: 1,
+          aviso: {
+            ...NOTICE_SKIPPED,
+            omitidos_sin_invitacion: 0,
+            terminado: false,
+            pendientes: 1,
+            detenido: { motivo: 'correo_sin_configurar', error: 'x', reintentar_en: null },
+          },
+        }),
+      ),
+    )
+    const { user } = await renderPageWithToasts()
+    await user.click(screen.getByRole('button', { name: 'Eliminar a Ana Torres' }))
+    const dialog = await screen.findByRole('alertdialog')
+    await user.click(noticeCheckbox(dialog))
+    await user.click(within(dialog).getByRole('button', { name: 'Eliminar' }))
+
+    expect(
+      await screen.findByText('"Ana Torres" eliminado, pero falta avisarle'),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByText('El envío de correos no está configurado. Continúa el aviso desde Envíos.'),
+    ).toBeInTheDocument()
   })
 })
 
@@ -1299,30 +1655,32 @@ describe('ParticipantsPage · inscripción desde el panel', () => {
     const dialog = await openEnroll(user)
     await fillAdult(user, dialog)
 
-    const notice = within(dialog).getByRole('checkbox', { name: 'Avisar al invitado' })
+    const notice = within(dialog).getByRole('checkbox', { name: 'Avisar por correo al invitado' })
     expect(notice).not.toBeChecked()
     await user.click(notice)
     await submit(user, dialog)
 
-    expect(await screen.findByText('Confirmación enviada por WhatsApp')).toBeInTheDocument()
+    expect(await screen.findByText('Confirmación enviada por correo')).toBeInTheDocument()
   })
 
   it('si la confirmación no sale, la inscripción queda hecha y muestra el error', async () => {
     server.use(
       enrollHandlerWith({
-        confirmacion: { canal: 'whatsapp', enviada: false, error: 'Plantilla pendiente' },
+        confirmacion: { canal: 'correo', enviada: false, error: 'Raw provider text' },
       }),
     )
     const { user } = await renderPageWithToasts()
     const dialog = await openEnroll(user)
     await fillAdult(user, dialog)
-    await user.click(within(dialog).getByRole('checkbox', { name: 'Avisar al invitado' }))
+    await user.click(
+      within(dialog).getByRole('checkbox', { name: 'Avisar por correo al invitado' }),
+    )
     await submit(user, dialog)
 
     expect(
       await screen.findByText('Inscripción de "Bruno Díaz" registrada, pero no se pudo avisar'),
     ).toBeInTheDocument()
-    expect(screen.getByText('Plantilla pendiente')).toBeInTheDocument()
+    expect(screen.getByText(/^El servicio de correo no pudo enviarlo/)).toBeInTheDocument()
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
   })
 
@@ -1331,7 +1689,9 @@ describe('ParticipantsPage · inscripción desde el panel', () => {
     const { user } = await renderPageWithToasts()
     const dialog = await openEnroll(user)
     await fillAdult(user, dialog)
-    await user.click(within(dialog).getByRole('checkbox', { name: 'Avisar al invitado' }))
+    await user.click(
+      within(dialog).getByRole('checkbox', { name: 'Avisar por correo al invitado' }),
+    )
     await submit(user, dialog)
 
     expect(await screen.findByText('Inscripción de "Bruno Díaz" registrada')).toBeInTheDocument()
@@ -1413,7 +1773,7 @@ describe('ParticipantsPage · inscripción desde el panel', () => {
     await user.type(within(dialog).getByLabelText('Edad'), '1x7')
     await user.click(within(dialog).getByRole('button', { name: 'Guardar cambios' }))
     await waitFor(() => expect(bodies).toHaveLength(2))
-    expect(bodies[1]).toMatchObject({ edad: 17, estado: 'confirmado' })
+    expect(bodies[1]).toEqual({ edad: 17 })
   })
 
   it('al editar, no muestra la edad a quien no está confirmado con inscripción', async () => {
@@ -1515,6 +1875,19 @@ describe('ParticipantsPage · recordatorio por WhatsApp Web', () => {
     expect(screen.queryAllByLabelText(/^Recordar por WhatsApp a/)).toHaveLength(0)
   })
 
+  it.each(['', '   ', 'la quinceañera'])(
+    'con el nombre de la quinceañera sin definir (%j), usa el texto neutro completo',
+    async (nombre) => {
+      server.use(settingsHandlerWith({ nombre_quinceanera: nombre }))
+      await renderPage()
+
+      const link = await screen.findByLabelText('Recordar por WhatsApp a Bruno Díaz')
+      expect(new URL(link.getAttribute('href')!).searchParams.get('text')).toContain(
+        'Para el XV años de la quinceañera. Por el momento',
+      )
+    },
+  )
+
   it('no lo ofrece si la configuración no trae el nombre de la quinceañera', async () => {
     // Sin DNI activo: el "Sin notas" de Ana desaparece cuando llega la configuración
     server.use(settingsHandlerWith({ nombre_quinceanera: null, dni_activo: false }))
@@ -1525,38 +1898,188 @@ describe('ParticipantsPage · recordatorio por WhatsApp Web', () => {
   })
 })
 
-describe('ParticipantsPage · vista previa del evento', () => {
-  it('nombra el evento por la quinceañera de la configuración', async () => {
-    server.use(settingsHandlerWith({ nombre_quinceanera: 'Valentina Ríos' }))
-    const { user } = await renderPage()
+describe('ParticipantsPage · invitación a mano por WhatsApp', () => {
+  const inviteButton = (name: string) =>
+    screen.queryByRole('button', { name: `Invitar por WhatsApp a ${name}` })
 
-    await user.click(screen.getByRole('button', { name: 'Vista previa de Bruno Díaz' }))
+  it('abre WhatsApp con el mensaje del backend y solo la marca cuando lo confirma', async () => {
+    let marks = 0
+    server.use(markManualInvitationHandlerWith(() => marks++))
+    // El anfitrión no envía, pero sí invita a mano
+    loginAs('anfitrion')
+    const { user } = await renderPageWithToasts()
+
+    await user.click(
+      await screen.findByRole('button', { name: 'Invitar por WhatsApp a Ana Torres' }),
+    )
     const dialog = await screen.findByRole('dialog')
+    expect(await within(dialog).findByText(/te invitamos al XV de Amanda/)).toBeInTheDocument()
+    const link = within(dialog).getByRole('button', { name: 'Abrir WhatsApp' })
+    expect(link).toHaveAttribute('href', TEST_MANUAL_INVITATION.url)
+    expect(link).toHaveAttribute('target', '_blank')
+    expect(marks).toBe(0)
 
+    await user.click(within(dialog).getByRole('button', { name: 'Ya la envié: marcar' }))
     expect(
-      await within(dialog).findByText('XV de Valentina · Invitación oficial'),
+      await screen.findByText('Invitación de Ana Torres marcada como enviada a mano'),
     ).toBeInTheDocument()
-    expect(within(dialog).getByText('Invitación oficial — XV de Valentina')).toBeInTheDocument()
-    expect(within(dialog).queryByText(/Amanda/)).not.toBeInTheDocument()
+    expect(marks).toBe(1)
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
   })
 
-  // "XV años" es también el título mientras carga: se parte de un nombre ya aplicado y se espera
-  // la transición, que solo ocurre al aplicarse la respuesta sin nombre.
-  it('sin nombre de la quinceañera, usa un título genérico', async () => {
-    server.use(settingsHandlerWith({ nombre_quinceanera: 'Valentina Ríos' }))
-    const { user, queryClient } = await renderPage()
+  it('muestra la marca con quién y cuántas veces, como declaración y no como entrega', async () => {
+    const mark = { registrada_en: '2026-12-01T15:00:00Z', registrada_por: 'Ana Pérez', total: 2 }
+    server.use(participantsHandlerWith([{ ...TEST_PARTICIPANTS[0], invitacion_manual: mark }]))
+    await renderPage()
 
-    await user.click(screen.getByRole('button', { name: 'Vista previa de Bruno Díaz' }))
-    const dialog = await screen.findByRole('dialog')
     expect(
-      await within(dialog).findByText('XV de Valentina · Invitación oficial'),
+      screen.getByText(/^Marcada como enviada a mano por Ana Pérez el .* \(2 veces\)$/),
+    ).toBeInTheDocument()
+  })
+
+  it('no la ofrece bloqueada, sin teléfono ni sin el permiso', async () => {
+    const { unmount } = await renderPage()
+    await waitFor(() => expect(inviteButton('Ana Torres')).toBeEnabled())
+    expect(inviteButton('Bruno Díaz')).toBeDisabled()
+    expect(inviteButton('Carla Ruiz')).toBeDisabled()
+    unmount()
+
+    loginAs('cliente')
+    await renderPage()
+    expect(inviteButton('Ana Torres')).not.toBeInTheDocument()
+  })
+
+  it('si el backend no la permite, muestra el motivo y no deja marcarla', async () => {
+    server.use(
+      http.get(`${env.VITE_API_URL}/invitados/:id/invitacion-manual/`, () =>
+        HttpResponse.json(
+          { error: 'La invitación está cancelada.', motivo: 'cancelado' },
+          { status: 409 },
+        ),
+      ),
+    )
+    const { user } = await renderPage()
+
+    await user.click(
+      await screen.findByRole('button', { name: 'Invitar por WhatsApp a Ana Torres' }),
+    )
+    const dialog = await screen.findByRole('dialog')
+    expect(await within(dialog).findByText('La invitación está cancelada.')).toBeInTheDocument()
+    expect(within(dialog).queryByRole('button', { name: /marcar/ })).not.toBeInTheDocument()
+  })
+})
+
+describe('ParticipantsPage · errores del backend por campo', () => {
+  // Los toasts de sonner sobreviven al desmontar la página
+  beforeEach(() => void toast.dismiss())
+  afterEach(() => vi.restoreAllMocks())
+
+  it('al crear, el error va en su campo y no se repite en un aviso', async () => {
+    server.use(createParticipantInvalidPhoneHandler)
+    const toastError = vi.spyOn(toast, 'error')
+    const { user } = await renderPageWithToasts()
+
+    await user.click(screen.getByRole('button', { name: 'Nuevo participante' }))
+    await user.type(await screen.findByLabelText('Celular / WhatsApp'), '123')
+    await user.type(screen.getByLabelText('Correo electrónico'), 'diego@example.com')
+    await user.click(screen.getByRole('button', { name: 'Registrar' }))
+    expect(await screen.findByText('Número de celular no válido.')).toBeInTheDocument()
+    expect(screen.getByLabelText('Celular / WhatsApp')).toHaveFocus()
+    expect(toastError).not.toHaveBeenCalled()
+  })
+
+  it('al editar, solo avisa de lo que no tiene campo, con la etiqueta que ve el usuario', async () => {
+    server.use(
+      updateParticipantFieldErrorsHandler({
+        correo: ['Correo rechazado.'],
+        notas_internas: ['Demasiado largas.'],
+      }),
+    )
+    const toastError = vi.spyOn(toast, 'error')
+    const { user } = await renderPageWithToasts()
+
+    await user.click(screen.getByRole('button', { name: 'Editar datos de Ana Torres' }))
+    const dialog = await screen.findByRole('dialog')
+    await user.type(within(dialog).getByLabelText('Notas internas'), 'x')
+    await user.click(within(dialog).getByRole('button', { name: 'Guardar cambios' }))
+    expect(await within(dialog).findByText('Correo rechazado.')).toBeInTheDocument()
+    expect(toastError.mock.calls).toEqual([['Notas internas: Demasiado largas.']])
+  })
+
+  it('si se cierra el diálogo mientras guarda, el error se avisa igual', async () => {
+    server.use(
+      http.patch(`${env.VITE_API_URL}/invitados/:id/`, async () => {
+        await delay(150)
+        return HttpResponse.json({ correo: ['Correo rechazado.'] }, { status: 400 })
+      }),
+    )
+    const { user } = await renderPageWithToasts()
+
+    await user.click(screen.getByRole('button', { name: 'Editar datos de Ana Torres' }))
+    const dialog = await screen.findByRole('dialog')
+    await user.type(within(dialog).getByLabelText('Notas internas'), 'x')
+    await user.click(within(dialog).getByRole('button', { name: 'Guardar cambios' }))
+    await user.click(within(dialog).getByRole('button', { name: 'Cancelar' }))
+    expect(await screen.findByText('Correo electrónico: Correo rechazado.')).toBeInTheDocument()
+  })
+})
+
+describe('ParticipantsPage · el correo no sale', () => {
+  beforeEach(() => void toast.dismiss())
+
+  it.each([
+    ['NETWORK_ERROR', /^No se envió a Ana Torres\. No se pudo contactar al servicio de correo/],
+    ['401', /^No se envió a Ana Torres\. El servicio de correo no pudo enviarlo/],
+  ])('%s: lo explica sin el texto del proveedor', async (code, text) => {
+    server.use(sendEmailFailedHandler(code))
+    const { user } = await renderPageWithToasts()
+
+    await user.click(
+      await screen.findByRole('button', { name: 'Enviar invitación por correo a Ana Torres' }),
+    )
+    expect(await screen.findByText(text)).toBeInTheDocument()
+    expect(screen.queryByText(/raw provider text/)).not.toBeInTheDocument()
+  })
+})
+
+describe('ParticipantsPage · en un teléfono', () => {
+  beforeEach(() => {
+    const original = window.matchMedia
+    vi.spyOn(window, 'matchMedia').mockImplementation((query) => ({
+      ...original(query),
+      matches: query === '(width < 48rem)',
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    }))
+  })
+  afterEach(() => vi.restoreAllMocks())
+
+  it('invitar a mano y sus marcas van junto al nombre, una sola vez', async () => {
+    const mark = { registrada_en: '2026-12-01T15:00:00Z', registrada_por: 'Ana Pérez', total: 1 }
+    const [ana, bruno] = TEST_PARTICIPANTS
+    server.use(
+      participantsHandlerWith([
+        { ...ana, invitacion_manual: mark },
+        { ...bruno, contacto_faltante: ['correo'] },
+      ]),
+    )
+    const { user } = await renderPage()
+
+    const cell = screen.getByText('Ana Torres').closest('td') as HTMLElement
+    const invite = await within(cell).findByRole('button', {
+      name: 'Invitar por WhatsApp a Ana Torres',
+    })
+    expect(within(cell).getByText('Marcada como enviada a mano')).toBeInTheDocument()
+    expect(screen.getAllByText(/Marcada como enviada a mano/)).toHaveLength(1)
+    expect(
+      within(screen.getByText('Bruno Díaz').closest('td') as HTMLElement).getByText('Falta correo'),
     ).toBeInTheDocument()
 
-    server.use(settingsHandlerWith({ nombre_quinceanera: null }))
-    await act(() => queryClient.invalidateQueries({ queryKey: settingsKeys.detail() }))
-
-    expect(await within(dialog).findByText('XV años · Invitación oficial')).toBeInTheDocument()
-    expect(within(dialog).getByText('Invitación oficial — XV años')).toBeInTheDocument()
-    expect(within(dialog).queryByText(/Valentina|Amanda/)).not.toBeInTheDocument()
+    await user.click(invite)
+    expect(
+      await within(await screen.findByRole('dialog')).findByRole('button', {
+        name: 'Abrir WhatsApp',
+      }),
+    ).toBeInTheDocument()
   })
 })

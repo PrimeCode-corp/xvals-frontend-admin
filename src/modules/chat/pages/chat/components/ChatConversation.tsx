@@ -15,7 +15,6 @@ import { useEffect, useRef } from 'react'
 import { useForm, useWatch } from 'react-hook-form'
 import { toast } from 'sonner'
 
-import { buildInvitationUrl } from '@/modules/invitation'
 import {
   type DeliveryStatus,
   type Participant,
@@ -111,7 +110,7 @@ export function ChatConversation({ participant }: { participant: Participant }) 
   }
 
   const copyLink = async () => {
-    const url = buildInvitationUrl(participant)
+    const url = participant.enlace_invitacion
     toast.info((await copyToClipboard(url)) ? 'Enlace de invitación copiado' : url)
   }
 

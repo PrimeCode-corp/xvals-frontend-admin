@@ -4,7 +4,10 @@ import { cn } from '@/shared/utils/cn'
 export const dashboardStyles = {
   page: cn('flex flex-col gap-5'),
   stats: cn('grid grid-cols-2 gap-4 max-[480px]:gap-2.5 min-[1100px]:grid-cols-4'),
-  grid: cn('grid items-start gap-5 min-[1100px]:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]'),
+  // `grid-cols-1` pone el mínimo de la columna en 0: sin él, un texto largo que no parte ensancha la página
+  grid: cn(
+    'grid grid-cols-1 items-start gap-5 min-[1100px]:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]',
+  ),
   stack: cn('flex flex-col gap-4'),
   // Confirmaciones
   rsvpBar: cn('h-3.5 w-full overflow-hidden rounded-[4px] bg-muted'),

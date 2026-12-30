@@ -22,9 +22,7 @@ export {
   isAlwaysRequiredField,
   CONFIGURABLE_FIELDS,
   DEFAULT_PARTICIPANT_FIELDS,
-  DEFAULT_RESPONSE_FIELDS,
   RESPONSE_FIELDS,
-  toResponseFields,
   PARTICIPANT_FIELD_NAMES,
   TOGGLEABLE_FIELDS,
   formatFieldNames,
@@ -32,16 +30,10 @@ export {
   toPanelFields,
   toParticipantFields,
 } from './utils/participant-fields'
-export {
-  eventTitle,
-  formatEventDate,
-  formatEventDateTime,
-  quinceaneraFirstName,
-} from './utils/event-info'
+export { formatEventDateTime } from './utils/event-info'
 
 // Schemas y tipos
 export {
-  appSettingsSchema,
   configurableFieldSchema,
   responseFieldSchema,
   toggleableFieldSchema,
@@ -56,7 +48,6 @@ export type {
   ParticipantFieldsConfig,
   ResponseField,
   ResponseDeadlineFormValues,
-  ResponseFieldsConfig,
   ToggleableField,
   UpdateAppSettingsRequest,
 } from './types/settings.schemas'

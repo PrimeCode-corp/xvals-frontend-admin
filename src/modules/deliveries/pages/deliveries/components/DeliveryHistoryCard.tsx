@@ -1,7 +1,11 @@
 import { Copy, History, Inbox, Layers, Mail, MessageCircle, RefreshCw, Search } from 'lucide-react'
 import { toast } from 'sonner'
 
-import { DeliveryStatusBadge } from '@/modules/participants'
+import {
+  DeliveryStatusBadge,
+  emailErrorMessage,
+  UNCERTAIN_EMAIL_MESSAGE,
+} from '@/modules/participants'
 import { EmptyState } from '@/shared/components/empty-state'
 import { InitialsAvatar } from '@/shared/components/initials-avatar'
 import { SegmentedControl } from '@/shared/components/segmented-control'
@@ -174,6 +178,12 @@ function DeliveryRow({ delivery: d }: { delivery: Delivery }) {
     if (await copyToClipboard(id)) toast.info('ID del proveedor copiado')
   }
 
+  // El detalle de un correo es el texto del proveedor: se explica por su código
+  const error =
+    d.canal === 'correo' && d.estado === 'fallido'
+      ? emailErrorMessage(d.error_codigo)
+      : d.error_detalle
+
   return (
     <TableRow>
       <TableCell>
@@ -192,7 +202,7 @@ function DeliveryRow({ delivery: d }: { delivery: Delivery }) {
         </span>
       </TableCell>
       <TableCell>
-        <DeliveryStatusBadge status={d.estado} />
+        <DeliveryStatusBadge status={d.estado} uncertain={d.dudoso} />
       </TableCell>
       <TableCell>
         {d.proveedor_id ? (
@@ -217,10 +227,14 @@ function DeliveryRow({ delivery: d }: { delivery: Delivery }) {
       </TableCell>
       <TableCell>{formatShortDateTime(d.enviado_en || d.creado_en)}</TableCell>
       <TableCell>
-        {d.error_detalle ? (
-          <span className={styles.errorText} title={d.error_detalle}>
+        {d.dudoso ? (
+          <span className={styles.errorText} title={UNCERTAIN_EMAIL_MESSAGE} data-tone="warning">
+            {UNCERTAIN_EMAIL_MESSAGE}
+          </span>
+        ) : error ? (
+          <span className={styles.errorText} title={error}>
             {d.error_codigo ? `[${d.error_codigo}] ` : ''}
-            {d.error_detalle}
+            {error}
           </span>
         ) : (
           <span className={styles.muted}>Aceptado por el proveedor</span>

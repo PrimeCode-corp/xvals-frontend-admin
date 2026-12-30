@@ -11,7 +11,7 @@ import { dashboardStyles as styles } from '../dashboard.styles'
 interface ISystemItem {
   icon: LucideIcon
   label: string
-  /** Sin detalles (rol cliente: el backend manda los identificadores en `null`), no hay línea. */
+  /** Sin detalles (sin `system.details`: el backend manda los identificadores en `null`), no hay línea. */
   detail: string | null
   badge: [Tone, string]
 }

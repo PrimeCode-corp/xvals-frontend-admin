@@ -1,34 +1,55 @@
+import { type EventId, eventParams } from '@/modules/events'
+import { SEND_BATCH_TIMEOUT } from '@/modules/participants'
 import { apiClient } from '@/shared/api-client'
 
-import { DELIVERY_CHANNELS } from '../constants/deliveries.constants'
 import {
   type Delivery,
   deliveryListSchema,
   type MassSendFormValues,
   type MassSendResult,
   massSendResultSchema,
+  type PendingBatch,
+  pendingBatchListSchema,
 } from '../types/deliveries.schemas'
 
 export const deliveriesService = {
-  async list(): Promise<Delivery[]> {
-    const { data } = await apiClient.get<unknown>('/envios/')
+  async list(eventId: EventId): Promise<Delivery[]> {
+    const { data } = await apiClient.get<unknown>('/envios/', { params: eventParams(eventId) })
     return deliveryListSchema.parse(data)
   },
 
-  /** Envía la invitación por el canal elegido, filtrando por destinatarios y envíos previos. */
-  async massSend({
-    channel,
-    audience,
-    skipAlreadySent,
-    useTextFallback,
-  }: MassSendFormValues): Promise<MassSendResult> {
-    const body: Record<string, unknown> = {
-      base_url: window.location.origin,
-      destinatarios: audience,
-      omitir_enviados: skipAlreadySent,
-    }
-    if (channel === 'whatsapp') body.use_text_fallback = useTextFallback
-    const { data } = await apiClient.post<unknown>(DELIVERY_CHANNELS[channel].endpoint, body)
+  /**
+   * Envía la invitación por correo, filtrando por destinatarios y envíos previos. Es la primera
+   * tanda. Repetirla con la misma `key` devuelve el mismo lote.
+   */
+  async massSend(
+    eventId: EventId,
+    { audience, skipAlreadySent }: MassSendFormValues,
+    key: string,
+  ): Promise<MassSendResult> {
+    const { data } = await apiClient.post<unknown>(
+      '/invitados/enviar-masivo-correo/',
+      { destinatarios: audience, omitir_enviados: skipAlreadySent, clave: key },
+      { params: eventParams(eventId), timeout: SEND_BATCH_TIMEOUT },
+    )
     return massSendResultSchema.parse(data)
+  },
+
+  /** La invitación a invitados concretos, la hayan recibido antes o no. */
+  async sendTo(eventId: EventId, ids: number[], key: string): Promise<MassSendResult> {
+    const { data } = await apiClient.post<unknown>(
+      '/invitados/enviar-masivo-correo/',
+      { invitado_ids: ids, omitir_enviados: false, clave: key },
+      { params: eventParams(eventId), timeout: SEND_BATCH_TIMEOUT },
+    )
+    return massSendResultSchema.parse(data)
+  },
+
+  /** Envíos por tandas que quedaron a medias, para continuarlos. */
+  async pendingBatches(eventId: EventId): Promise<PendingBatch[]> {
+    const { data } = await apiClient.get<unknown>('/envios/lotes/', {
+      params: eventParams(eventId),
+    })
+    return pendingBatchListSchema.parse(data)
   },
 }

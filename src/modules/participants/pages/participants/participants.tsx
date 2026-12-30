@@ -1,31 +1,32 @@
-import { CalendarX, FileSpreadsheet, FileUp, UserPlus, Users } from 'lucide-react'
+import { CalendarX, FileSpreadsheet, FileUp, Trash2, UserPlus, Users } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import { useSearchParams } from 'react-router'
+import { Link, useSearchParams } from 'react-router'
 import { toast } from 'sonner'
 
-import { buildInvitationUrl } from '@/modules/invitation'
-import { usePermissions } from '@/modules/security'
+import { LinksUnavailableNotice, useEventHref, useEventPermissions } from '@/modules/events'
 import { useAppSettings, useResponseDeadline } from '@/modules/settings'
 import { Callout } from '@/shared/components/callout'
 import { PageHeader } from '@/shared/components/page-header'
 import { Button } from '@/shared/components/ui/button'
 import { copyToClipboard } from '@/shared/utils/clipboard'
 
+import { PARTICIPANTS_ROUTES } from '../../constants/participants.routes'
 import { PARTICIPANT_STATUS } from '../../constants/participants.status'
 import { useParticipants } from '../../hooks/useParticipants'
 import { useRevertResponse } from '../../hooks/useRevertResponse'
 import { useSendParticipantEmail } from '../../hooks/useSendParticipantEmail'
-import { useSendParticipantWhatsApp } from '../../hooks/useSendParticipantWhatsApp'
 import { useUpdateParticipant } from '../../hooks/useUpdateParticipant'
 import {
   selectSetOnlyIncomplete,
   useParticipantsFiltersStore,
 } from '../../stores/participants.store'
 import type { EditableParticipantStatus, Participant } from '../../types/participants.schemas'
+import { countErasableCompanions } from '../../utils/companions'
 import { isNotEnrolledError, needsEnrollment } from '../../utils/enrollment'
 import { hasMissingData, summarizeParticipants } from '../../utils/participants-stats'
 import { CancelInvitationDialog } from './components/CancelInvitationDialog'
 import { ClearResponseDialog } from './components/ClearResponseDialog'
+import { CompanionsDialog } from './components/CompanionsDialog'
 import { CreateParticipantDialog } from './components/CreateParticipantDialog'
 import { DeleteParticipantDialog } from './components/DeleteParticipantDialog'
 import { DeleteParticipantsDialog } from './components/DeleteParticipantsDialog'
@@ -34,6 +35,7 @@ import { EnrollParticipantDialog, type IEnrollTarget } from './components/Enroll
 import { ExportParticipantsDialog } from './components/ExportParticipantsDialog'
 import { ImportParticipantsDialog } from './components/ImportParticipantsDialog'
 import { InvitationPreviewDialog } from './components/InvitationPreviewDialog'
+import { ManualInvitationDialog } from './components/ManualInvitationDialog'
 import { ParticipantsTable } from './components/ParticipantsTable'
 import { ReactivateInvitationDialog } from './components/ReactivateInvitationDialog'
 import {
@@ -41,19 +43,22 @@ import {
   RequestMissingDataDialog,
 } from './components/RequestMissingDataDialog'
 import { ResponseHistoryDialog } from './components/ResponseHistoryDialog'
+import { RevertResponseDialog } from './components/RevertResponseDialog'
 import { participantsStyles as styles } from './participants.styles'
 
 export function ParticipantsPage() {
   const { data: participants = [], isPending, isFetching, refetch } = useParticipants()
   const update = useUpdateParticipant()
-  const sendWhatsApp = useSendParticipantWhatsApp()
   const sendEmail = useSendParticipantEmail()
   const setOnlyIncomplete = useParticipantsFiltersStore(selectSetOnlyIncomplete)
   // Cliente: solo lectura (sin escribir, enviar ni exportar)
-  const { can } = usePermissions()
+  const { can } = useEventPermissions()
   const canWrite = can('participants.write')
   const canSend = can('deliveries.send')
+  const canInviteManually = can('invitations.manual')
   const canExport = can('participants.export')
+  const canRestore = can('participants.restore')
+  const href = useEventHref()
   const { data: settings } = useAppSettings()
   const deadline = useResponseDeadline()
   const [searchParams, setSearchParams] = useSearchParams()
@@ -89,11 +94,16 @@ export function ParticipantsPage() {
   // Se guarda el id: la vista previa muestra siempre los datos más recientes de la lista.
   const [previewId, setPreviewId] = useState<number | null>(null)
   const preview = participants.find((p) => p.id === previewId) ?? null
+  const [invitingManually, setInvitingManually] = useState<Participant | null>(null)
   const [clearing, setClearing] = useState<Participant | null>(null)
   // Igual que la vista previa: el historial sigue al participante actualizado de la lista
   const [historyId, setHistoryId] = useState<number | null>(null)
   const historyParticipant = participants.find((p) => p.id === historyId) ?? null
   const revertResponse = useRevertResponse()
+  const [reverting, setReverting] = useState<Participant | null>(null)
+  // También sigue a la lista: si otra persona cambia a los acompañantes, se puede actualizar
+  const [companionsId, setCompanionsId] = useState<number | null>(null)
+  const companionsOf = participants.find((p) => p.id === companionsId) ?? null
   const [cancelling, setCancelling] = useState<Participant | null>(null)
   const [reactivating, setReactivating] = useState<Participant | null>(null)
   const [enrolling, setEnrolling] = useState<IEnrollTarget | null>(null)
@@ -101,7 +111,7 @@ export function ParticipantsPage() {
   const summary = summarizeParticipants(participants)
 
   const copyLink = async (p: Participant) => {
-    const url = buildInvitationUrl(p)
+    const url = p.enlace_invitacion
     const copied = await copyToClipboard(url)
     toast.info(copied ? 'Enlace de invitación copiado' : url)
   }
@@ -144,7 +154,6 @@ export function ParticipantsPage() {
     }
   }
 
-  const sendingWhatsAppId = sendWhatsApp.isPending ? (sendWhatsApp.variables?.id ?? null) : null
   const sendingEmailId = sendEmail.isPending ? (sendEmail.variables?.id ?? null) : null
 
   return (
@@ -153,12 +162,23 @@ export function ParticipantsPage() {
         icon={Users}
         title="Participantes"
         description={
-          canWrite
-            ? 'Registra invitados, revisa sus confirmaciones y envíales la invitación por WhatsApp o correo.'
-            : 'Revisa la lista de invitados, sus confirmaciones y el estado de sus invitaciones.'
+          canWrite && canSend
+            ? 'Registra invitados, revisa sus confirmaciones y envíales la invitación por correo.'
+            : canWrite
+              ? 'Registra invitados y revisa sus confirmaciones y el estado de sus invitaciones.'
+              : 'Revisa la lista de invitados, sus confirmaciones y el estado de sus invitaciones.'
         }
         actions={
           <>
+            {canRestore && (
+              <Button
+                variant="outline"
+                nativeButton={false}
+                render={<Link to={href(PARTICIPANTS_ROUTES.DELETED)} />}
+              >
+                <Trash2 /> Eliminados
+              </Button>
+            )}
             {canExport && (
               <Button
                 variant="outline"
@@ -181,6 +201,8 @@ export function ParticipantsPage() {
           </>
         }
       />
+
+      {canSend && <LinksUnavailableNotice />}
 
       {/* Informativo: el plazo solo cierra el enlace público, no limita nada del panel */}
       {deadline.closed && (
@@ -215,14 +237,17 @@ export function ParticipantsPage() {
         onChangeStatus={changeStatus}
         onEnroll={(p) => setEnrolling({ participant: p })}
         onClearResponse={setClearing}
-        onRevertResponse={(p) => revertResponse.mutate(p)}
+        onRevertResponse={(p) =>
+          countErasableCompanions(p) > 0 ? setReverting(p) : revertResponse.mutate(p)
+        }
+        onEditCompanions={(p) => setCompanionsId(p.id)}
         onCancelInvitation={setCancelling}
         onReactivateInvitation={setReactivating}
         onShowHistory={(p) => setHistoryId(p.id)}
-        onSendWhatsApp={(p) => sendWhatsApp.mutate(p)}
         onSendEmail={(p) => sendEmail.mutate(p)}
-        sendingWhatsAppId={sendingWhatsAppId}
         sendingEmailId={sendingEmailId}
+        onInviteManually={setInvitingManually}
+        canInviteManually={canInviteManually}
         canWrite={canWrite}
         canSend={canSend}
         quinceaneraName={settings?.nombre_quinceanera ?? null}
@@ -261,6 +286,12 @@ export function ParticipantsPage() {
         onClose={() => setEnrolling(null)}
         canSend={canSend}
       />
+      <CompanionsDialog participant={companionsOf} onClose={() => setCompanionsId(null)} />
+      <RevertResponseDialog
+        participant={reverting}
+        onClose={() => setReverting(null)}
+        onConfirm={(p) => revertResponse.mutate(p)}
+      />
       <ClearResponseDialog participant={clearing} onClose={() => setClearing(null)} />
       <ResponseHistoryDialog participant={historyParticipant} onClose={() => setHistoryId(null)} />
       <DeleteParticipantsDialog
@@ -270,13 +301,15 @@ export function ParticipantsPage() {
         onDeleted={clearSelection}
         canSend={canSend}
       />
+      <ManualInvitationDialog
+        participant={invitingManually}
+        onClose={() => setInvitingManually(null)}
+      />
       <InvitationPreviewDialog
         participant={preview}
         onClose={() => setPreviewId(null)}
         onCopyLink={copyLink}
-        onSendWhatsApp={(p) => sendWhatsApp.mutate(p)}
         onSendEmail={(p) => sendEmail.mutate(p)}
-        sendingWhatsApp={preview !== null && sendingWhatsAppId === preview.id}
         sendingEmail={preview !== null && sendingEmailId === preview.id}
       />
     </section>

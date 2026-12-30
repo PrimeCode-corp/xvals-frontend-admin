@@ -1,11 +1,11 @@
 import { selectUser, useAuthSessionStore } from '@/modules/auth'
-import { type Capability, type Role, roleCan } from '@/shared/permissions'
+import { type ApiRole, type Capability, roleCan } from '@/shared/permissions'
 
 import { useAccount } from './useAccount'
 
 export interface IPermissions {
-  /** Rol vigente, o `null` mientras no se conoce. */
-  role: Role | null
+  /** Rol vigente (`desconocido` si el panel aún no lo soporta), o `null` mientras no se conoce. */
+  role: ApiRole | null
   /** Aún no se conoce el rol (sesión anterior a los roles y cuenta cargando). */
   isPending: boolean
   can: (capability: Capability) => boolean

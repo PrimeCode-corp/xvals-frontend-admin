@@ -18,7 +18,7 @@ export function filterDeliveries(
   return deliveries.filter((d) => {
     if (channel !== 'todos' && d.canal !== channel) return false
     if (result === 'fallido' && d.estado !== 'fallido') return false
-    if (result === 'exitoso' && d.estado === 'fallido') return false
+    if (result === 'exitoso' && (d.estado === 'fallido' || d.dudoso)) return false
     if (!q) return true
     return (
       (d.invitado_nombre ?? '').toLowerCase().includes(q) ||

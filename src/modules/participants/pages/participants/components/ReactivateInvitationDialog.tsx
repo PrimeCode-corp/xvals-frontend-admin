@@ -10,15 +10,16 @@ import {
 } from '@/shared/components/ui/alert-dialog'
 import { Spinner } from '@/shared/components/ui/spinner'
 
-import { useReactivateInvitation } from '../../../hooks/useReactivateInvitation'
+import { isAlreadyActive, useReactivateInvitation } from '../../../hooks/useReactivateInvitation'
 import type { Participant } from '../../../types/participants.schemas'
+import { isLinkRevoked } from '../../../utils/invitation-link'
 
 interface IReactivateInvitationDialogProps {
   participant: Participant | null
   onClose: () => void
 }
 
-/** Confirmación antes de reactivar una invitación cancelada. */
+/** Confirmación antes de reactivar una invitación cancelada o anulada. */
 export function ReactivateInvitationDialog({
   participant,
   onClose,
@@ -27,7 +28,11 @@ export function ReactivateInvitationDialog({
 
   const onConfirm = () => {
     if (!participant) return
-    reactivate.mutate(participant, { onSuccess: onClose })
+    reactivate.mutate(participant, {
+      onSuccess: onClose,
+      // Ya estaba reactivada: no queda nada que confirmar
+      onError: (error) => isAlreadyActive(error) && onClose(),
+    })
   }
 
   return (
@@ -41,8 +46,10 @@ export function ReactivateInvitationDialog({
             ¿Reactivar la invitación de "{participant?.nombre_visible}"?
           </AlertDialogTitle>
           <AlertDialogDescription>
-            Su enlace volverá a funcionar y recuperará el estado y los pases que tenía antes de
-            cancelarla. No se le envía ningún mensaje.
+            {participant && isLinkRevoked(participant)
+              ? 'Su enlace volverá a funcionar. Su estado y sus pases no cambian.'
+              : 'Su enlace volverá a funcionar y recuperará el estado y los pases que tenía antes de cancelarla.'}{' '}
+            No se le envía ningún mensaje.
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>

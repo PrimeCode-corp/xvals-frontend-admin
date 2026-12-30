@@ -43,6 +43,12 @@ describe('buildReminderMessage', () => {
     )
   })
 
+  it('sin el nombre de la quinceañera, no corta el texto neutro del backend', () => {
+    expect(buildReminderMessage(participant, 'la quinceañera')).toContain(
+      'Para el XV años de la quinceañera. Por el momento',
+    )
+  })
+
   it('arma la plantilla con nombres, apellido paterno y la quinceañera', () => {
     expect(buildReminderMessage(participant, 'Amanda')).toBe(
       'Hola, buen dia Ana María Quispe. Nos comunicamos de parte de XVals - Invitaciones digitales. ' +

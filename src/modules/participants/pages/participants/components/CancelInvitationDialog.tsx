@@ -36,9 +36,9 @@ export function CancelInvitationDialog({
     notice.reset()
   }
 
-  const onConfirm = ({ avisar, canal }: NoticeFormValues) => {
+  const onConfirm = ({ avisar }: NoticeFormValues) => {
     if (!participant) return
-    cancel.mutate({ participant, noticeChannel: avisar ? canal : undefined }, { onSuccess: close })
+    cancel.mutate({ participant, notify: avisar }, { onSuccess: close })
   }
 
   return (
@@ -57,7 +57,7 @@ export function CancelInvitationDialog({
             cancelado y podrás reactivar su invitación.
           </AlertDialogDescription>
         </AlertDialogHeader>
-        {canSend && <NoticeFields idPrefix="cancel" form={notice} />}
+        {canSend && <NoticeFields form={notice} />}
         <AlertDialogFooter>
           <AlertDialogCancel disabled={cancel.isPending}>Volver</AlertDialogCancel>
           <AlertDialogAction

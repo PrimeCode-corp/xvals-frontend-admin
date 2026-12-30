@@ -20,12 +20,16 @@ const row = (data: Partial<Record<string, string>>) => ({
   ],
 })
 
+const CONTACT = { correo: 'ana@correo.com', telefono: '987654321' }
+
 describe('tabla de corrección de la importación', () => {
-  it('registrar solo exige el correo o el celular (y el formato de lo que se llene)', () => {
+  it('registrar solo exige el correo y el celular (y el formato de lo que se llene)', () => {
     const schema = getImportFixFormSchema(DEFAULT_PARTICIPANT_FIELDS)
-    expect(schema.safeParse(row({ telefono: '987654321' })).success).toBe(true)
+    expect(schema.safeParse(row(CONTACT)).success).toBe(true)
+    expect(schema.safeParse(row({ telefono: '987654321' })).success).toBe(false)
+    expect(schema.safeParse(row({ correo: 'ana@correo.com' })).success).toBe(false)
     expect(schema.safeParse(row({ nombres: 'Ana' })).success).toBe(false)
-    expect(schema.safeParse(row({ correo: 'ana@correo.com', dni: '12' })).success).toBe(false)
+    expect(schema.safeParse(row({ ...CONTACT, dni: '12' })).success).toBe(false)
   })
 
   it.each([
@@ -38,7 +42,7 @@ describe('tabla de corrección de la importación', () => {
     ['dos', 'Ingresa un número'],
   ])('pases extra "%s": %s', (pases_asignados, message) => {
     const result = getImportFixFormSchema(DEFAULT_PARTICIPANT_FIELDS).safeParse(
-      row({ telefono: '987654321', pases_asignados }),
+      row({ ...CONTACT, pases_asignados }),
     )
     expect(result.error?.issues[0]?.message ?? null).toBe(message)
   })

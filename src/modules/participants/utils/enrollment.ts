@@ -9,9 +9,9 @@ import type {
   EnrollmentInfo,
   IEnrollmentRules,
   IEnrollRequest,
-  NoticeChannel,
   Participant,
 } from '../types/participants.schemas'
+import { emailErrorMessage, UNCERTAIN_EMAIL_MESSAGE } from './email-errors'
 import { CHANNEL_LABELS, toastNoticeError } from './notice-toast'
 
 /**
@@ -60,7 +60,7 @@ export function toEnrollmentRules(info: EnrollmentInfo): IEnrollmentRules {
 export function toEnrollRequest(
   values: EnrollmentFormValues,
   rules: IEnrollmentRules,
-  noticeChannel?: NoticeChannel,
+  notify = false,
 ): IEnrollRequest {
   const request: IEnrollRequest = { edad: values.edad, consentimiento: 'on' }
 
@@ -70,10 +70,7 @@ export function toEnrollRequest(
   for (const field of ['alergias', 'mensaje'] as const) {
     if (rules[field] !== 'off') request[field] = values[field]
   }
-  if (noticeChannel) {
-    request.avisar = true
-    request.canal = noticeChannel
-  }
+  if (notify) request.avisar = true
   return request
 }
 
@@ -84,11 +81,12 @@ export function toEnrollRequest(
 export function toastEnrollment(done: string, confirmation: EnrollmentConfirmation | null) {
   if (!confirmation) {
     toast.warning(done, {
-      description:
-        'No se le envió la confirmación: no tiene ese medio de contacto o su invitación está anulada.',
+      description: 'No se le envió la confirmación: no tiene correo o su invitación está anulada.',
     })
+  } else if (confirmation.dudoso) {
+    toast.warning(done, { description: `Confirmación: ${UNCERTAIN_EMAIL_MESSAGE}` })
   } else if (!confirmation.enviada) {
-    toastNoticeError(done, confirmation.error || 'No se pudo enviar la confirmación de asistencia.')
+    toastNoticeError(done, emailErrorMessage(confirmation.code))
   } else {
     const channel = CHANNEL_LABELS[confirmation.canal ?? '']
     toast.success(done, {

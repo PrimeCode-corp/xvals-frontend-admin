@@ -8,22 +8,10 @@ export const DELIVERIES_ROUTES = {
 
 export const DELIVERIES_PAGE_SIZE = 12
 
+/** Canales del historial. Las invitaciones salen solo por correo; WhatsApp queda por lo ya emitido. */
 export const DELIVERY_CHANNELS = {
-  whatsapp: {
-    label: 'WhatsApp',
-    icon: MessageCircle,
-    endpoint: '/invitados/enviar-masivo-waba/',
-    description: 'Plantilla aprobada de Meta con imagen y enlace único',
-    /** Sujeto del diálogo de confirmación (se completa con los filtros elegidos). */
-    recipients: 'los participantes',
-  },
-  correo: {
-    label: 'Correo',
-    icon: Mail,
-    endpoint: '/invitados/enviar-masivo-correo/',
-    description: 'Correo HTML con botón de confirmación vía Mailtrap',
-    recipients: 'los participantes con correo',
-  },
+  whatsapp: { label: 'WhatsApp', icon: MessageCircle },
+  correo: { label: 'Correo', icon: Mail },
 } as const satisfies Record<DeliveryChannel, unknown>
 
 export const MASS_SEND_AUDIENCES = {
@@ -40,3 +28,13 @@ export const MASS_SEND_AUDIENCES = {
     confirm: 'solo a los pendientes (sin respuesta) entre',
   },
 } as const satisfies Record<MassSendAudience, unknown>
+
+const BATCH_TYPE_LABELS: Record<string, string> = {
+  invitacion: 'Invitación',
+  pedir_datos: 'Pedido de datos faltantes',
+  avisar_datos: 'Aviso de datos actualizados',
+  cancelacion: 'Aviso de cancelación',
+}
+
+/** Qué se estaba enviando en un lote. */
+export const batchTypeLabel = (type: string) => BATCH_TYPE_LABELS[type] ?? 'Envío por correo'

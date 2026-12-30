@@ -2,11 +2,13 @@ import { Minus } from 'lucide-react'
 
 import { ToneBadge } from '@/shared/components/tone-badge'
 
-import { DELIVERY_STATUS } from '../constants/participants.status'
+import { DELIVERY_STATUS, UNCERTAIN_DELIVERY } from '../constants/participants.status'
 import type { DeliveryStatus } from '../types/participants.schemas'
 
 interface IDeliveryStatusBadgeProps {
   status: DeliveryStatus | null | undefined
+  /** No se sabe si llegó (`dudoso`). */
+  uncertain?: boolean | null
   size?: 'default' | 'sm'
   title?: string
   /** Solo el ícono; el estado queda en el `title` y para lectores de pantalla. */
@@ -18,12 +20,13 @@ interface IDeliveryStatusBadgeProps {
 /** Estado de un envío. Sin estado = todavía no se envió. */
 export function DeliveryStatusBadge({
   status,
+  uncertain,
   size,
   title,
   iconOnly,
   detail,
 }: IDeliveryStatusBadgeProps) {
-  const config = status ? DELIVERY_STATUS[status] : null
+  const config = uncertain ? UNCERTAIN_DELIVERY : status ? DELIVERY_STATUS[status] : null
   const label = config?.label ?? 'Sin enviar'
   const tooltip =
     title ?? (iconOnly ? [label, detail].filter(Boolean).join(' · ') : detail || undefined)

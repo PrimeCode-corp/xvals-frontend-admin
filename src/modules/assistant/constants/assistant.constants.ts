@@ -7,14 +7,16 @@ export const assistantKeys = {
 } as const
 
 export const ASSISTANT_WELCOME_MESSAGE =
-  '¡Hola! Soy tu asistente de **XVals**. Puedo ayudarte a consultar las estadísticas de los invitados, verificar el estado de Meta WhatsApp WABA o simular el mensaje de invitación.'
+  '¡Hola! Soy tu asistente de **XVals**. Puedo ayudarte a consultar las estadísticas de los invitados, verificar el estado de Meta WhatsApp WABA o explicarte cómo enviar las invitaciones.'
 
 export const ASSISTANT_INITIAL_SUGGESTIONS = [
   '¿Cuántos invitados van?',
   'Estado de WhatsApp Meta',
   '¿Cómo se envía una invitación?',
-  'Simular mensaje de WhatsApp',
 ] as const
+
+/** Solo con el chat encendido: apagado, el backend tampoco la sugiere ni la atiende. */
+export const ASSISTANT_CHAT_SUGGESTION = 'Simular mensaje de WhatsApp'
 
 /** Respuesta del asistente cuando no se puede contactar al backend. */
 export const ASSISTANT_OFFLINE_MESSAGE = `Lo siento, no pude conectar con el servidor backend de XVals. Asegúrate de que Django esté corriendo en \`${new URL(env.VITE_API_URL, window.location.origin).origin}\`.`

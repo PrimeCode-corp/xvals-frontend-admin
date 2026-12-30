@@ -1,3 +1,4 @@
+import type { EventId } from '@/modules/events'
 import { participantsKeys } from '@/modules/participants'
 
 /**
@@ -7,7 +8,7 @@ import { participantsKeys } from '@/modules/participants'
  */
 export const seatingKeys = {
   all: [...participantsKeys.all, 'seating'] as const,
-  tables: () => [...seatingKeys.all, 'tables'] as const,
+  tables: (eventId: EventId) => [...seatingKeys.all, 'tables', eventId] as const,
   createTable: () => [...seatingKeys.all, 'create-table'] as const,
   updateTable: () => [...seatingKeys.all, 'update-table'] as const,
   deleteTable: () => [...seatingKeys.all, 'delete-table'] as const,

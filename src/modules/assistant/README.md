@@ -6,6 +6,8 @@ Asistente virtual de XVals: un chat para consultar estadísticas de invitados, e
 
 No tiene rutas. `AssistantLauncher` (botón flotante + chat) se monta en `MainLayout`, así que está en todas las páginas privadas. `AssistantChat` también se puede usar incrustado (`floating={false}`).
 
+Con el chat de invitados apagado (`chat.use` no concedido, llega como `chatEnabled`), no sugiere "Simular mensaje de WhatsApp". Las sugerencias siguientes vienen del backend.
+
 ## Datos
 
 - **Servidor (TanStack Query):** `useAskAssistant` (`useMutation`) → `assistantService.ask` → `POST /chat/` con `{ message }`, validado con `assistantReplySchema` (`{ reply, suggestions? }`). Usa `meta: { skipErrorToast: true }`: si falla, el error aparece como respuesta dentro del chat en lugar del toast global.

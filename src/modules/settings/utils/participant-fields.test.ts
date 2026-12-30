@@ -11,22 +11,22 @@ describe('regla única de "Obligatorio"', () => {
     expect(settings.dni_obligatorio).toBe(true)
   })
 
-  it('correo y celular nunca son obligatorios para el invitado, mande o no el backend sus claves', () => {
+  it('correo y celular siempre son obligatorios, mande o no el backend sus claves', () => {
     const withKeys = appSettingsSchema.parse({
-      correo_obligatorio: true,
-      telefono_obligatorio: true,
+      correo_obligatorio: false,
+      telefono_obligatorio: false,
     })
     expect(withKeys).not.toHaveProperty('correo_obligatorio')
     expect(withKeys).not.toHaveProperty('telefono_obligatorio')
 
     for (const settings of [withKeys, appSettingsSchema.parse({})]) {
       const fields = toParticipantFields(settings)
-      expect(fields.correo).toEqual({ active: true, required: false })
-      expect(fields.telefono).toEqual({ active: true, required: false })
+      expect(fields.correo).toEqual({ active: true, required: true })
+      expect(fields.telefono).toEqual({ active: true, required: true })
     }
   })
 
-  it('en el panel ningún dato es obligatorio, y los inactivos siguen inactivos', () => {
+  it('en el panel solo se exigen correo y celular, y los inactivos siguen inactivos', () => {
     const fields = toParticipantFields(
       appSettingsSchema.parse({ dni_activo: false, ap_materno_obligatorio: true }),
     )
@@ -35,7 +35,8 @@ describe('regla única de "Obligatorio"', () => {
     expect(fields.ap_materno.required).toBe(true)
 
     const panel = toPanelFields(fields)
-    expect(Object.values(panel).every((field) => !field.required)).toBe(true)
+    const required = Object.entries(panel).filter(([, field]) => field.required)
+    expect(required.map(([name]) => name)).toEqual(['correo', 'telefono'])
     expect(panel.dni.active).toBe(false)
     expect(panel.ap_materno.active).toBe(true)
   })

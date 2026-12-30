@@ -12,18 +12,22 @@ export function extraPasses(passes: number, guests: number): number {
 export interface IChannelSummary {
   sent: number
   failed: number
+  /** No se sabe si llegaron. */
+  uncertain: number
   notSent: number
 }
 
-/** Último intento por invitado en un canal: enviados, fallidos y sin enviar. */
+/** Último intento por invitado en un canal: enviados, fallidos, sin confirmar y sin enviar. */
 export function summarizeChannel(
   participants: Participant[],
   getDelivery: (p: Participant) => LastDelivery | null | undefined,
 ): IChannelSummary {
-  const summary = { sent: 0, failed: 0, notSent: 0 }
+  const summary = { sent: 0, failed: 0, uncertain: 0, notSent: 0 }
   for (const p of participants) {
-    const status = getDelivery(p)?.estado
+    const delivery = getDelivery(p)
+    const status = delivery?.estado
     if (!status) summary.notSent++
+    else if (delivery.dudoso) summary.uncertain++
     else if (status === 'fallido') summary.failed++
     else summary.sent++
   }

@@ -19,8 +19,9 @@ import { Button } from '@/shared/components/ui/button'
 import { Field, FieldError, FieldLabel } from '@/shared/components/ui/field'
 import { NativeSelect, NativeSelectOption } from '@/shared/components/ui/native-select'
 import { Spinner } from '@/shared/components/ui/spinner'
-import { ROLE_LABELS, ROLES } from '@/shared/permissions'
+import { ROLE_LABELS, type Role } from '@/shared/permissions'
 
+import { useAccount } from '../../../hooks/useAccount'
 import { useUpdateUser } from '../../../hooks/useUserMutations'
 import {
   type ChangeRoleFormValues,
@@ -30,7 +31,8 @@ import {
 import { securityCardStyles as styles } from '../security.styles'
 
 interface IChangeRoleDialogProps {
-  user: ManagedUser
+  /** Con un rol que el panel no conoce no se ofrece el cambio. */
+  user: ManagedUser & { rol: Role }
   onClose: () => void
 }
 
@@ -48,6 +50,9 @@ export function ChangeRoleDialog({ user, onClose }: IChangeRoleDialogProps) {
     resolver: zodResolver(changeRoleFormSchema),
     defaultValues: { rol: user.rol },
   })
+  const roles = useAccount().data?.roles_asignables ?? []
+  // El rol actual siempre aparece, aunque ya no se pueda asignar (`cliente`).
+  const options = roles.includes(user.rol) ? roles : [user.rol, ...roles]
   const rol = useWatch({ control, name: 'rol' })
 
   const onSubmit = (values: ChangeRoleFormValues) => {
@@ -82,7 +87,7 @@ export function ChangeRoleDialog({ user, onClose }: IChangeRoleDialogProps) {
           <Field data-invalid={!!errors.rol}>
             <FieldLabel htmlFor="change-role-rol">Rol</FieldLabel>
             <NativeSelect id="change-role-rol" aria-invalid={!!errors.rol} {...register('rol')}>
-              {Object.values(ROLES).map((value) => (
+              {options.map((value) => (
                 <NativeSelectOption key={value} value={value}>
                   {ROLE_LABELS[value]}
                 </NativeSelectOption>

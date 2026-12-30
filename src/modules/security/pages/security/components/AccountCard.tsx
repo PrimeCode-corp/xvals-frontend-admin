@@ -76,7 +76,7 @@ export function AccountCard({ account }: IAccountCardProps) {
   const emailChanged =
     account.email_editable && email.trim().toLowerCase() !== account.email.toLowerCase()
   const emailLockedNote = account.dos_pasos.obligatorio
-    ? 'La verificación en dos pasos es obligatoria: pide a otro administrador que actualice tu correo.'
+    ? 'La verificación en dos pasos es obligatoria: pide a un administrador que actualice tu correo.'
     : 'Para cambiar el correo, primero desactiva la verificación en dos pasos. Podrás activarla otra vez con el correo nuevo.'
 
   const onSubmit = (values: AccountFormValues) => {

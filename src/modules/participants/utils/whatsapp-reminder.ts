@@ -1,4 +1,4 @@
-import { quinceaneraFirstName } from '@/modules/settings'
+import { quinceaneraMention } from '@/shared/utils/event-info'
 
 import type { Participant } from '../types/participants.schemas'
 
@@ -28,7 +28,7 @@ export function toWhatsAppPhone(phone: string | null | undefined): string {
 /**
  * Texto del recordatorio para un invitado pendiente. La plantilla va tal cual la definió el cliente.
  * `quinceanera` es el nombre completo de la quinceañera (`nombre_quinceanera` de la configuración):
- * el mensaje usa solo su nombre de pila (`quinceaneraFirstName`).
+ * el mensaje usa solo su nombre de pila o, si no lo hay, "la quinceañera".
  */
 export function buildReminderMessage(
   participant: ReminderParticipant,
@@ -39,7 +39,7 @@ export function buildReminderMessage(
 
   return (
     `${greeting} Nos comunicamos de parte de XVals - Invitaciones digitales. ` +
-    `Para el XV años de la señorita ${quinceaneraFirstName(quinceanera)}. ` +
+    `Para el XV años de ${quinceaneraMention(quinceanera)}. ` +
     'Por el momento su asistencia nos figura como pendiente ' +
     '¿Podria comentarnos si ha tenido algún inconveniente al momento de la confirmación? 😃'
   )

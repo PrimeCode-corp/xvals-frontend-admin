@@ -49,13 +49,16 @@ export function ChannelsCard({ participants }: { participants: Participant[] }) 
         <CardDescription>Último intento registrado por invitado y canal</CardDescription>
       </CardHeader>
       <CardContent>
-        <div className={styles.channelBlock}>
-          <div className={styles.channelHeading}>
-            <IconTile icon={MessageCircle} tone="whatsapp" />
-            <h4 className={styles.channelTitle}>WhatsApp</h4>
+        {/* La invitación ya no sale por WhatsApp: solo se muestra si quedaron envíos de antes */}
+        {whatsapp.sent + whatsapp.failed > 0 && (
+          <div className={styles.channelBlock}>
+            <div className={styles.channelHeading}>
+              <IconTile icon={MessageCircle} tone="whatsapp" />
+              <h4 className={styles.channelTitle}>WhatsApp</h4>
+            </div>
+            <ChannelStats summary={whatsapp} />
           </div>
-          <ChannelStats summary={whatsapp} />
-        </div>
+        )}
         <div className={styles.channelBlock}>
           <div className={styles.channelHeading}>
             <IconTile icon={Mail} tone="primary" />
@@ -63,6 +66,11 @@ export function ChannelsCard({ participants }: { participants: Participant[] }) 
             <span className={styles.channelNote}>· solo invitados con correo</span>
           </div>
           <ChannelStats summary={email} />
+          {email.uncertain > 0 && (
+            <p className={styles.channelNote}>
+              {email.uncertain} sin confirmar: no sabemos si el correo llegó
+            </p>
+          )}
         </div>
       </CardContent>
     </Card>

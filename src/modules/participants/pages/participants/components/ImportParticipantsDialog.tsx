@@ -42,8 +42,8 @@ const COLUMNS: { field: RowField; label: string; inputMode?: 'numeric' | 'email'
 ]
 
 /**
- * Columnas del Excel: las de los datos activos y los pases extra (todas opcionales; basta el correo
- * o el celular).
+ * Columnas del Excel: las de los datos activos y los pases extra (solo el correo y el celular son
+ * obligatorios).
  */
 function importColumnsHelp(fields: ParticipantFieldsConfig): string {
   const column = (name: string, field: keyof ParticipantFieldsConfig) =>
@@ -187,7 +187,7 @@ export function ImportParticipantsDialog({ open, onOpenChange }: IImportParticip
         <DialogHeading
           icon={FileUp}
           title="Importar participantes"
-          description={`Usa el mismo formato del Excel exportado: ${importColumnsHelp(fieldsConfig)}. Todas son opcionales, pero cada fila necesita correo o celular (al menos uno).`}
+          description={`Usa el mismo formato del Excel exportado: ${importColumnsHelp(fieldsConfig)}. Cada fila necesita correo y teléfono; las demás columnas son opcionales.`}
         />
 
         {!summary ? (

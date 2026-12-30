@@ -7,7 +7,7 @@
   "assets": {
     // Salida de `npm run build`.
     "directory": "./dist",
-    // SPA con React Router: cualquier ruta sin archivo (/participantes, /i/:token…) sirve index.html.
+    // SPA con React Router: cualquier ruta sin archivo (/quinceanos/1/participantes, /restablecer/:token…) sirve index.html.
     "not_found_handling": "single-page-application",
   },
 }

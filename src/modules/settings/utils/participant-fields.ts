@@ -10,15 +10,15 @@ import type {
 
 /**
  * Valores por defecto del backend: todo activo y obligatorio, salvo el apellido materno. Correo y
- * celular nunca son obligatorios para el invitado: su formulario no los pide.
+ * celular siempre lo son: los registra el anfitrión (el formulario del invitado no los pide).
  */
 export const DEFAULT_PARTICIPANT_FIELDS: ParticipantFieldsConfig = {
   nombres: { active: true, required: true },
   ap_paterno: { active: true, required: true },
   ap_materno: { active: true, required: false },
   dni: { active: true, required: true },
-  correo: { active: true, required: false },
-  telefono: { active: true, required: false },
+  correo: { active: true, required: true },
+  telefono: { active: true, required: true },
 }
 
 export const CONFIGURABLE_FIELDS: readonly ConfigurableField[] = [
@@ -31,14 +31,10 @@ export const CONFIGURABLE_FIELDS: readonly ConfigurableField[] = [
 ]
 
 /**
- * Datos de contacto: los registra el anfitrión en el panel (al menos uno por invitado). No están
- * en Ajustes ni en el formulario del invitado.
+ * Datos de contacto: los registra el anfitrión en el panel, los dos para cada invitado. En Ajustes
+ * se ven siempre activos y obligatorios; el formulario del invitado no los pide.
  */
 export const CONTACT_FIELDS = ['correo', 'telefono'] as const
-
-export function isContactField(field: ConfigurableField): field is (typeof CONTACT_FIELDS)[number] {
-  return (CONTACT_FIELDS as readonly string[]).includes(field)
-}
 
 /** Campos con interruptor "Activo" (nombres, apellido paterno, correo y celular siempre lo están). */
 export const TOGGLEABLE_FIELDS: readonly ToggleableField[] = ['ap_materno', 'dni']
@@ -48,10 +44,10 @@ export function isToggleableField(field: ConfigurableField): field is Toggleable
 }
 
 /**
- * Siempre obligatorios en el formulario del invitado (sin interruptor "Obligatorio" en Ajustes).
- * En el panel, como todo salvo el contacto, pueden quedar vacíos.
+ * Siempre obligatorios (sin interruptor "Obligatorio" en Ajustes): nombres y apellido paterno, en el
+ * formulario del invitado (en el panel pueden quedar vacíos); correo y celular, en el panel.
  */
-export const ALWAYS_REQUIRED_FIELDS = ['nombres', 'ap_paterno'] as const
+export const ALWAYS_REQUIRED_FIELDS = ['nombres', 'ap_paterno', ...CONTACT_FIELDS] as const
 
 export function isAlwaysRequiredField(
   field: ConfigurableField,
@@ -61,7 +57,7 @@ export function isAlwaysRequiredField(
 
 /**
  * Activo/obligatorio efectivo de cada campo. Inactivo ⇒ no obligatorio; nombres y apellido
- * paterno, siempre; correo y celular, nunca (el formulario del invitado no los pide).
+ * paterno, correo y celular, siempre.
  */
 export function toParticipantFields(settings: AppSettings): ParticipantFieldsConfig {
   const toggleable = (name: ToggleableField) => {
@@ -73,8 +69,8 @@ export function toParticipantFields(settings: AppSettings): ParticipantFieldsCon
     ap_paterno: { active: true, required: true },
     ap_materno: toggleable('ap_materno'),
     dni: toggleable('dni'),
-    correo: { active: true, required: false },
-    telefono: { active: true, required: false },
+    correo: { active: true, required: true },
+    telefono: { active: true, required: true },
   }
 }
 
@@ -133,9 +129,8 @@ export function formatFieldNames(fields: readonly string[]): string {
 }
 
 /**
- * Lo que el panel exige al registrar, importar o editar: ningún dato individual. "Obligatorio" en
- * Ajustes rige solo el formulario del invitado; en el panel basta el correo o el celular (al menos
- * uno), que validan aparte los schemas. Se conservan los activos (los inactivos no aparecen).
+ * Lo que el panel exige al registrar, importar o editar: el correo y el celular. "Obligatorio" en
+ * Ajustes rige solo el formulario del invitado. Se conservan los activos (los inactivos no aparecen).
  */
 export function toPanelFields(fields: ParticipantFieldsConfig): ParticipantFieldsConfig {
   return {
@@ -143,7 +138,7 @@ export function toPanelFields(fields: ParticipantFieldsConfig): ParticipantField
     ap_paterno: { ...fields.ap_paterno, required: false },
     ap_materno: { ...fields.ap_materno, required: false },
     dni: { ...fields.dni, required: false },
-    correo: { ...fields.correo, required: false },
-    telefono: { ...fields.telefono, required: false },
+    correo: fields.correo,
+    telefono: fields.telefono,
   }
 }

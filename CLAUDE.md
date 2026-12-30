@@ -2,6 +2,12 @@
 
 Convenciones del proyecto. Síguelas en todo cambio.
 
+## Normas de trabajo (del dueño del repo)
+
+- Se trabaja en la rama en la que esté el usuario. No crees ramas.
+- Los commits, el push y los despliegues los hace el usuario.
+- Ninguna clave en el repo ni en variables `VITE_*`: Vite las incluye en el build y quedan a la vista.
+
 ## Stack
 
 - Node 26 (`.node-version`, `engines: >=26`)
@@ -63,12 +69,43 @@ El detalle de cada flujo está en `src/modules/auth/README.md` y `src/modules/se
   - Las rutas `/auth/*` manejan sus propios 401 (credenciales incorrectas, refresh vencido). Por eso un servicio nuevo que necesite sesión **no** va bajo `/auth/`: la cuenta está en `/cuenta/*` por este motivo.
 - **Un 403 tampoco cierra la sesión.** `403 {motivo: "sin_permiso"}` significa que el rol no puede hacer eso; el mensaje va al toast global o al formulario.
 - **Los errores se distinguen por `motivo`, no por el status.** Usa `parseApiError`, `getRetryAfter` y `API_ERROR_REASONS` de `@/shared/api-client`. Un 429 trae `reintentar_en` (segundos): muéstralo con `RetryAfterNotice` y deshabilita el envío mientras dure.
-- **Roles.** `superadmin`, `administrador` y `cliente` (solo lectura). El único mapa rol → capacidad es `ROLE_CAPABILITIES` (`@/shared/permissions`).
-  - Se consulta con `usePermissions()` de `@/modules/security`: `can('participants.write')`. Nunca compares el rol a mano en una página (`role === 'superadmin'`).
-  - Una acción o página nueva: agrega su capacidad al mapa, envuelve la ruta en `RequirePermission` (`src/app/router/`) y filtra el botón o la entrada del menú con `can(...)`.
+- **Roles.** `superadmin`, `administrador`, `planner`, `anfitrion` y `cliente` (en retirada: solo lectura). Las respuestas de la API usan `apiRoleSchema`: un rol que el panel no conoce se lee como `desconocido`, sin permisos, en vez de romper el login. Los formularios usan `roleSchema`, que es estricto.
+- **Dos clases de permisos** (nunca compares el rol a mano en una página):
+  - **Globales, por rol:** `ROLE_CAPABILITIES` (`@/shared/permissions`): qué secciones ve cada rol, integraciones, referencia de API.
+  - **Por evento, los calcula el backend:** llegan en `evento.permisos` y `EVENT_CAPABILITIES` (`src/modules/events/constants/`) les da nombre de capacidad (`participants.write` → `gestionar_invitados`). Uno que no llega no está concedido. No dupliques esas reglas en el panel.
+  - Las dos se consultan con `useEventPermissions().can(...)` de `@/modules/events`. La lista de quinceaños lee `event.permisos` de cada tarjeta. `usePermissions()` de `@/modules/security` solo conoce las globales: úsalo donde no hay evento.
+  - Una acción o página nueva: agrega su capacidad al mapa que corresponda, envuelve la ruta en `RequirePermission` (`src/app/router/`) y filtra el botón o la entrada del menú con `can(...)`.
   - Mientras el rol no se conoce (`isPending`) nada está permitido: no asumas un rol por defecto.
-  - Esto solo decide qué se muestra. Quien autoriza es el backend, que aplica las mismas reglas; si cambian allí, actualiza el mapa.
+  - Esto solo decide qué se muestra. Quien autoriza es el backend.
 - **Sesión en el store.** `useAuthSessionStore` guarda solo `token`, `refreshToken`, sus vencimientos y la identidad que devolvió el login (persistidos en `localStorage`, clave `auth-storage`). Los datos de la cuenta (nombre actual, rol vigente, dos pasos) salen de `useAccount()` (`GET /cuenta/`), no del store.
+
+### Eventos (quinceaños)
+
+El detalle está en `src/modules/events/README.md`.
+
+- **Manda la URL.** Las secciones de un evento viven en `/quinceanos/:eventId/<sección>`, dentro de `EventScope`. El id sale de `useEventId()`, nunca de un store. Las rutas sin evento (`/participantes`) redirigen al evento activo.
+- **Un servicio que dependa del evento** recibe `eventId` como primer parámetro y manda `params: eventParams(eventId)` (`?evento=<id>`), también en POST y PATCH. La query key incluye el `eventId`.
+- Para enlazar a otra sección del mismo evento usa `useEventHref()`.
+- **Los enlaces de los invitados los arma el backend** (`enlace_invitacion`): el panel los muestra y los copia, no los construye ni los interpreta. La página del invitado está en otro sitio; el panel no tiene una.
+
+### Acompañantes
+
+El detalle está en `src/modules/participants/README.md`.
+
+- **La lista que se envía es la que queda.** `PUT /invitados/<id>/acompanantes/` borra a quien no esté en ella. Arma el envío siempre con `buildCompanionsRequest`, nunca a mano.
+- **Un acompañante antiguo** solo tiene `nombre_completo` (`nombres` y `apellidos` en `null`). No lo separes ni lo reescribas si nadie lo editó.
+- **`pases[].id` identifica al acompañante; `numero` no**, porque se reutiliza.
+- **`ingreso_en` es del pase, no de la persona:** la puerta anota cuántos entran, no quiénes. No escribas que alguien en concreto ingresó.
+- **Limpiar la respuesta, o volver a un "No asistirá", borra a los acompañantes sin ingreso.** Una acción nueva que lo provoque debe avisarlo antes (`countErasableCompanions`).
+
+### Mensajería
+
+El detalle está en `src/modules/participants/README.md` y `src/modules/deliveries/README.md`.
+
+- **Correo primero.** Todo envío automático (invitaciones, avisos, pedir datos) sale solo por correo. Donde la API acepta `canal`, el servicio manda siempre `canal: 'correo'`: sin él, el backend podría elegir otro. No ofrezcas WhatsApp como canal.
+- **WhatsApp es a mano.** Con `invitations.manual`, el panel abre `wa.me` con el mensaje que arma el backend y quien opera lo envía desde su número. Marcarla como enviada es una declaración, no un envío.
+- **Un correo que no sale** se explica con `emailErrorMessage(code)`, nunca con el `error` del proveedor. `code` es texto libre y puede faltar o ser `null`: si salió o no lo dicen `success` o `enviada`. Con `dudoso: true` no se sabe si llegó: no lo muestres como fallo ni lo reenvíes solo.
+- **Chat:** el código sigue, pero solo se ve con `chat.use` (`evento.permisos.chat`). No lo muestres por otra vía.
 
 ### Backend y entorno
 
@@ -115,8 +152,8 @@ El detalle de cada flujo está en `src/modules/auth/README.md` y `src/modules/se
 
 - React Router se importa desde `"react-router"`, nunca desde `"react-router-dom"`.
 - Las rutas privadas van dentro de `ProtectedRoute`, y las de invitado (login, recuperar contraseña) dentro de `GuestRoute`. Ambos se importan desde `@/modules/auth`.
-- Cada ruta privada va además dentro de `RequirePermission` con su capacidad. Sin permiso no redirige: se queda en la URL y muestra "No tienes acceso a esta sección".
-- `/restablecer/:token` y la página pública del invitado van fuera de ambos: funcionan con o sin sesión.
+- Cada ruta privada va además dentro de `RequirePermission` con su capacidad, y las de un evento, dentro de `EventScope`. Sin permiso no redirige: se queda en la URL y muestra "No tienes acceso a esta sección".
+- `/restablecer/:token` va fuera de ambos: funciona con o sin sesión.
 - `MainLayout` solo envuelve las rutas privadas. Las de invitado y la 404 van sin layout. El `AppErrorBoundary` global de `AppProviders` cubre todas las rutas.
 
 ### UI

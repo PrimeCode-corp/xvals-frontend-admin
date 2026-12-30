@@ -1,22 +1,15 @@
-import { zodResolver } from '@hookform/resolvers/zod'
-import { CircleAlert, CircleCheck, Mail, MessageCircle, Send, Sparkles } from 'lucide-react'
-import { Controller, useForm } from 'react-hook-form'
+import { CircleAlert, CircleCheck, Send } from 'lucide-react'
 
 import { formatFieldNames } from '@/modules/settings'
 import { Callout } from '@/shared/components/callout'
 import { Button } from '@/shared/components/ui/button'
 import { Dialog, DialogClose, DialogContent, DialogFooter } from '@/shared/components/ui/dialog'
-import { RadioGroup, RadioGroupItem } from '@/shared/components/ui/radio-group'
-import { Spinner } from '@/shared/components/ui/spinner'
 
+import { SendBatchNotes, SendBatchProgress } from '../../../components/SendBatchProgress'
 import { useRequestMissingData } from '../../../hooks/useRequestMissingData'
-import {
-  type RequestDataChannel,
-  requestDataChannelSchema,
-  type RequestMissingDataFormValues,
-  requestMissingDataFormSchema,
-  type RequestMissingDataResult,
-} from '../../../types/participants.schemas'
+import type { RequestMissingDataResult } from '../../../types/participants.schemas'
+import { emailErrorMessage } from '../../../utils/email-errors'
+import { countSkipped, failedDetails } from '../../../utils/send-batch'
 import { participantsStyles as styles } from '../participants.styles'
 import { DialogHeading } from './DialogHeading'
 
@@ -28,56 +21,33 @@ export interface IRequestMissingDataTarget {
   count: number
 }
 
-const CHANNELS: { value: RequestDataChannel; label: string; hint: string; icon: typeof Mail }[] = [
-  {
-    value: 'auto',
-    label: 'Automático (recomendado)',
-    hint: 'Por correo si lo tiene; si no, por WhatsApp.',
-    icon: Sparkles,
-  },
-  {
-    value: 'correo',
-    label: 'Solo correo',
-    hint: 'Mensaje con la lista de lo que falta. Se omite a quien no tiene correo.',
-    icon: Mail,
-  },
-  {
-    value: 'whatsapp',
-    label: 'Solo WhatsApp',
-    hint: 'Se reenvía la invitación con el enlace para completar datos. Se omite a quien no tiene celular.',
-    icon: MessageCircle,
-  },
-]
-
-const DEFAULT_VALUES: RequestMissingDataFormValues = { canal: 'auto' }
-
 interface IRequestMissingDataDialogProps {
   target: IRequestMissingDataTarget | null
   onClose: () => void
 }
 
 /**
- * Pide a los invitados que completen sus datos faltantes: les llega un enlace para verificar su
- * código y llenar lo que les falta. Confirma el canal y muestra el resumen del envío.
+ * Pide por correo a los invitados que completen sus datos faltantes: les llega un enlace para
+ * verificar su código y llenar lo que les falta. Al terminar muestra el resumen del envío.
  */
 export function RequestMissingDataDialog({ target, onClose }: IRequestMissingDataDialogProps) {
-  const request = useRequestMissingData()
-
-  const { control, handleSubmit, reset } = useForm<RequestMissingDataFormValues>({
-    resolver: zodResolver(requestMissingDataFormSchema),
-    defaultValues: DEFAULT_VALUES,
-  })
+  const { batch, request } = useRequestMissingData()
+  const { status, result } = batch
 
   const close = () => {
+    // Enviando, primero hay que detenerlo
+    if (status === 'running') return
     onClose()
-    reset(DEFAULT_VALUES)
-    request.reset()
+    batch.reset()
   }
 
-  const onSubmit = ({ canal }: RequestMissingDataFormValues) => {
-    if (!target) return
-    request.mutate(target.ids ? { invitado_ids: target.ids, canal } : { canal })
+  const send = () => {
+    if (target) request(target.ids)
   }
+
+  // Si a todos ya se les pidió lo mismo, no salió ninguno: se puede repetir a propósito
+  const alreadyAsked = result ? result.omitidos_ya_enviados + result.omitidos_dudosos : 0
+  const canResend = status === 'finished' && result?.total_procesados === 0 && alreadyAsked > 0
 
   const count = target?.count ?? 0
 
@@ -89,60 +59,45 @@ export function RequestMissingDataDialog({ target, onClose }: IRequestMissingDat
           title="Pedir datos faltantes"
           description={
             count === 1
-              ? 'Se enviará un mensaje a 1 participante para que complete sus datos.'
-              : `Se enviará un mensaje a ${count} participantes para que completen sus datos.`
+              ? 'Se enviará un correo a 1 participante para que complete sus datos.'
+              : `Se enviará un correo a ${count} participantes para que completen sus datos.`
           }
         />
 
-        {request.data ? (
+        {status !== 'idle' ? (
           <>
-            <RequestSummary result={request.data} />
-            <DialogFooter className={styles.dialogFooter}>
-              <DialogClose render={<Button type="button" />}>Cerrar</DialogClose>
-            </DialogFooter>
+            <SendBatchProgress batch={batch} />
+            {status === 'finished' && result && <RequestSummary result={result} />}
+            {status !== 'running' && (
+              <DialogFooter className={styles.dialogFooter}>
+                {canResend && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => request(target?.ids, { resend: true })}
+                  >
+                    <Send /> Enviar de nuevo
+                  </Button>
+                )}
+                <DialogClose render={<Button type="button" />}>Cerrar</DialogClose>
+              </DialogFooter>
+            )}
           </>
         ) : (
-          <form noValidate onSubmit={handleSubmit(onSubmit)}>
-            <Controller
-              control={control}
-              name="canal"
-              render={({ field }) => (
-                <RadioGroup
-                  aria-label="Canal"
-                  className={styles.requestChannels}
-                  value={field.value}
-                  onValueChange={(value) => {
-                    const parsed = requestDataChannelSchema.safeParse(value)
-                    if (parsed.success) field.onChange(parsed.data)
-                  }}
-                >
-                  {CHANNELS.map(({ value, label, hint, icon: Icon }) => (
-                    <label key={value} className={styles.requestChannel}>
-                      <RadioGroupItem value={value} />
-                      <Icon className={styles.requestChannelIcon} />
-                      <span className={styles.requestChannelText}>
-                        <span className={styles.title}>{label}</span>
-                        <span className={styles.importHint}>{hint}</span>
-                      </span>
-                    </label>
-                  ))}
-                </RadioGroup>
-              )}
-            />
+          <>
             <p className={styles.requestNote}>
-              El invitado verifica su código y llena solo lo que le falta. Por WhatsApp el mensaje
-              es la plantilla de invitación, pero su botón lleva a completar los datos.
+              El correo lleva la lista de lo que falta. El invitado verifica su código y llena solo
+              eso. Se omite a quien no tiene correo o ya recibió este mismo pedido.
             </p>
             <DialogFooter className={styles.dialogFooter}>
               <DialogClose render={<Button type="button" variant="outline" />}>
                 Cancelar
               </DialogClose>
-              <Button type="submit" disabled={request.isPending || count === 0}>
-                {request.isPending ? <Spinner /> : <Send />}
-                {request.isPending ? 'Enviando…' : 'Enviar'}
+              <Button onClick={send} disabled={count === 0}>
+                <Send /> Enviar
               </Button>
             </DialogFooter>
-          </form>
+          </>
         )}
       </DialogContent>
     </Dialog>
@@ -150,7 +105,7 @@ export function RequestMissingDataDialog({ target, onClose }: IRequestMissingDat
 }
 
 function RequestSummary({ result }: { result: RequestMissingDataResult }) {
-  const failures = result.detalles?.filter((d) => d.resultado && !d.resultado.success) ?? []
+  const failures = failedDetails(result)
   const skipped = result.omitidos_sin_contacto ?? 0
 
   return (
@@ -162,18 +117,19 @@ function RequestSummary({ result }: { result: RequestMissingDataResult }) {
           value={result.fallidos}
           tone={result.fallidos ? 'danger' : undefined}
         />
-        <SummaryStat label="Sin contacto" value={skipped} />
+        <SummaryStat label="Sin correo" value={skipped} />
       </div>
-      {result.total_procesados === 0 && (
+      {result.total_procesados === 0 && countSkipped(result) === 0 && (
         <Callout tone="info" icon={CircleCheck}>
           No había participantes con datos faltantes a quienes enviar.
         </Callout>
       )}
+      <SendBatchNotes result={result} />
       {skipped > 0 && (
         <Callout tone="info" icon={CircleAlert}>
           {skipped === 1
-            ? '1 participante se omitió por no tener el dato de contacto del canal.'
-            : `${skipped} participantes se omitieron por no tener el dato de contacto del canal.`}
+            ? '1 participante se omitió por no tener correo registrado.'
+            : `${skipped} participantes se omitieron por no tener correo registrado.`}
         </Callout>
       )}
       {result.omitidos_sin_responder > 0 && (
@@ -193,8 +149,8 @@ function RequestSummary({ result }: { result: RequestMissingDataResult }) {
       {result.omitidos_cancelados > 0 && (
         <Callout tone="info" icon={CircleAlert}>
           {result.omitidos_cancelados === 1
-            ? '1 omitido (invitación cancelada).'
-            : `${result.omitidos_cancelados} omitidos (invitación cancelada).`}
+            ? '1 omitido (invitación cancelada o anulada).'
+            : `${result.omitidos_cancelados} omitidos (invitación cancelada o anulada).`}
         </Callout>
       )}
       {failures.length > 0 && (
@@ -204,7 +160,7 @@ function RequestSummary({ result }: { result: RequestMissingDataResult }) {
               <li key={f.invitado_id}>
                 <strong>{f.nombre}</strong>
                 {f.faltantes?.length ? ` (falta ${formatFieldNames(f.faltantes)})` : ''} —{' '}
-                {f.resultado?.error || 'Error desconocido'}
+                {emailErrorMessage(f.resultado?.code)}
               </li>
             ))}
           </ul>

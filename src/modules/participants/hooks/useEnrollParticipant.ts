@@ -1,6 +1,8 @@
 import { useMutation } from '@tanstack/react-query'
 import { toast } from 'sonner'
 
+import { useEventId } from '@/modules/events'
+
 import { participantsKeys } from '../constants/participants.keys'
 import { participantsService } from '../services/participants.service'
 import type { IEnrollRequest, Participant } from '../types/participants.schemas'
@@ -17,12 +19,13 @@ interface IEnrollParticipantVariables {
  * asistencia. Si el mensaje no sale, la inscripción queda hecha: no es un error.
  */
 export function useEnrollParticipant() {
+  const eventId = useEventId()
   const invalidate = useInvalidateParticipants()
 
   return useMutation({
     mutationKey: participantsKeys.enroll(),
     mutationFn: ({ participant, payload }: IEnrollParticipantVariables) =>
-      participantsService.enroll(participant.id, payload),
+      participantsService.enroll(eventId, participant.id, payload),
     onSuccess: ({ invitado, confirmacion }, { payload }) => {
       const done = `Inscripción de "${invitado.nombre_visible}" registrada`
       if (payload.avisar) toastEnrollment(done, confirmacion ?? null)

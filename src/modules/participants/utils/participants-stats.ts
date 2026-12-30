@@ -1,4 +1,4 @@
-import type { Participant, ParticipantStatus } from '../types/participants.schemas'
+import type { LastDelivery, Participant, ParticipantStatus } from '../types/participants.schemas'
 
 export type ParticipantFilter = 'todos' | ParticipantStatus
 
@@ -16,6 +16,10 @@ export function activeParticipants(participants: Participant[]): Participant[] {
 export function confirmedExtraPasses(participant: Participant): number {
   return Math.max(0, confirmedPasses(participant) - 1)
 }
+
+/** El último envío salió. Uno dudoso no cuenta: no se sabe si llegó. */
+export const wasSent = (delivery: LastDelivery | null | undefined): boolean =>
+  !!delivery?.estado && delivery.estado !== 'fallido' && !delivery.dudoso
 
 /** Los cancelados solo cuentan en `counts` y `passCounts` (la tabla sí los lista). */
 export interface IParticipantsSummary {
@@ -59,8 +63,8 @@ export function summarizeParticipants(participants: Participant[]): IParticipant
   for (const p of active) {
     totalPasses += p.pases_totales
     confirmed += confirmedPasses(p)
-    if (p.ultimo_envio?.estado && p.ultimo_envio.estado !== 'fallido') sentWhatsApp++
-    if (p.ultimo_envio_correo?.estado && p.ultimo_envio_correo.estado !== 'fallido') sentEmail++
+    if (wasSent(p.ultimo_envio)) sentWhatsApp++
+    if (wasSent(p.ultimo_envio_correo)) sentEmail++
   }
 
   return {

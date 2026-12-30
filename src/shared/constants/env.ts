@@ -16,14 +16,6 @@ const envSchema = z.object({
           ? MISSING_MESSAGE
           : `debe ser una URL http(s) válida o una ruta que empiece con "/", y se recibió "${String(issue.input)}"`,
     }),
-  /**
-   * Dominio público de la invitación (sin barra final). Los enlaces de los invitados son
-   * `{VITE_INVITACION_URL}/i/<token>`: el mismo que usa el backend en WhatsApp y correo.
-   */
-  VITE_INVITACION_URL: z
-    .url({ protocol: /^https?$/, error: 'debe ser una URL http(s) válida' })
-    .optional()
-    .default('https://www.xvals.net'),
 })
 
 export type Env = z.infer<typeof envSchema>

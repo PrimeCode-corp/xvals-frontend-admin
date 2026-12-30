@@ -1,4 +1,5 @@
 import {
+  Hand,
   Inbox,
   Link,
   Lock,
@@ -11,7 +12,6 @@ import {
   X,
 } from 'lucide-react'
 
-import { buildInvitationUrl } from '@/modules/invitation'
 import {
   formatFieldNames,
   type ParticipantFieldsConfig,
@@ -35,11 +35,13 @@ import {
   TableHeader,
   TableRow,
 } from '@/shared/components/ui/table'
+import { useIsMobile } from '@/shared/hooks/use-mobile'
 import { countLabel } from '@/shared/utils/count-label'
 import { formatDateTime } from '@/shared/utils/format-date'
 import { paginate } from '@/shared/utils/paginate'
 
 import { ParticipantStatusBadge } from '../../../components/ParticipantStatusBadge'
+import { RevokedLinkBadge } from '../../../components/RevokedLinkBadge'
 import { PARTICIPANTS_PAGE_SIZE } from '../../../constants/participants.status'
 import {
   selectFilter,
@@ -54,6 +56,8 @@ import {
 } from '../../../stores/participants.store'
 import type { Participant } from '../../../types/participants.schemas'
 import { BLOCKED_INVITATION_HINT } from '../../../utils/blocked-invitation'
+import { isInvitationClosed } from '../../../utils/invitation-link'
+import { describeManualInvitation } from '../../../utils/manual-invitation'
 import {
   confirmedExtraPasses,
   filterParticipants,
@@ -61,6 +65,7 @@ import {
   type ParticipantFilter,
 } from '../../../utils/participants-stats'
 import { participantsStyles as styles } from '../participants.styles'
+import { ManualInvitationButton } from './ManualInvitationButton'
 import { ParticipantDeliveries } from './ParticipantDeliveries'
 import { type IParticipantActions, ParticipantRowActions } from './ParticipantRowActions'
 
@@ -177,7 +182,7 @@ export function ParticipantsTable({
             <span className={styles.incompleteCount}>{incompleteCount}</span>
           </Button>
         )}
-        {canWrite && onlyIncomplete && incompleteCount > 0 && (
+        {canWrite && actions.canSend && onlyIncomplete && incompleteCount > 0 && (
           <Button size="sm" onClick={onRequestMissingData}>
             <Send /> Pedir datos faltantes
           </Button>
@@ -310,6 +315,21 @@ function ParticipantRow({
   onSelectedChange,
 }: IParticipantRowProps) {
   const confirmed = confirmedExtraPasses(p)
+  const missingContact = p.contacto_faltante ?? []
+  const missingContactBadge = missingContact.length > 0 && (
+    <ToneBadge
+      size="sm"
+      icon={TriangleAlert}
+      title="El correo y el celular son obligatorios. No bloquea su invitación: complétalos al editarlo."
+    >
+      Falta {formatFieldNames(missingContact)}
+    </ToneBadge>
+  )
+  // En un teléfono la tabla se desliza: invitar a mano y sus marcas van bajo el nombre, a la vista
+  const isMobile = useIsMobile()
+  const canInvite = actions.canInviteManually && !isInvitationClosed(p)
+  const showMobileLine =
+    isMobile && (canInvite || missingContact.length > 0 || Boolean(p.invitacion_manual))
   // Notas o DNI bajo el nombre. Sin solicitar DNI y sin notas, no se muestra nada.
   const subtitle =
     p.notas_internas || (fields.dni.active ? (p.dni ? `DNI ${p.dni}` : 'Sin notas') : null)
@@ -329,8 +349,8 @@ function ParticipantRow({
         <div className={styles.person}>
           <div className={styles.avatarWrap}>
             <InitialsAvatar name={p.nombre_completo} />
-            {/* El enlace del invitado permite responder por él: solo con permiso de envío (el de un cancelado no abre) */}
-            {actions.canSend && p.estado !== 'cancelado' && (
+            {/* El enlace del invitado permite responder por él: solo con permiso de envío (el de un cancelado o anulado no abre) */}
+            {actions.canSend && !isInvitationClosed(p) && (
               <Button
                 variant="ghost"
                 size="icon-xs"
@@ -341,7 +361,7 @@ function ParticipantRow({
                   // Ctrl/Cmd + clic abre la página del invitado en otra pestaña y la enfoca.
                   // Fuera del evento, el navegador no aplica el Ctrl (que la abriría en segundo plano).
                   if (event.ctrlKey || event.metaKey) {
-                    const url = buildInvitationUrl(p)
+                    const url = p.enlace_invitacion
                     setTimeout(() => window.open(url, '_blank', 'noopener,noreferrer'))
                   } else {
                     actions.onCopyLink(p)
@@ -372,6 +392,31 @@ function ParticipantRow({
               )}
             </div>
             {subtitle && <div className={styles.sub}>{subtitle}</div>}
+            {/* En su línea: junto al nombre ensancharía la tabla y taparía las acciones */}
+            <div className={styles.revokedBadge}>
+              <RevokedLinkBadge participant={p} />
+            </div>
+            {showMobileLine && (
+              <div className={styles.mobileLine}>
+                {canInvite && (
+                  <ManualInvitationButton
+                    participant={p}
+                    onClick={actions.onInviteManually}
+                    labeled
+                  />
+                )}
+                {missingContactBadge}
+                {p.invitacion_manual && (
+                  <ToneBadge
+                    size="sm"
+                    icon={Hand}
+                    title={describeManualInvitation(p.invitacion_manual)}
+                  >
+                    Marcada como enviada a mano
+                  </ToneBadge>
+                )}
+              </div>
+            )}
           </div>
         </div>
       </TableCell>
@@ -383,6 +428,7 @@ function ParticipantRow({
             <span className={styles.muted}>Sin teléfono</span>
           )}
           <span className={styles.sub}>{p.correo || 'Sin correo'}</span>
+          {!isMobile && missingContactBadge}
         </div>
       </TableCell>
       <TableCell className={styles.passes}>
@@ -413,7 +459,11 @@ function ParticipantRow({
         </div>
       </TableCell>
       <TableCell>
-        <ParticipantDeliveries participant={p} {...actions} />
+        <ParticipantDeliveries
+          participant={isMobile ? { ...p, invitacion_manual: null } : p}
+          {...actions}
+          canInviteManually={actions.canInviteManually && !isMobile}
+        />
       </TableCell>
       <TableCell className={styles.actionsCell}>
         <ParticipantRowActions participant={p} {...actions} />

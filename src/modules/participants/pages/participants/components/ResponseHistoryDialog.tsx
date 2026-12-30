@@ -12,6 +12,7 @@ import { formatDateTime } from '@/shared/utils/format-date'
 import { useParticipantResponses } from '../../../hooks/useParticipantResponses'
 import { useRestoreResponse } from '../../../hooks/useRestoreResponse'
 import type { Participant, ParticipantResponse } from '../../../types/participants.schemas'
+import { countErasableCompanions, erasedCompanionsText } from '../../../utils/companions'
 import { participantsStyles as styles } from '../participants.styles'
 import { DialogHeading } from './DialogHeading'
 
@@ -71,6 +72,8 @@ export function ResponseHistoryDialog({ participant, onClose }: IResponseHistory
   const restore = useRestoreResponse()
   // Respuesta con la confirmación de "Restaurar" abierta
   const [confirmingId, setConfirmingId] = useState<number | null>(null)
+
+  const erasable = participant ? countErasableCompanions(participant) : 0
 
   const close = () => {
     onClose()
@@ -135,7 +138,10 @@ export function ResponseHistoryDialog({ participant, onClose }: IResponseHistory
 
                     {confirmingId === r.id && (
                       <div className={styles.historyConfirm} role="group" aria-label="Confirmar">
-                        <span>¿Restaurar esta respuesta? Reemplazará a la vigente.</span>
+                        <span>
+                          ¿Restaurar esta respuesta? Reemplazará a la vigente.{' '}
+                          {r.asistencia === 'no' && erasable > 0 && erasedCompanionsText(erasable)}
+                        </span>
                         <Button
                           size="sm"
                           disabled={restore.isPending}

@@ -14,6 +14,7 @@ import {
   TicketCheck,
   Trash2,
   Undo2,
+  Users,
 } from 'lucide-react'
 
 import { Button } from '@/shared/components/ui/button'
@@ -27,6 +28,8 @@ import {
 import { cn } from '@/shared/utils/cn'
 
 import type { EditableParticipantStatus, Participant } from '../../../types/participants.schemas'
+import { canEditCompanions } from '../../../utils/companions'
+import { isInvitationClosed } from '../../../utils/invitation-link'
 import { hasMissingData } from '../../../utils/participants-stats'
 import {
   buildWhatsAppReminderUrl,
@@ -48,23 +51,26 @@ export interface IParticipantActions {
   onClearResponse: (participant: Participant) => void
   /** Vuelve a la respuesta anterior a la vigente. */
   onRevertResponse: (participant: Participant) => void
+  onEditCompanions: (participant: Participant) => void
   /** Cancela la invitación (pide confirmación). */
   onCancelInvitation: (participant: Participant) => void
-  /** Reactiva una invitación cancelada (pide confirmación). */
+  /** Reactiva una invitación cancelada o anulada (pide confirmación). */
   onReactivateInvitation: (participant: Participant) => void
   /** Abre el historial de respuestas. */
   onShowHistory: (participant: Participant) => void
-  onSendWhatsApp: (participant: Participant) => void
   onSendEmail: (participant: Participant) => void
-  /** Id del participante con un envío en curso por cada canal. */
-  sendingWhatsAppId: number | null
+  /** Abre la invitación a mano por WhatsApp (solo con `invitations.manual`). */
+  onInviteManually: (participant: Participant) => void
+  canInviteManually: boolean
+  /** Id del participante con un envío de correo en curso. */
   sendingEmailId: number | null
   /** Permisos del rol (`participants.write`, `deliveries.send`): sin ellos, solo lectura. */
   canWrite: boolean
   canSend: boolean
   /**
    * Nombre completo de la quinceañera (`nombre_quinceanera` de la configuración), para el
-   * recordatorio por WhatsApp Web. Sin él no se ofrece el recordatorio.
+   * recordatorio por WhatsApp Web. En blanco, el mensaje dice "la quinceañera"; `null` (la
+   * configuración no llegó o no lo trae), no se ofrece el recordatorio.
    */
   quinceaneraName: string | null
 }
@@ -74,7 +80,7 @@ interface IParticipantRowActionsProps extends IParticipantActions {
 }
 
 /**
- * Inscribir, recordar por WhatsApp, vista previa, editar, eliminar y menú con el resto (los envíos
+ * Inscribir, recordar por WhatsApp, ver detalle, editar, eliminar y menú con el resto (los envíos
  * están en la columna "Envíos").
  */
 export function ParticipantRowActions({
@@ -87,6 +93,7 @@ export function ParticipantRowActions({
   onRequestData,
   onClearResponse,
   onRevertResponse,
+  onEditCompanions,
   onCancelInvitation,
   onReactivateInvitation,
   onShowHistory,
@@ -96,12 +103,15 @@ export function ParticipantRowActions({
 }: IParticipantRowActionsProps) {
   // Cancelado: nada que cambie su estado ni le envíe la invitación; solo se puede reactivar
   const cancelled = p.estado === 'cancelado'
+  // Cancelado o anulado: su enlace no abre. Nada que le envíe un mensaje; se puede reactivar
+  const closed = isInvitationClosed(p)
+  const canRequestData = canSend && !closed
   const canClear = !cancelled && p.respuesta_vigente_id != null
   const canRevert = !cancelled && Boolean(p.puede_revertir)
   const hasHistory = (p.total_respuestas ?? 0) > 0
   // Recordatorio a un pendiente por WhatsApp Web: lo envía la persona desde su WhatsApp, sin WABA
   const reminderUrl =
-    canSend && p.estado === 'pendiente' && quinceaneraName?.trim()
+    canSend && !closed && p.estado === 'pendiente' && quinceaneraName !== null
       ? buildWhatsAppReminderUrl(p, quinceaneraName)
       : null
 
@@ -160,8 +170,8 @@ export function ParticipantRowActions({
           variant="ghost"
           size="icon"
           className={cn(styles.iconButton, styles.primaryButton)}
-          title="Vista previa"
-          aria-label={`Vista previa de ${p.nombre_visible}`}
+          title="Ver detalle"
+          aria-label={`Ver detalle de ${p.nombre_visible}`}
           onClick={() => onPreview(p)}
         >
           <Eye />
@@ -203,7 +213,7 @@ export function ParticipantRowActions({
           <Ellipsis />
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
-          {cancelled && (
+          {closed && (
             <DropdownMenuItem onClick={() => onReactivateInvitation(p)}>
               <TicketCheck /> Reactivar invitación
             </DropdownMenuItem>
@@ -216,11 +226,18 @@ export function ParticipantRowActions({
                   <Pencil /> Completar datos
                 </DropdownMenuItem>
               )}
-              <DropdownMenuItem onClick={() => onRequestData(p)}>
-                <Send /> Pedir datos faltantes
-              </DropdownMenuItem>
-              <DropdownMenuSeparator />
+              {canRequestData && (
+                <DropdownMenuItem onClick={() => onRequestData(p)}>
+                  <Send /> Pedir datos faltantes
+                </DropdownMenuItem>
+              )}
+              {(p.invitacion_bloqueada || canRequestData) && <DropdownMenuSeparator />}
             </>
+          )}
+          {canEditCompanions(p) && (
+            <DropdownMenuItem onClick={() => onEditCompanions(p)}>
+              <Users /> Acompañantes
+            </DropdownMenuItem>
           )}
           {!cancelled && p.estado !== 'confirmado' && (
             <DropdownMenuItem onClick={() => onChangeStatus(p, 'confirmado')}>

@@ -1,7 +1,7 @@
 import { zodResolver } from '@hookform/resolvers/zod'
 import { CircleAlert, Info, UserPlus } from 'lucide-react'
 import { useState } from 'react'
-import { useForm } from 'react-hook-form'
+import { useForm, useWatch } from 'react-hook-form'
 import { toast } from 'sonner'
 
 import { getErrorMessage } from '@/shared/api-client'
@@ -22,7 +22,7 @@ import { NativeSelect, NativeSelectOption } from '@/shared/components/ui/native-
 import { Spinner } from '@/shared/components/ui/spinner'
 import { ROLE_LABELS, ROLES } from '@/shared/permissions'
 
-import { usePermissions } from '../../../hooks/usePermissions'
+import { useAccount } from '../../../hooks/useAccount'
 import { useResendInvitationAction } from '../../../hooks/useResendInvitationAction'
 import { useCreateUser } from '../../../hooks/useUserMutations'
 import { type CreateUserFormValues, createUserFormSchema } from '../../../types/security.schemas'
@@ -34,26 +34,45 @@ const DEFAULT_VALUES: CreateUserFormValues = {
   nombres: '',
   apellidos: '',
   email: '',
-  rol: ROLES.CLIENT,
+  rol: ROLES.HOST,
+  evento: '',
 }
 
-const FIELDS = ['username', 'nombres', 'apellidos', 'email', 'rol'] as const
+const FIELDS = ['username', 'nombres', 'apellidos', 'email', 'rol', 'evento'] as const
+
+/** Quinceaños al que se le puede crear un anfitrión. */
+export interface IHostEvent {
+  id: number
+  /** Nombre de la quinceañera. */
+  name: string
+}
 
 interface ICreateUserDialogProps {
   open: boolean
   onOpenChange: (open: boolean) => void
+  /** Crea al anfitrión de ese quinceaños: sin elegir rol ni evento. */
+  hostOf?: IHostEvent
+  /** Quinceaños que se ofrecen al crear un anfitrión. */
+  hostEvents?: readonly IHostEvent[]
 }
 
 /** Alta de usuario: el backend le envía una invitación por correo para crear su contraseña. */
-export function CreateUserDialog({ open, onOpenChange }: ICreateUserDialogProps) {
-  // El administrador solo crea clientes: sin selector de rol.
-  const canAssignRole = usePermissions().can('users.assign-role')
+export function CreateUserDialog({
+  open,
+  onOpenChange,
+  hostOf,
+  hostEvents = [],
+}: ICreateUserDialogProps) {
+  const { data: account } = useAccount()
+  const roles = account?.roles_asignables ?? []
+  const eventRequired = !account?.puede_crear_anfitrion_sin_evento
   const create = useCreateUser()
   const { resend } = useResendInvitationAction()
   const [generalError, setGeneralError] = useState<string | null>(null)
 
   const {
     register,
+    control,
     handleSubmit,
     setError,
     reset,
@@ -63,6 +82,10 @@ export function CreateUserDialog({ open, onOpenChange }: ICreateUserDialogProps)
     defaultValues: DEFAULT_VALUES,
   })
 
+  const isHost = useWatch({ control, name: 'rol' }) === ROLES.HOST
+  const showEvent = !hostOf && isHost
+  const noEventLeft = showEvent && eventRequired && hostEvents.length === 0
+
   const close = () => {
     reset(DEFAULT_VALUES)
     setGeneralError(null)
@@ -70,28 +93,35 @@ export function CreateUserDialog({ open, onOpenChange }: ICreateUserDialogProps)
     onOpenChange(false)
   }
 
-  const onSubmit = (values: CreateUserFormValues) => {
+  const onSubmit = ({ evento, ...values }: CreateUserFormValues) => {
     setGeneralError(null)
-    const payload = canAssignRole ? values : { ...values, rol: ROLES.CLIENT }
-    create.mutate(payload, {
-      onSuccess: ({ invitacion, ...user }) => {
-        if (invitacion.enviada) {
-          toast.success(`Creamos el usuario ${user.username}.`, {
-            description: `Le enviamos la invitación a ${invitacion.destino ?? user.email}.`,
-          })
-        } else {
-          toast.warning('Usuario creado, pero no pudimos enviar la invitación', {
-            description: 'Puedes reenviarla ahora o desde la lista de usuarios.',
-            action: { label: 'Reenviar', onClick: () => resend(user) },
-          })
-        }
-        close()
+    if (showEvent && eventRequired && !evento) {
+      setError('evento', { message: 'Elige el quinceaños' }, { shouldFocus: true })
+      return
+    }
+    const eventId = hostOf?.id ?? (isHost && evento ? Number(evento) : undefined)
+    create.mutate(
+      { ...values, ...(eventId !== undefined && { evento: eventId }) },
+      {
+        onSuccess: ({ invitacion, ...user }) => {
+          if (invitacion.enviada) {
+            toast.success(`Creamos el usuario ${user.username}.`, {
+              description: `Le enviamos la invitación a ${invitacion.destino ?? user.email}.`,
+            })
+          } else {
+            toast.warning('Usuario creado, pero no pudimos enviar la invitación', {
+              description: 'Puedes reenviarla ahora o desde la lista de usuarios.',
+              action: { label: 'Reenviar', onClick: () => resend(user) },
+            })
+          }
+          close()
+        },
+        onError: (error) => {
+          if (applyServerFieldErrors(error, setError, [...FIELDS])) return
+          setGeneralError(getErrorMessage(error))
+        },
       },
-      onError: (error) => {
-        if (applyServerFieldErrors(error, setError, [...FIELDS])) return
-        setGeneralError(getErrorMessage(error))
-      },
-    })
+    )
   }
 
   return (
@@ -99,8 +129,9 @@ export function CreateUserDialog({ open, onOpenChange }: ICreateUserDialogProps)
       <DialogContent>
         <form noValidate className={styles.dialogForm} onSubmit={handleSubmit(onSubmit)}>
           <DialogHeader>
-            <DialogTitle>Nuevo usuario</DialogTitle>
+            <DialogTitle>{hostOf ? 'Crear anfitrión' : 'Nuevo usuario'}</DialogTitle>
             <DialogDescription>
+              {hostOf && `Tendrá acceso al quinceaños de ${hostOf.name}. `}
               Le enviaremos un correo con un enlace para crear su contraseña. El enlace dura 72
               horas.
             </DialogDescription>
@@ -154,11 +185,11 @@ export function CreateUserDialog({ open, onOpenChange }: ICreateUserDialogProps)
               <FieldError errors={[errors.email]} />
             </Field>
 
-            {canAssignRole ? (
+            {!hostOf && (
               <Field data-invalid={!!errors.rol}>
                 <FieldLabel htmlFor="new-user-rol">Rol</FieldLabel>
                 <NativeSelect id="new-user-rol" aria-invalid={!!errors.rol} {...register('rol')}>
-                  {Object.values(ROLES).map((rol) => (
+                  {roles.map((rol) => (
                     <NativeSelectOption key={rol} value={rol}>
                       {ROLE_LABELS[rol]}
                     </NativeSelectOption>
@@ -166,17 +197,37 @@ export function CreateUserDialog({ open, onOpenChange }: ICreateUserDialogProps)
                 </NativeSelect>
                 <FieldError errors={[errors.rol]} />
               </Field>
-            ) : (
+            )}
+            {showEvent && (
+              <Field data-invalid={!!errors.evento}>
+                <FieldLabel htmlFor="new-user-evento">Quinceaños</FieldLabel>
+                <NativeSelect
+                  id="new-user-evento"
+                  aria-invalid={!!errors.evento}
+                  {...register('evento')}
+                >
+                  <NativeSelectOption value="">
+                    {eventRequired ? 'Elige un quinceaños' : 'Ninguno: creará el suyo'}
+                  </NativeSelectOption>
+                  {hostEvents.map(({ id, name }) => (
+                    <NativeSelectOption key={id} value={id}>
+                      {name}
+                    </NativeSelectOption>
+                  ))}
+                </NativeSelect>
+                <FieldError errors={[errors.evento]} />
+              </Field>
+            )}
+            {noEventLeft && (
               <Callout tone="info" icon={Info}>
-                Será un usuario Cliente: verá el resumen, los invitados y los envíos, sin poder
-                cambiar nada.
+                No tienes un quinceaños sin anfitrión. Crea uno primero.
               </Callout>
             )}
           </FieldGroup>
 
           <DialogFooter>
             <DialogClose render={<Button variant="outline" />}>Cancelar</DialogClose>
-            <Button type="submit" disabled={create.isPending}>
+            <Button type="submit" disabled={create.isPending || noEventLeft}>
               {create.isPending ? <Spinner aria-hidden /> : <UserPlus />}
               Crear e invitar
             </Button>

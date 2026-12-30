@@ -3,7 +3,7 @@ import { http, HttpResponse } from 'msw/http'
 import type { AttendanceGuest } from '@/modules/attendance'
 import type { LoginRequest, Session, TwoFactorChallenge } from '@/modules/auth'
 import type { Delivery } from '@/modules/deliveries'
-import type { Invitation } from '@/modules/invitation'
+import type { DeletedEvent, EventPermissions, QuinceEvent, UnlinkRequest } from '@/modules/events'
 import type {
   EnrollmentInfo,
   ExportColumn,
@@ -11,11 +11,17 @@ import type {
   Participant,
   ParticipantResponse,
 } from '@/modules/participants'
+import type {
+  DeletedParticipant,
+  NotRestored,
+  RestoreResult,
+} from '@/modules/participants/types/deleted-participants.schemas'
 import type { SeatingTable } from '@/modules/seating'
 import type { Account, ActiveSession, ManagedUser } from '@/modules/security'
 import type { AppSettings } from '@/modules/settings'
 import type { SystemStatus } from '@/modules/system'
 import { env } from '@/shared/constants/env'
+import type { ApiRole } from '@/shared/permissions'
 
 const apiUrl = (path: string) => `${env.VITE_API_URL}${path}`
 
@@ -242,6 +248,38 @@ export const TEST_ACCOUNT: Account = {
     canal: 'correo',
     destino: 'an***@example.com',
   },
+  roles_asignables: ['superadmin', 'administrador', 'planner', 'anfitrion'],
+  puede_crear_anfitrion_sin_evento: true,
+  puede_restaurar_eventos: true,
+  eventos: { puede_crear: true, motivo: null, total: null, limite: null },
+}
+
+/** Rol de la sesión simulada: los eventos responden con sus permisos, como el backend. */
+let mockRole: ApiRole = TEST_ACCOUNT.rol
+export const resetMockRole = () => {
+  mockRole = TEST_ACCOUNT.rol
+}
+
+/** Lo que la cuenta dice de cada rol. El anfitrión, con su evento ya creado. */
+const ACCOUNT_BY_ROLE: Record<ApiRole, Pick<Account, 'roles_asignables' | 'eventos'>> = {
+  superadmin: { roles_asignables: TEST_ACCOUNT.roles_asignables, eventos: TEST_ACCOUNT.eventos },
+  administrador: {
+    roles_asignables: ['planner', 'anfitrion'],
+    eventos: TEST_ACCOUNT.eventos,
+  },
+  planner: {
+    roles_asignables: ['anfitrion'],
+    eventos: { puede_crear: true, motivo: null, total: 1, limite: 5 },
+  },
+  anfitrion: {
+    roles_asignables: [],
+    eventos: { puede_crear: false, motivo: 'anfitrion_con_evento', total: null, limite: null },
+  },
+  cliente: {
+    roles_asignables: [],
+    eventos: { puede_crear: false, motivo: 'sin_permiso', total: null, limite: null },
+  },
+  desconocido: { roles_asignables: [], eventos: { puede_crear: false, motivo: 'sin_permiso' } },
 }
 
 /** Contraseña actual correcta para los handlers de `/cuenta/`. */
@@ -259,12 +297,20 @@ const wrongCurrentPassword = () =>
 
 /** Cuenta con cambios. Úsalo con `server.use(...)`. */
 export function accountHandlerWith(changes: Partial<Account> = {}) {
+  mockRole = changes.rol ?? TEST_ACCOUNT.rol
   return http.get(apiUrl('/cuenta/'), () => HttpResponse.json(withEmailEditable(changes)))
 }
 
 /** Como el backend: `email_editable = !dos_pasos.activo`, salvo que el test lo fije. */
 function withEmailEditable(changes: Partial<Account>): Account {
-  const account = { ...TEST_ACCOUNT, ...changes }
+  const isAdmin = ['superadmin', 'administrador'].includes(changes.rol ?? TEST_ACCOUNT.rol)
+  const account = {
+    ...TEST_ACCOUNT,
+    ...ACCOUNT_BY_ROLE[changes.rol ?? TEST_ACCOUNT.rol],
+    puede_crear_anfitrion_sin_evento: isAdmin,
+    puede_restaurar_eventos: isAdmin,
+    ...changes,
+  }
   return { ...account, email_editable: changes.email_editable ?? !account.dos_pasos.activo }
 }
 
@@ -399,6 +445,254 @@ export const closeOtherSessionsHandler = http.post(apiUrl('/cuenta/sesiones/cerr
   HttpResponse.json({ cerradas: 1 }),
 )
 
+// ---------- Eventos ----------
+
+/** Evento de prueba: sin `permisos`, el mock los calcula por el rol de la sesión. */
+export type TestEvent = Omit<
+  QuinceEvent,
+  'permisos' | 'invitacion_expirada' | 'enlace_disponible' | 'solicitud_desvinculacion'
+> &
+  Partial<
+    Pick<
+      QuinceEvent,
+      'permisos' | 'invitacion_expirada' | 'enlace_disponible' | 'solicitud_desvinculacion'
+    >
+  >
+
+/** Pedida por el anfitrión y sin cerrar por los administradores: si se acepta, lo conserva él. */
+const isUnlinkAlive = ({ solicitud_desvinculacion: request }: TestEvent): boolean =>
+  !!request && !(request.estado === 'rechazada' && request.reportada_en)
+
+/** Las reglas del backend para `evento.permisos`. */
+function permissionsFor(event: TestEvent): EventPermissions {
+  const admin = mockRole === 'superadmin' || mockRole === 'administrador'
+  const manager = admin || mockRole === 'planner'
+  const host = mockRole === 'anfitrion'
+  const owner = manager || (host && event.planner === null)
+  const writer = manager || host
+  const shared = event.planner !== null && event.anfitrion !== null
+  const request = shared ? event.solicitud_desvinculacion : null
+  return {
+    editar: owner,
+    eliminar: owner && !(mockRole === 'planner' && shared && isUnlinkAlive(event)),
+    configurar: owner,
+    gestionar_invitados: writer,
+    restaurar_invitados: admin,
+    gestionar_mesas: writer,
+    registrar_asistencia: writer,
+    exportar: writer,
+    ver_envios: writer || mockRole === 'cliente',
+    enviar: manager,
+    invitar_manual: writer,
+    chat: manager,
+    asistente: manager,
+    asignar_planner: admin,
+    asignar_anfitrion: admin,
+    desvincular_anfitrion: manager && event.anfitrion !== null,
+    desvincular: manager && shared,
+    conservar_planner: manager && shared && !isUnlinkAlive(event),
+    crear_anfitrion: manager && event.anfitrion === null,
+    solicitar_desvinculacion: host && shared && (!request || request.estado === 'rechazada'),
+    reportar_desvinculacion: host && !!request && !request.reportada_en,
+    rechazar_desvinculacion:
+      (mockRole === 'planner' && request?.estado === 'pendiente') ||
+      (admin && request?.estado === 'reportada'),
+  }
+}
+
+/** El planner no ve qué reportó el anfitrión; se cierra cuando dejan de compartirlo. */
+function requestFor(event: TestEvent): UnlinkRequest | null {
+  const request = event.solicitud_desvinculacion
+  if (!request || !event.planner || !event.anfitrion) return null
+  return mockRole === 'planner' ? { ...request, reporte: null } : request
+}
+
+/** El evento tal como lo manda el backend al rol de la sesión. */
+export const withPermissions = (event: TestEvent): QuinceEvent => ({
+  invitacion_expirada: false,
+  enlace_disponible: true,
+  permisos: permissionsFor(event),
+  ...event,
+  solicitud_desvinculacion: requestFor(event),
+})
+
+export const TEST_EVENT: TestEvent = {
+  id: 1,
+  uuid_publico: '7d9f1a52-3c1e-4b7a-9a55-0f6f3f2f8b11',
+  nombre_quinceanera: 'Amanda Claribel',
+  fecha: '2026-12-21',
+  hora: '20:00:00',
+  zona_horaria: 'America/Lima',
+  lugar_nombre: 'Salón Los Jardines',
+  lugar_direccion: 'Av. Primavera 123',
+  lugar_maps_url: '',
+  codigo_vestimenta: 'Elegante',
+  estado: 'activo',
+  planner: null,
+  anfitrion: null,
+  total_invitados: 3,
+  creado_en: '2026-01-10T15:00:00Z',
+  actualizado_en: '2026-01-10T15:00:00Z',
+}
+
+/** Solicitud de desvinculación recién enviada. */
+export const TEST_UNLINK_REQUEST: UnlinkRequest = {
+  id: 5,
+  estado: 'pendiente',
+  motivo: 'Prefiero organizarlo con mi familia.',
+  respuesta: '',
+  reporte: '',
+  respuesta_equipo: '',
+  creado_en: '2026-12-28T15:00:00Z',
+  respondida_en: null,
+  reportada_en: null,
+}
+
+/** Otro evento, para los tests con varios. */
+export const TEST_EVENT_2: TestEvent = {
+  ...TEST_EVENT,
+  id: 2,
+  nombre_quinceanera: 'Valentina Ríos',
+  fecha: '2027-03-20',
+  total_invitados: 0,
+}
+
+const eventNotFound = () =>
+  HttpResponse.json(
+    { error: 'No encontramos ese evento.', motivo: 'evento_no_encontrado' },
+    { status: 404 },
+  )
+
+/** API de eventos en memoria con los eventos dados: listar, crear, editar, eliminar y restaurar. */
+export function eventHandlersWith(initial: TestEvent[]) {
+  let events = [...initial]
+  let deleted: DeletedEvent[] = []
+  let removed: TestEvent[] = []
+  const find = (id: unknown) => events.find((event) => String(event.id) === String(id))
+
+  return [
+    http.get(apiUrl('/eventos/'), () => HttpResponse.json(events.map(withPermissions))),
+    http.get(apiUrl('/eventos/eliminados/'), () => HttpResponse.json(deleted)),
+    http.get(apiUrl('/eventos/:id/'), ({ params }) => {
+      const event = find(params.id)
+      return event ? HttpResponse.json(withPermissions(event)) : eventNotFound()
+    }),
+    http.post(apiUrl('/eventos/'), async ({ request }) => {
+      const body = (await request.json()) as Partial<TestEvent>
+      const created = { ...TEST_EVENT, ...body, id: 10, total_invitados: 0 }
+      events = [created, ...events]
+      return HttpResponse.json(withPermissions(created), { status: 201 })
+    }),
+    http.patch(apiUrl('/eventos/:id/'), async ({ params, request }) => {
+      const event = find(params.id)
+      if (!event) return eventNotFound()
+      const { planner_id, anfitrion_id, ...changes } = (await request.json()) as Partial<
+        TestEvent & Record<'planner_id' | 'anfitrion_id', string | null>
+      >
+      const person = (id: string | null) => {
+        const user = [...TEST_MANAGED_USERS, ...TEST_EVENT_PEOPLE].find((u) => u.id === id)
+        return user ? { id: user.id, name: user.name } : null
+      }
+      const updated = {
+        ...event,
+        ...changes,
+        ...(planner_id !== undefined && { planner: person(planner_id) }),
+        ...(anfitrion_id !== undefined && { anfitrion: person(anfitrion_id) }),
+      }
+      events = events.map((item) => (item.id === updated.id ? updated : item))
+      return HttpResponse.json(withPermissions(updated))
+    }),
+    http.post(apiUrl('/eventos/:id/desvincular/'), async ({ params, request }) => {
+      const event = find(params.id)
+      if (!event) return eventNotFound()
+      const { conserva } = (await request.json()) as { conserva: 'planner' | 'anfitrion' }
+      if (conserva === 'planner' && isUnlinkAlive(event)) {
+        return HttpResponse.json(
+          { error: 'Lo pidió el anfitrión: lo conserva él.', motivo: 'solicitud_del_anfitrion' },
+          { status: 409 },
+        )
+      }
+      const updated = { ...event, [conserva === 'planner' ? 'anfitrion' : 'planner']: null }
+      // El planner que lo entrega deja de verlo
+      const lost = mockRole === 'planner' && conserva === 'anfitrion'
+      events = lost
+        ? events.filter((item) => item !== event)
+        : events.map((item) => (item === event ? updated : item))
+      return HttpResponse.json({ conserva, evento: lost ? null : withPermissions(updated) })
+    }),
+    ...(
+      [
+        [
+          'solicitar',
+          ({ motivo }) => ({
+            ...TEST_UNLINK_REQUEST,
+            motivo,
+            creado_en: '2026-12-30T15:00:00Z',
+          }),
+        ],
+        [
+          'reportar',
+          ({ reporte }, request) => ({
+            ...request,
+            estado: 'reportada',
+            reporte,
+            reportada_en: '2026-12-30T17:00:00Z',
+          }),
+        ],
+        [
+          'rechazar',
+          ({ respuesta }, request) => ({
+            ...request,
+            [request.estado === 'reportada' ? 'respuesta_equipo' : 'respuesta']: respuesta,
+            estado: 'rechazada',
+            respondida_en: '2026-12-30T18:00:00Z',
+          }),
+        ],
+      ] as [string, (body: Record<string, string>, request: UnlinkRequest) => UnlinkRequest][]
+    ).map(([step, next]) =>
+      http.post(apiUrl(`/eventos/:id/${step}-desvinculacion/`), async ({ params, request }) => {
+        const event = find(params.id)
+        if (!event) return eventNotFound()
+        const body = (await request.json()) as Record<string, string>
+        const updated = {
+          ...event,
+          solicitud_desvinculacion: next(
+            body,
+            event.solicitud_desvinculacion ?? TEST_UNLINK_REQUEST,
+          ),
+        }
+        events = events.map((item) => (item === event ? updated : item))
+        return HttpResponse.json(withPermissions(updated))
+      }),
+    ),
+    http.delete(apiUrl('/eventos/:id/'), ({ params }) => {
+      const event = find(params.id)
+      if (!event) return eventNotFound()
+      if (mockRole === 'planner' && event.anfitrion && isUnlinkAlive(event)) {
+        return HttpResponse.json(
+          { error: 'El anfitrión pidió desvincularse.', motivo: 'solicitud_del_anfitrion' },
+          { status: 409 },
+        )
+      }
+      events = events.filter((item) => item !== event)
+      removed = [event, ...removed]
+      deleted = [
+        { ...event, eliminado_en: '2026-12-20T15:00:00Z', eliminado_por: ANA_REF },
+        ...deleted,
+      ]
+      return new HttpResponse(null, { status: 204 })
+    }),
+    http.post(apiUrl('/eventos/:id/restaurar/'), ({ params }) => {
+      const event = removed.find((item) => String(item.id) === params.id)
+      if (!event) return eventNotFound()
+      removed = removed.filter((item) => item !== event)
+      deleted = deleted.filter((item) => item.id !== event.id)
+      events = [event, ...events]
+      return HttpResponse.json(withPermissions(event))
+    }),
+  ]
+}
+
 // ---------- Sistema ----------
 
 // ---------- Usuarios (Seguridad) ----------
@@ -423,6 +717,8 @@ export const TEST_MANAGED_USERS: ManagedUser[] = [
     creado_por: null,
     es_yo: true,
     puede_editar: false,
+    puede_desactivar: false,
+    puede_cerrar_sesiones: false,
   },
   {
     id: '2',
@@ -440,6 +736,8 @@ export const TEST_MANAGED_USERS: ManagedUser[] = [
     creado_por: ANA_REF,
     es_yo: false,
     puede_editar: true,
+    puede_desactivar: true,
+    puede_cerrar_sesiones: true,
   },
   {
     id: '3',
@@ -457,6 +755,8 @@ export const TEST_MANAGED_USERS: ManagedUser[] = [
     creado_por: ANA_REF,
     es_yo: false,
     puede_editar: true,
+    puede_desactivar: true,
+    puede_cerrar_sesiones: true,
   },
   {
     id: '4',
@@ -474,6 +774,22 @@ export const TEST_MANAGED_USERS: ManagedUser[] = [
     creado_por: ANA_REF,
     es_yo: false,
     puede_editar: true,
+    puede_desactivar: true,
+    puede_cerrar_sesiones: true,
+  },
+]
+
+/** Un planner, un anfitrión libre y otro que ya tiene un quinceaños. */
+export const TEST_EVENT_PEOPLE: ManagedUser[] = [
+  { ...TEST_MANAGED_USERS[1], id: '20', username: 'paula', name: 'Paula Luna', rol: 'planner' },
+  { ...TEST_MANAGED_USERS[1], id: '30', username: 'hugo', name: 'Hugo Paz', rol: 'anfitrion' },
+  {
+    ...TEST_MANAGED_USERS[1],
+    id: '31',
+    username: 'irma',
+    name: 'Irma Solís',
+    rol: 'anfitrion',
+    evento: { id: 2, nombre_quinceanera: 'Valentina Ríos' },
   },
 ]
 
@@ -489,10 +805,16 @@ export const usersHandler = http.get(apiUrl('/usuarios/'), () =>
  * invitación (`enviada: false`).
  */
 export const createUserHandler = http.post(apiUrl('/usuarios/'), async ({ request }) => {
-  const body = (await request.json()) as Pick<
+  const { evento, ...body } = (await request.json()) as Pick<
     ManagedUser,
     'username' | 'nombres' | 'apellidos' | 'email' | 'rol'
-  >
+  > & { evento?: number }
+  if (body.rol === 'cliente') {
+    return HttpResponse.json(
+      { error: 'No puedes asignar ese rol.', motivo: 'rol_no_permitido' },
+      { status: 403 },
+    )
+  }
   if (body.username.toLowerCase() === 'usado') {
     return HttpResponse.json(
       { error: 'Revisa los datos.', errores: { username: ['Ese usuario ya existe.'] } },
@@ -511,8 +833,11 @@ export const createUserHandler = http.post(apiUrl('/usuarios/'), async ({ reques
       ultimo_acceso: null,
       dos_pasos_activo: false,
       creado_por: ANA_REF,
+      evento: evento === undefined ? null : { id: evento, nombre_quinceanera: 'Amanda Claribel' },
       es_yo: false,
       puede_editar: true,
+      puede_desactivar: true,
+      puede_cerrar_sesiones: true,
       invitacion: { enviada, destino: enviada ? 'nu***@example.com' : null },
     },
     { status: 201 },
@@ -594,10 +919,14 @@ export const clientStatusHandler = http.get(apiUrl('/status/'), () =>
 
 // ---------- Invitados ----------
 
+/** Como lo arma el backend. */
+const testInvitationLink = (token: string) => `https://invitaciones.example.com/i/${token}`
+
 export const TEST_PARTICIPANTS: Participant[] = [
   {
     id: 1,
     token: 'tok-ana',
+    enlace_invitacion: testInvitationLink('tok-ana'),
     nombre_completo: 'Ana Torres',
     nombre_visible: 'Ana Torres',
     telefono: '+51987654321',
@@ -625,6 +954,7 @@ export const TEST_PARTICIPANTS: Participant[] = [
   {
     id: 2,
     token: 'tok-bruno',
+    enlace_invitacion: testInvitationLink('tok-bruno'),
     nombre_completo: 'Bruno Díaz',
     nombre_visible: 'Bruno Díaz',
     nombres: 'Bruno',
@@ -649,6 +979,7 @@ export const TEST_PARTICIPANTS: Participant[] = [
   {
     id: 3,
     token: 'tok-carla',
+    enlace_invitacion: testInvitationLink('tok-carla'),
     nombre_completo: 'Carla Ruiz',
     nombre_visible: 'Carla Ruiz',
     telefono: '',
@@ -677,6 +1008,137 @@ export const participantsHandler = http.get(apiUrl('/invitados/'), () =>
   HttpResponse.json(TEST_PARTICIPANTS),
 )
 
+/** Un eliminado tal como lo manda el backend. */
+export type TestDeletedParticipant = Omit<DeletedParticipant, 'nombre_visible'>
+
+export const TEST_DELETED: TestDeletedParticipant = {
+  id: 51,
+  nombre_completo: 'Diego Paz',
+  correo: 'diego@example.com',
+  telefono: '+51911111111',
+  tipo_doc: 'DNI',
+  documento: '44556677',
+  estado: 'confirmado',
+  activa: true,
+  pases_asignados: 2,
+  eliminado_en: '2026-12-29T15:00:00Z',
+  eliminado_por: { id: '12', name: 'Paula Luna' },
+  eliminado_por_tipo: 'usuario',
+  mesa_anterior: 4,
+  aviso_cancelacion: 'enviado',
+}
+
+interface IDeletedOptions {
+  total?: number
+  /** Ids que no entran sin confirmar, y con quién coinciden. */
+  duplicates?: Record<number, NotRestored['duplicados']>
+  /** Ids que no se restauran por otro motivo. */
+  rejected?: Record<number, Pick<NotRestored, 'motivo' | 'error'>>
+  /** Envíos sin terminar que incluyen a cada uno. */
+  pendingSends?: Record<number, string[]>
+  onRestore?: (body: { ids: number[]; confirmar_duplicado?: boolean }) => void
+}
+
+/** Eliminados con estado: al restaurarlos salen de esta lista y entran en la de invitados. */
+export function deletedParticipantsHandlers(
+  initial: TestDeletedParticipant[],
+  { total, duplicates = {}, rejected = {}, pendingSends = {}, onRestore }: IDeletedOptions = {},
+) {
+  let deleted = initial
+  let active: object[] = TEST_PARTICIPANTS
+  return [
+    http.get(apiUrl('/invitados/'), () => HttpResponse.json(active)),
+    http.get(apiUrl('/invitados/eliminados/'), () =>
+      HttpResponse.json({ total: total ?? deleted.length, invitados: deleted }),
+    ),
+    http.post(apiUrl('/invitados/restaurar/'), async ({ request }) => {
+      const body = (await request.json()) as { ids: number[]; confirmar_duplicado?: boolean }
+      onRestore?.(body)
+      const result: RestoreResult = { restaurados: [], no_restaurados: [] }
+      for (const id of body.ids) {
+        const guest = deleted.find((item) => item.id === id)
+        const failed = (
+          motivo: string,
+          error: string,
+          duplicados: NotRestored['duplicados'] = [],
+        ) =>
+          result.no_restaurados.push({
+            id,
+            nombre_completo: motivo === 'no_encontrado' ? null : (guest?.nombre_completo ?? ''),
+            motivo,
+            error,
+            duplicados,
+          })
+        if (rejected[id]) failed(rejected[id].motivo, rejected[id].error)
+        else if (!guest) failed('no_eliminado', 'Ya está en la lista.')
+        else if (duplicates[id] && !body.confirmar_duplicado) {
+          failed('posible_duplicado', 'Ya hay un invitado igual.', duplicates[id])
+        } else {
+          deleted = deleted.filter((item) => item !== guest)
+          const { nombre_completo, estado, mesa_anterior, aviso_cancelacion } = guest
+          active = [...active, { ...TEST_PARTICIPANTS[0], id, nombre_completo, mesa: null }]
+          result.restaurados.push({
+            id,
+            nombre_completo,
+            estado,
+            mesa_anterior,
+            aviso_cancelacion: aviso_cancelacion === 'pendiente' ? null : aviso_cancelacion,
+            envios_pendientes: pendingSends[id] ?? [],
+          })
+        }
+      }
+      return HttpResponse.json(result)
+    }),
+  ]
+}
+
+/** Lo que manda el backend para invitar a mano a Ana. */
+export const TEST_MANUAL_INVITATION = {
+  telefono: '51987654321',
+  texto: 'Hola Ana, te invitamos al XV de Amanda.\nConfirma aquí: https://www.xvals.net/i/tok-ana',
+  enlace: 'https://www.xvals.net/i/tok-ana',
+  url: 'https://wa.me/51987654321?text=Hola%20Ana',
+}
+
+export const manualInvitationHandler = http.get(apiUrl('/invitados/:id/invitacion-manual/'), () =>
+  HttpResponse.json(TEST_MANUAL_INVITATION),
+)
+
+/** Marca la invitación como enviada a mano. `onMark` cuenta las marcas. */
+export function markManualInvitationHandlerWith(onMark: () => void = () => {}) {
+  return http.post(apiUrl('/invitados/:id/invitacion-manual/'), ({ params }) => {
+    onMark()
+    const current = TEST_PARTICIPANTS.find((p) => String(p.id) === params.id)
+    return HttpResponse.json({
+      ...current,
+      invitacion_manual: {
+        registrada_en: '2026-12-01T15:00:00Z',
+        registrada_por: 'Ana Pérez',
+        total: 1,
+      },
+    })
+  })
+}
+
+/** Ya hay un invitado idéntico: 409 hasta que llega `confirmar_duplicado`. Úsalo con `server.use(...)`. */
+export function createDuplicateParticipantHandler(onBody: (body: object) => void = () => {}) {
+  return http.post(apiUrl('/invitados/'), async ({ request }) => {
+    const body = (await request.json()) as { confirmar_duplicado?: boolean }
+    onBody(body)
+    if (!body.confirmar_duplicado) {
+      return HttpResponse.json(
+        {
+          error: 'Ya existe un invitado igual.',
+          motivo: 'posible_duplicado',
+          duplicados: [{ id: 1, nombre: 'Diego Paz' }],
+        },
+        { status: 409 },
+      )
+    }
+    return HttpResponse.json({ ...TEST_PARTICIPANTS[0], id: 99 }, { status: 201 })
+  })
+}
+
 /** Lista de invitados a medida. Úsalo con `server.use(...)`. */
 export function participantsHandlerWith(participants: Participant[]) {
   return http.get(apiUrl('/invitados/'), () => HttpResponse.json(participants))
@@ -689,6 +1151,7 @@ export function participantsHandlerWith(participants: Participant[]) {
 export const NAMELESS_PENDING_PARTICIPANT: Participant = {
   id: 4,
   token: 'tok-sin-nombre',
+  enlace_invitacion: testInvitationLink('tok-sin-nombre'),
   nombre_completo: '',
   nombre_visible: 'Sin nombre · +51987654000',
   nombres: '',
@@ -720,6 +1183,7 @@ export const createParticipantHandler = http.post(apiUrl('/invitados/'), async (
   const created: Participant = {
     id: 99,
     token: 'tok-new',
+    enlace_invitacion: testInvitationLink('tok-new'),
     nombre_completo: [body.nombres, body.ap_paterno, body.ap_materno].filter(Boolean).join(' '),
     nombre_visible: [body.nombres, body.ap_paterno, body.ap_materno].filter(Boolean).join(' '),
     telefono: body.telefono,
@@ -742,12 +1206,12 @@ const REQUEST_MISSING_DATA_RESULT = {
   omitidos_sin_contacto: 0,
   omitidos_sin_responder: 0,
   omitidos_no_asistiran: 0,
-  canal: 'auto',
+  canal: 'correo',
   detalles: [
     {
       invitado_id: 2,
       nombre: 'Bruno Díaz',
-      canal: 'whatsapp',
+      canal: 'correo',
       faltantes: ['dni'],
       resultado: { success: true },
     },
@@ -896,6 +1360,7 @@ export function responseConflictHandler(
     | 'cancelar'
     | 'inscribir'
     | 'limpiar-respuesta'
+    | 'reactivar'
     | 'revertir-respuesta'
     | 'respuestas/:rid/restaurar',
   motivo: string,
@@ -910,6 +1375,21 @@ export function responseConflictHandler(
 export const createParticipantInvalidPhoneHandler = http.post(apiUrl('/invitados/'), () =>
   HttpResponse.json({ telefono: ['Número de celular no válido.'] }, { status: 400 }),
 )
+
+/** 400 por campo al editar. Úsalo con `server.use(...)`. */
+export function updateParticipantFieldErrorsHandler(errors: Record<string, string[]>) {
+  return http.patch(apiUrl('/invitados/:id/'), () => HttpResponse.json(errors, { status: 400 }))
+}
+
+/** 400: el correo no salió. `error` es el texto crudo del proveedor. Úsalo con `server.use(...)`. */
+export function sendEmailFailedHandler(code: string) {
+  return http.post(apiUrl('/invitados/:id/enviar-correo/'), () =>
+    HttpResponse.json(
+      { success: false, error: 'Unauthorized: raw provider text', code },
+      { status: 400 },
+    ),
+  )
+}
 
 // ---------- Exportación a Excel ----------
 
@@ -1142,7 +1622,7 @@ interface IEnrollHandlerOptions {
 
 /** Registra la inscripción: el invitado queda confirmado e inscrito. */
 export function enrollHandlerWith({
-  confirmacion = { canal: 'whatsapp', enviada: true },
+  confirmacion = { canal: 'correo', enviada: true },
   onBody,
 }: IEnrollHandlerOptions = {}) {
   return http.post(apiUrl('/invitados/:id/inscribir/'), async ({ params, request }) => {
@@ -1216,20 +1696,33 @@ export const panelResponsesHandler = http.get(apiUrl('/invitados/:id/respuestas/
 
 // ---------- Avisos al invitado (invitación cancelada, datos actualizados) ----------
 
+/** Un envío que terminó en una sola tanda. */
+const FINISHED_BATCH = {
+  dudosos: 0,
+  lote: 7,
+  terminado: true,
+  pendientes: 0,
+  en_curso: 0,
+  retomado: false,
+  omitidos_ya_enviados: 0,
+  omitidos_dudosos: 0,
+}
+
 const NOTICE_SENT: NoticeResult & { canal: string } = {
+  ...FINISHED_BATCH,
   total_procesados: 1,
   enviados_exitosos: 1,
   fallidos: 0,
   omitidos_sin_contacto: 0,
   omitidos_sin_invitacion: 0,
   omitidos_cancelados: 0,
-  canal: 'auto',
+  canal: 'correo',
   detalles: [
-    { invitado_id: 1, nombre: 'Ana Torres', canal: 'whatsapp', resultado: { success: true } },
+    { invitado_id: 1, nombre: 'Ana Torres', canal: 'correo', resultado: { success: true } },
   ],
 }
 
-/** 12 invitados (tandas de 5, 5 y 2). Úsalo con `server.use(...)`. */
+/** 12 invitados. Úsalo con `server.use(...)`. */
 export const manyParticipantsHandler = http.get(apiUrl('/invitados/'), () =>
   HttpResponse.json([
     TEST_PARTICIPANTS[0],
@@ -1237,21 +1730,47 @@ export const manyParticipantsHandler = http.get(apiUrl('/invitados/'), () =>
       ...TEST_PARTICIPANTS[1],
       id: 100 + i,
       token: `tok-${100 + i}`,
+      enlace_invitacion: testInvitationLink(`tok-${100 + i}`),
       nombre_completo: `Invitado ${i + 1}`,
     })),
   ]),
 )
 
-/** Elimina con aviso y entrega los ids de cada petición; falla desde la número `failFrom`. */
-export function deleteBatchesHandler(onBatch: (ids: number[]) => void, failFrom = Infinity) {
-  let requests = 0
-  return http.post(apiUrl('/invitados/eliminar/'), async ({ request }) => {
-    const { ids } = (await request.json()) as { ids: number[] }
-    onBatch(ids)
-    requests++
-    if (requests >= failFrom) return HttpResponse.error()
-    return HttpResponse.json({ eliminados: ids.length, message: 'Eliminados.', aviso: NOTICE_SENT })
-  })
+/**
+ * Elimina a todos en la primera petición y avisa por tandas de `size`; entrega la ruta y el cuerpo de
+ * cada petición.
+ */
+export function deleteWithBatchesHandlers(
+  size: number,
+  onRequest: (path: string, body: Record<string, unknown> | null) => void,
+) {
+  let total = 0
+  let sent = 0
+  const next = () => {
+    const count = Math.min(size, total - sent)
+    sent += count
+    return {
+      ...NOTICE_SENT,
+      total_procesados: count,
+      enviados_exitosos: count,
+      terminado: sent === total,
+      pendientes: total - sent,
+      acumulado: { enviados: sent, fallidos: 0, dudosos: 0 },
+      detalles: [],
+    }
+  }
+  return [
+    http.post(apiUrl('/invitados/eliminar/'), async ({ request }) => {
+      const body = (await request.json()) as { ids: number[] }
+      onRequest('eliminar', body)
+      total = body.ids.length
+      return HttpResponse.json({ eliminados: total, message: 'Eliminados.', aviso: next() })
+    }),
+    http.post(apiUrl('/envios/lotes/7/continuar/'), () => {
+      onRequest('continuar', null)
+      return HttpResponse.json(next())
+    }),
+  ]
 }
 
 export const NOTICE_FAILED: typeof NOTICE_SENT = {
@@ -1262,8 +1781,8 @@ export const NOTICE_FAILED: typeof NOTICE_SENT = {
     {
       invitado_id: 1,
       nombre: 'Ana Torres',
-      canal: 'whatsapp',
-      resultado: { success: false, error: 'Plantilla pendiente' },
+      canal: 'correo',
+      resultado: { success: false, code: 'INVALID_EMAIL' },
     },
   ],
 }
@@ -1394,7 +1913,7 @@ export const deliveriesHandler = http.get(apiUrl('/envios/'), () =>
   HttpResponse.json(TEST_DELIVERIES),
 )
 
-export const massSendWhatsAppHandler = http.post(apiUrl('/invitados/enviar-masivo-waba/'), () =>
+export const massSendEmailHandler = http.post(apiUrl('/invitados/enviar-masivo-correo/'), () =>
   HttpResponse.json({
     total_procesados: 2,
     enviados_exitosos: 1,
@@ -1403,50 +1922,17 @@ export const massSendWhatsAppHandler = http.post(apiUrl('/invitados/enviar-masiv
     omitidos_datos_incompletos: 1,
     detalles: [
       { invitado_id: 2, nombre: 'Bruno Díaz', resultado: { success: true } },
-      { invitado_id: 3, nombre: 'Carla Ruiz', resultado: { success: false, error: 'Sin número' } },
+      {
+        invitado_id: 3,
+        nombre: 'Carla Ruiz',
+        resultado: { success: false, error: 'Rejected by provider', code: 'INVALID_EMAIL' },
+      },
     ],
   }),
 )
 
-// ---------- Invitación pública ----------
-
-export const TEST_INVITATION: Invitation = {
-  nombre_completo: 'Ana Torres',
-  pases_asignados: 1,
-  pases_totales: 2,
-  pases_confirmados: 0,
-  estado: 'pendiente',
-  solicitar_dni: true,
-  preguntas: {
-    alergias: { active: true, required: false },
-    mensaje: { active: true, required: false },
-  },
-  evento: {
-    nombre_quinceanera: 'Amanda',
-    fecha: '2026-12-21',
-    hora: '20:00:00',
-    lugar_nombre: 'Salón Imperial',
-  },
-}
-
-export const invitationHandler = http.get(apiUrl('/invitados/token/:token/'), ({ params }) =>
-  params.token === 'tok-ana'
-    ? HttpResponse.json(TEST_INVITATION)
-    : HttpResponse.json({ error: 'No encontrado' }, { status: 404 }),
-)
-
-export const respondInvitationHandler = http.post(
-  apiUrl('/invitados/token/:token/'),
-  async ({ request }) => {
-    const body = (await request.json()) as { estado: string; pases_confirmados?: number }
-    return HttpResponse.json({
-      success: true,
-      estado: body.estado,
-      pases_confirmados: body.pases_confirmados ?? 0,
-      respondido_en: '2026-11-27T12:00:00Z',
-    })
-  },
-)
+/** Ningún envío quedó a medias. */
+export const pendingBatchesHandler = http.get(apiUrl('/envios/lotes/'), () => HttpResponse.json([]))
 
 // ---------- Asistente ----------
 
@@ -1886,6 +2372,7 @@ export const entryNotConfirmedHandler = http.post(apiUrl('/invitados/:id/ingreso
 
 /** Handlers por defecto: el camino feliz. Los casos de error se sobrescriben por test. */
 export const handlers = [
+  ...eventHandlersWith([TEST_EVENT]),
   tablesHandler,
   loginSuccessHandler,
   verifyTwoFactorHandler,
@@ -1912,15 +2399,16 @@ export const handlers = [
   statusHandler,
   participantsHandler,
   createParticipantHandler,
+  manualInvitationHandler,
+  markManualInvitationHandlerWith(),
   updateParticipantHandler,
   exportColumnsHandler,
   exportParticipantsHandler,
   importParticipantsHandler,
   deleteParticipantsHandler,
   deliveriesHandler,
-  massSendWhatsAppHandler,
-  invitationHandler,
-  respondInvitationHandler,
+  massSendEmailHandler,
+  pendingBatchesHandler,
   assistantHandler,
   settingsHandler,
   updateSettingsHandler,

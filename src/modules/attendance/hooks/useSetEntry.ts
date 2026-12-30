@@ -1,9 +1,11 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 
+import { useEventId } from '@/modules/events'
 import { participantsKeys } from '@/modules/participants'
 
 import { attendanceKeys } from '../constants/attendance.keys'
 import { attendanceService } from '../services/attendance.service'
+import type { ISetEntryRequest } from '../types/attendance.schemas'
 
 /**
  * Registra, corrige o deshace el ingreso de un invitado. Termina cuando la lista ya se refrescó
@@ -12,10 +14,11 @@ import { attendanceService } from '../services/attendance.service'
  */
 export function useSetEntry() {
   const queryClient = useQueryClient()
+  const eventId = useEventId()
 
   return useMutation({
     mutationKey: attendanceKeys.setEntry(),
-    mutationFn: attendanceService.setEntry,
+    mutationFn: (entry: ISetEntryRequest) => attendanceService.setEntry(eventId, entry),
     onSettled: () => queryClient.invalidateQueries({ queryKey: participantsKeys.all }),
   })
 }

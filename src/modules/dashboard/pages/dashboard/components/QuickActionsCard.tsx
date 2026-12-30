@@ -3,11 +3,10 @@ import { Link } from 'react-router'
 
 import { CHAT_ROUTES } from '@/modules/chat'
 import { DELIVERIES_ROUTES } from '@/modules/deliveries'
+import { type PanelCapability, useEventHref, useEventPermissions } from '@/modules/events'
 import { INTEGRATIONS_ROUTES } from '@/modules/integrations'
 import { PARTICIPANTS_ROUTES } from '@/modules/participants'
-import { usePermissions } from '@/modules/security'
 import { Card, CardContent, CardHeader, CardTitle } from '@/shared/components/ui/card'
-import type { Capability } from '@/shared/permissions'
 
 import { dashboardStyles as styles } from '../dashboard.styles'
 
@@ -15,7 +14,9 @@ interface IQuickAction {
   to: string
   label: string
   icon: LucideIcon
-  capability: Capability
+  capability: PanelCapability
+  /** Página sin evento (el resto son secciones del evento abierto). */
+  global?: boolean
 }
 
 const QUICK_ACTIONS: IQuickAction[] = [
@@ -32,12 +33,14 @@ const QUICK_ACTIONS: IQuickAction[] = [
     label: 'Integraciones',
     icon: Plug,
     capability: 'integrations.manage',
+    global: true,
   },
 ]
 
 /** Accesos a acciones que escriben: solo los que el rol puede usar (sin ninguno, no se muestra). */
 export function QuickActionsCard() {
-  const { can } = usePermissions()
+  const { can } = useEventPermissions()
+  const href = useEventHref()
   const actions = QUICK_ACTIONS.filter((action) => can(action.capability))
   if (actions.length === 0) return null
 
@@ -47,8 +50,8 @@ export function QuickActionsCard() {
         <CardTitle>Accesos rápidos</CardTitle>
       </CardHeader>
       <CardContent className={styles.quickActions}>
-        {actions.map(({ to, label, icon: Icon }) => (
-          <Link key={to} to={to} className={styles.quickAction}>
+        {actions.map(({ to, label, icon: Icon, global }) => (
+          <Link key={to} to={global ? to : href(to)} className={styles.quickAction}>
             <Icon /> {label}
           </Link>
         ))}

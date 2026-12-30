@@ -1,5 +1,6 @@
 import { MessagesSquare } from 'lucide-react'
 
+import { LinksUnavailableNotice } from '@/modules/events'
 import { useParticipants } from '@/modules/participants'
 import { EmptyState } from '@/shared/components/empty-state'
 import { PageHeader } from '@/shared/components/page-header'
@@ -24,6 +25,8 @@ export function ChatPage() {
         title="Chat con invitados"
         description="Conversaciones de WhatsApp con cada participante: envía mensajes libres o la plantilla oficial."
       />
+
+      <LinksUnavailableNotice />
 
       <Card className={styles.layout}>
         <ChatContactList

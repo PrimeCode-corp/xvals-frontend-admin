@@ -26,6 +26,16 @@ describe('AssistantLauncher', () => {
     expect(within(chat).getByText(/Soy tu asistente de/)).toBeInTheDocument()
   })
 
+  it('solo sugiere simular un mensaje con el chat encendido', () => {
+    const suggestion = { name: 'Simular mensaje de WhatsApp', hidden: true }
+    const { unmount } = renderWithProviders(<AssistantLauncher />)
+    expect(screen.queryByRole('button', suggestion)).not.toBeInTheDocument()
+    unmount()
+
+    renderWithProviders(<AssistantLauncher chatEnabled />)
+    expect(screen.getByRole('button', suggestion)).toBeInTheDocument()
+  })
+
   it('envía la consulta, muestra la respuesta con formato y las nuevas sugerencias', async () => {
     const { user, chat } = await openAssistant()
 

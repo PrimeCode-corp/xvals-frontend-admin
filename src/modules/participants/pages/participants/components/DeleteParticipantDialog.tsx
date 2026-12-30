@@ -37,9 +37,9 @@ export function DeleteParticipantDialog({
     notice.reset()
   }
 
-  const onConfirm = ({ avisar, canal }: NoticeFormValues) => {
+  const onConfirm = ({ avisar }: NoticeFormValues) => {
     if (!participant) return
-    remove.mutate({ participant, noticeChannel: avisar ? canal : undefined }, { onSuccess: close })
+    remove.mutate({ participant, notify: avisar }, { onSuccess: close })
   }
 
   return (
@@ -56,7 +56,7 @@ export function DeleteParticipantDialog({
             funcionar. Su historial se conserva.
           </AlertDialogDescription>
         </AlertDialogHeader>
-        {canSend && <NoticeFields idPrefix="delete" form={notice} />}
+        {canSend && <NoticeFields form={notice} />}
         <AlertDialogFooter>
           <AlertDialogCancel disabled={remove.isPending}>Cancelar</AlertDialogCancel>
           <AlertDialogAction

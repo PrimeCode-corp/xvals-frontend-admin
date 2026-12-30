@@ -11,11 +11,16 @@ import {
 import { AssistantChat } from './AssistantChat'
 import { assistantLauncherStyles as styles } from './AssistantLauncher.styles'
 
+interface IAssistantLauncherProps {
+  /** El chat con los invitados está disponible (`chat.use`). */
+  chatEnabled?: boolean
+}
+
 /**
  * Pestaña en el borde superior del header que abre el chat del asistente (debajo).
  * El chat queda montado (oculto) al cerrarlo para conservar la conversación.
  */
-export function AssistantLauncher() {
+export function AssistantLauncher({ chatEnabled = false }: IAssistantLauncherProps) {
   const isOpen = useAssistantWidgetStore(selectIsOpen)
   const close = useAssistantWidgetStore(selectClose)
   const toggle = useAssistantWidgetStore(selectToggle)
@@ -32,7 +37,7 @@ export function AssistantLauncher() {
         {isOpen ? <X /> : <Bot />}
       </Button>
       <div hidden={!isOpen}>
-        <AssistantChat floating onClose={close} />
+        <AssistantChat floating chatEnabled={chatEnabled} onClose={close} />
       </div>
     </div>
   )

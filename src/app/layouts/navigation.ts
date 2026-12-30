@@ -1,6 +1,7 @@
 import {
   Armchair,
   BookOpen,
+  CalendarHeart,
   DoorOpen,
   LayoutDashboard,
   type LucideIcon,
@@ -17,21 +18,26 @@ import { ATTENDANCE_ROUTES } from '@/modules/attendance'
 import { CHAT_ROUTES } from '@/modules/chat'
 import { DASHBOARD_ROUTES } from '@/modules/dashboard'
 import { DELIVERIES_ROUTES } from '@/modules/deliveries'
+import { EVENTS_ROUTES, eventPath, eventSection, type PanelCapability } from '@/modules/events'
 import { INTEGRATIONS_ROUTES } from '@/modules/integrations'
 import { PARTICIPANTS_ROUTES } from '@/modules/participants'
 import { SEATING_ROUTES } from '@/modules/seating'
 import { SECURITY_ROUTES } from '@/modules/security'
 import { SETTINGS_ROUTES } from '@/modules/settings'
-import type { Capability } from '@/shared/permissions'
 
 export interface INavItem {
+  /** Ruta de la página o, con `inEvent`, de la sección dentro del evento. */
   to: string
+  /** Sección de un evento: su enlace lleva el evento activo. */
+  inEvent?: boolean
   label: string
   icon: LucideIcon
   /** Capacidad que exige la ruta (la misma que su `RequirePermission`). */
-  capability: Capability
+  capability: PanelCapability
   /** Muestra el total de invitados junto al ítem. */
   showGuestCount?: boolean
+  /** Muestra cuántos quinceaños tienen una solicitud de desvinculación por atender. */
+  showRequestCount?: boolean
 }
 
 export interface INavGroup {
@@ -45,10 +51,18 @@ export const NAV_GROUPS: INavGroup[] = [
     label: 'General',
     items: [
       {
+        to: EVENTS_ROUTES.LIST,
+        label: 'Quinceaños',
+        icon: CalendarHeart,
+        capability: 'events.view',
+        showRequestCount: true,
+      },
+      {
         to: DASHBOARD_ROUTES.HOME,
         label: 'Resumen',
         icon: LayoutDashboard,
         capability: 'dashboard.view',
+        inEvent: true,
       },
     ],
   },
@@ -60,33 +74,54 @@ export const NAV_GROUPS: INavGroup[] = [
         label: 'Participantes',
         icon: Users,
         capability: 'participants.view',
+        inEvent: true,
         showGuestCount: true,
       },
-      { to: SEATING_ROUTES.PAGE, label: 'Mesas', icon: Armchair, capability: 'seating.view' },
+      {
+        to: SEATING_ROUTES.PAGE,
+        label: 'Mesas',
+        icon: Armchair,
+        capability: 'seating.view',
+        inEvent: true,
+      },
       {
         to: ATTENDANCE_ROUTES.PAGE,
         label: 'Asistencia',
         icon: DoorOpen,
         capability: 'attendance.view',
+        inEvent: true,
       },
       {
         to: CHAT_ROUTES.PAGE,
         label: 'Chat con invitados',
         icon: MessagesSquare,
         capability: 'chat.use',
+        inEvent: true,
       },
     ],
   },
   {
     label: 'Comunicación',
     items: [
-      { to: DELIVERIES_ROUTES.PAGE, label: 'Envíos', icon: Send, capability: 'deliveries.view' },
+      {
+        to: DELIVERIES_ROUTES.PAGE,
+        label: 'Envíos',
+        icon: Send,
+        capability: 'deliveries.view',
+        inEvent: true,
+      },
     ],
   },
   {
     label: 'Configuración',
     items: [
-      { to: SETTINGS_ROUTES.PAGE, label: 'Ajustes', icon: Settings, capability: 'settings.manage' },
+      {
+        to: SETTINGS_ROUTES.PAGE,
+        label: 'Ajustes',
+        icon: Settings,
+        capability: 'settings.manage',
+        inEvent: true,
+      },
       {
         to: INTEGRATIONS_ROUTES.PAGE,
         label: 'Integraciones',
@@ -109,18 +144,31 @@ export const NAV_GROUPS: INavGroup[] = [
   },
 ]
 
-/** Grupos con solo los ítems que el rol puede abrir; los grupos vacíos no se muestran. */
-export function visibleNavGroups(can: (capability: Capability) => boolean): INavGroup[] {
+/**
+ * Grupos con solo los ítems que el rol puede abrir; los grupos vacíos no se muestran. Sin evento
+ * activo, tampoco las secciones de un evento.
+ */
+export function visibleNavGroups(
+  can: (capability: PanelCapability) => boolean,
+  hasEvent: boolean,
+): INavGroup[] {
   return NAV_GROUPS.map((group) => ({
     ...group,
-    items: group.items.filter((item) => can(item.capability)),
+    items: group.items.filter((item) => can(item.capability) && (hasEvent || !item.inEvent)),
   })).filter((group) => group.items.length > 0)
 }
 
-/** El inicio solo está activo en `/`; el resto también en sus subrutas. */
+/** Enlace del ítem: las secciones, dentro del evento activo. */
+export const navItemHref = (item: INavItem, eventId: number | null): string =>
+  item.inEvent && eventId !== null ? eventPath(eventId, item.to) : item.to
+
+/** El resumen y la lista de quinceaños solo están activos en su ruta; el resto, también debajo. */
 export function isNavItemActive(item: INavItem, pathname: string): boolean {
-  if (item.to === '/') return pathname === '/'
-  return pathname === item.to || pathname.startsWith(`${item.to}/`)
+  const section = eventSection(pathname)
+  // Una sección solo coincide dentro de un evento, y una página global, solo fuera
+  if (Boolean(item.inEvent) !== (section !== null)) return false
+  const current = section ?? pathname
+  return current === item.to || (item.to !== '/' && current.startsWith(`${item.to}/`))
 }
 
 /** Grupo e ítem de la ruta actual (para la miga de pan). */

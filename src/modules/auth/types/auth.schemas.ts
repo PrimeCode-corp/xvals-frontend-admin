@@ -1,6 +1,6 @@
 import { z } from 'zod'
 
-import { roleSchema } from '@/shared/permissions'
+import { apiRoleSchema } from '@/shared/permissions'
 
 // Respuestas de la API
 
@@ -13,7 +13,7 @@ export const userSchema = z.object({
    * Rol del usuario. Falta en sesiones guardadas antes de que existieran los roles: queda pendiente
    * hasta que cargue la cuenta (nunca se asume superadmin).
    */
-  rol: roleSchema.optional(),
+  rol: apiRoleSchema.optional(),
 })
 
 /** Sesión que devuelven `/auth/login`, `/auth/refresh` y `/auth/2fa/verificar`. */

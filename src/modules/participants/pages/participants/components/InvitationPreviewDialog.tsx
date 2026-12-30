@@ -1,26 +1,7 @@
-import {
-  ExternalLink,
-  Eye,
-  Link,
-  Lock,
-  Mail,
-  MessageCircle,
-  Smartphone,
-  Ticket,
-} from 'lucide-react'
-import { useState } from 'react'
+import { ExternalLink, Eye, Link, Lock, Mail, MessageCircle, Smartphone } from 'lucide-react'
 
-import { DEFAULT_WABA_TEMPLATE, useWabaConfig } from '@/modules/integrations'
-import { buildInvitationUrl } from '@/modules/invitation'
-import {
-  eventTitle,
-  formatFieldNames,
-  useEventInfo,
-  useParticipantFields,
-  useResponseFields,
-} from '@/modules/settings'
+import { formatFieldNames, useParticipantFields, useResponseFields } from '@/modules/settings'
 import { Callout } from '@/shared/components/callout'
-import { SegmentedControl } from '@/shared/components/segmented-control'
 import { ToneBadge } from '@/shared/components/tone-badge'
 import { Button } from '@/shared/components/ui/button'
 import { Dialog, DialogContent, DialogFooter } from '@/shared/components/ui/dialog'
@@ -33,77 +14,45 @@ import {
   TableHeader,
   TableRow,
 } from '@/shared/components/ui/table'
-import { INVITATION_HEADER_IMAGE_URL } from '@/shared/constants/brand'
 import { formatDateTime } from '@/shared/utils/format-date'
 
 import { ParticipantStatusBadge } from '../../../components/ParticipantStatusBadge'
+import { RevokedLinkBadge } from '../../../components/RevokedLinkBadge'
 import type { Participant } from '../../../types/participants.schemas'
 import { BLOCKED_INVITATION_HINT } from '../../../utils/blocked-invitation'
+import { isInvitationClosed } from '../../../utils/invitation-link'
 import { confirmedPasses } from '../../../utils/participants-stats'
 import { participantsStyles as styles } from '../participants.styles'
 import { DialogHeading } from './DialogHeading'
-
-type PreviewMode = 'whatsapp' | 'datos'
-
-const PREVIEW_MODES = [
-  { value: 'whatsapp', label: 'Mensaje de WhatsApp', icon: MessageCircle },
-  { value: 'datos', label: 'Confirmación y datos', icon: Ticket },
-] satisfies { value: PreviewMode; label: string; icon: typeof MessageCircle }[]
 
 interface IInvitationPreviewDialogProps {
   participant: Participant | null
   onClose: () => void
   onCopyLink: (participant: Participant) => void
-  onSendWhatsApp: (participant: Participant) => void
   onSendEmail: (participant: Participant) => void
-  sendingWhatsApp: boolean
   sendingEmail: boolean
 }
 
-/** Vista previa del mensaje de WhatsApp y de los datos de confirmación del invitado. */
+/** Datos de confirmación del invitado, su enlace y el envío de la invitación por correo. */
 export function InvitationPreviewDialog({
   participant,
   onClose,
   onCopyLink,
-  onSendWhatsApp,
   onSendEmail,
-  sendingWhatsApp,
   sendingEmail,
 }: IInvitationPreviewDialogProps) {
-  const [mode, setMode] = useState<PreviewMode>('whatsapp')
-
   return (
-    <Dialog
-      open={participant !== null}
-      onOpenChange={(open) => {
-        if (open) return
-        onClose()
-        setMode('whatsapp')
-      }}
-    >
+    <Dialog open={participant !== null} onOpenChange={(open) => !open && onClose()}>
       <DialogContent className={styles.dialogLarge}>
         {participant && (
           <>
             <DialogHeading
               icon={Eye}
-              title="Vista previa de la invitación"
+              title="Detalle de la invitación"
               description={participant.nombre_visible}
             />
 
-            <div className={styles.previewTabs}>
-              <SegmentedControl
-                ariaLabel="Tipo de vista previa"
-                value={mode}
-                onChange={setMode}
-                options={PREVIEW_MODES}
-              />
-            </div>
-
-            {mode === 'whatsapp' ? (
-              <WhatsAppPreview participant={participant} />
-            ) : (
-              <ConfirmationDetails participant={participant} onCopyLink={onCopyLink} />
-            )}
+            <ConfirmationDetails participant={participant} onCopyLink={onCopyLink} />
 
             {participant.invitacion_bloqueada && (
               <div className={styles.message}>
@@ -115,11 +64,10 @@ export function InvitationPreviewDialog({
               </div>
             )}
 
-            {/* Cancelada: no se envía */}
-            {participant.estado !== 'cancelado' && (
+            {/* Cancelada o anulada: no se envía */}
+            {!isInvitationClosed(participant) && (
               <DialogFooter className={styles.dialogFooter}>
                 <Button
-                  variant="outline"
                   disabled={participant.invitacion_bloqueada || !participant.correo || sendingEmail}
                   title={
                     participant.correo ? `Enviar a ${participant.correo}` : 'Sin correo registrado'
@@ -127,15 +75,6 @@ export function InvitationPreviewDialog({
                   onClick={() => onSendEmail(participant)}
                 >
                   {sendingEmail ? <Spinner /> : <Mail />} Enviar por correo
-                </Button>
-                <Button
-                  variant="whatsapp"
-                  disabled={
-                    participant.invitacion_bloqueada || !participant.telefono || sendingWhatsApp
-                  }
-                  onClick={() => onSendWhatsApp(participant)}
-                >
-                  {sendingWhatsApp ? <Spinner /> : <MessageCircle />} Enviar por WhatsApp
                 </Button>
               </DialogFooter>
             )}
@@ -146,65 +85,13 @@ export function InvitationPreviewDialog({
   )
 }
 
-function WhatsAppPreview({ participant }: { participant: Participant }) {
-  const { data: wabaConfig } = useWabaConfig()
-  const templateName = wabaConfig?.template_name || DEFAULT_WABA_TEMPLATE.TEMPLATE_NAME
-  const languageCode = wabaConfig?.language_code || DEFAULT_WABA_TEMPLATE.LANGUAGE_CODE
-  const title = eventTitle(useEventInfo().firstName)
-
-  return (
-    <>
-      <div className={styles.waPreview}>
-        <div className={styles.waHeader}>
-          <span className={styles.waAvatar}>XV</span>
-          <div>
-            <strong className={styles.waHeaderName}>{title} · Invitación oficial</strong>
-            <small className={styles.waHeaderSub}>Cuenta comercial</small>
-          </div>
-        </div>
-        <div className={styles.waBody}>
-          <div className={styles.waBubble}>
-            <img
-              src={INVITATION_HEADER_IMAGE_URL}
-              alt="Imagen de la invitación"
-              className={styles.waImage}
-            />
-            <div className={styles.waText}>
-              <strong>Invitación oficial — {title}</strong>
-              <span>
-                Hola <strong>{participant.nombre_completo || 'querido(a) invitado(a)'}</strong>,
-                estás cordialmente invitado(a) a celebrar este momento especial.
-              </span>
-              <span>
-                Pases: <strong>{participant.pases_totales}</strong>
-              </span>
-              <span>
-                Confirma aquí:
-                <br />
-                <code className={styles.waCode}>{buildInvitationUrl(participant)}</code>
-              </span>
-            </div>
-            <div className={styles.waTime}>12:00</div>
-          </div>
-        </div>
-      </div>
-      <div className={styles.previewNote}>
-        <Callout tone="info" title="Plantilla activa">
-          <code>{templateName}</code> ({languageCode}) con imagen de cabecera y 4 variables:
-          quinceañera, invitado, pases y enlace.
-        </Callout>
-      </div>
-    </>
-  )
-}
-
 interface IConfirmationDetailsProps {
   participant: Participant
   onCopyLink: (participant: Participant) => void
 }
 
 function ConfirmationDetails({ participant, onCopyLink }: IConfirmationDetailsProps) {
-  const url = buildInvitationUrl(participant)
+  const url = participant.enlace_invitacion
   const fields = useParticipantFields()
   // Preguntas de confirmación inactivas: no se muestran
   const questions = useResponseFields()
@@ -215,7 +102,10 @@ function ConfirmationDetails({ participant, onCopyLink }: IConfirmationDetailsPr
         <div className={styles.detailItem}>
           <span className={styles.detailLabel}>Estado</span>
           <span className={styles.detailValue}>
-            <ParticipantStatusBadge status={participant.estado} />
+            <span className={styles.detailBadges}>
+              <ParticipantStatusBadge status={participant.estado} />
+              <RevokedLinkBadge participant={participant} />
+            </span>
           </span>
         </div>
         <div className={styles.detailItem}>
@@ -306,8 +196,8 @@ function ConfirmationDetails({ participant, onCopyLink }: IConfirmationDetailsPr
         <p className={styles.muted}>El invitado aún no completó el formulario de confirmación.</p>
       )}
 
-      {/* El enlace de una invitación cancelada no abre */}
-      {participant.estado !== 'cancelado' && (
+      {/* El enlace de una invitación cancelada o anulada no abre */}
+      {!isInvitationClosed(participant) && (
         <div className={styles.previewLinks}>
           <Button variant="outline" size="sm" onClick={() => onCopyLink(participant)}>
             <Link /> Copiar enlace

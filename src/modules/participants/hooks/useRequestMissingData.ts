@@ -1,16 +1,34 @@
-import { useMutation } from '@tanstack/react-query'
+import { useEventId } from '@/modules/events'
 
-import { participantsKeys } from '../constants/participants.keys'
 import { participantsService } from '../services/participants.service'
+import { requestMissingDataResultSchema } from '../types/participants.schemas'
 import { useInvalidateParticipants } from './useInvalidateParticipants'
+import { useSendBatch } from './useSendBatch'
 
-/** Pide a los invitados sus datos faltantes. Por WhatsApp crea envíos: se refresca la lista. */
+interface IRequestMissingDataOptions {
+  /** También a quienes ya se les pidieron esos mismos datos. */
+  resend?: boolean
+}
+
+/** Pide por correo a los invitados sus datos faltantes, por tandas. Sin `ids`, a todos los incompletos. */
 export function useRequestMissingData() {
-  const invalidate = useInvalidateParticipants()
-
-  return useMutation({
-    mutationKey: participantsKeys.requestMissingData(),
-    mutationFn: participantsService.requestMissingData,
-    onSuccess: () => invalidate(),
+  const eventId = useEventId()
+  const batch = useSendBatch({
+    schema: requestMissingDataResultSchema,
+    onSettled: useInvalidateParticipants(),
   })
+
+  const request = (
+    ids: number[] | undefined,
+    { resend = false }: IRequestMissingDataOptions = {},
+  ) =>
+    batch.start((key) =>
+      participantsService.requestMissingData(eventId, {
+        ...(ids && { invitado_ids: ids }),
+        omitir_enviados: !resend,
+        clave: key,
+      }),
+    )
+
+  return { batch, request }
 }

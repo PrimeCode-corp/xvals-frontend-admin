@@ -27,11 +27,14 @@ export const appSidebarStyles = {
     'overscroll-contain px-1.5 group-data-[collapsible=icon]:px-1 group-data-[collapsible=icon]:[&>[data-slot=sidebar-group]~[data-slot=sidebar-group]]:mt-2 group-data-[collapsible=icon]:[&>[data-slot=sidebar-group]~[data-slot=sidebar-group]]:border-t group-data-[collapsible=icon]:[&>[data-slot=sidebar-group]~[data-slot=sidebar-group]]:border-sidebar-border',
   ),
   event: cn(
-    'mx-2 mt-4 mb-1 flex items-center gap-2.5 rounded-xl border border-sidebar-border bg-marfil/6 p-3 group-data-[collapsible=icon]:hidden',
+    'mx-2 mt-4 mb-1 flex cursor-pointer items-center gap-2.5 rounded-xl border border-sidebar-border bg-marfil/6 p-3 text-left transition-colors group-data-[collapsible=icon]:hidden hover:bg-marfil/10 focus-visible:ring-2 focus-visible:ring-sidebar-ring focus-visible:outline-none',
   ),
   eventIcon: cn(
     'grid size-8 shrink-0 place-items-center rounded-[10px] bg-oro-claro/16 text-oro-claro [&_svg]:size-[17px]',
   ),
+  eventText: cn('min-w-0 flex-1'),
+  eventChevron: cn('size-4 shrink-0 text-marfil/48'),
+  eventOption: cn('min-w-0 flex-1 truncate'),
   eventName: cn('block font-display text-[17px] leading-[1.15] font-semibold text-marfil italic'),
   eventDate: cn('block text-xs text-marfil/48'),
   group: cn('pt-4 pb-0 group-data-[collapsible=icon]:px-2 group-data-[collapsible=icon]:pt-2'),
