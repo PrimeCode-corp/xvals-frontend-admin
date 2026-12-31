@@ -37,6 +37,11 @@ const PAUSES_BY_REASON: Record<string, Pick<ISendBatchPause, 'title' | 'message'
     title: 'El envío de correos no está configurado',
     message: 'Pide a la administración que lo complete en Integraciones y luego continúa.',
   },
+  enlace_no_disponible: {
+    title: 'La invitación web de este quinceaños no está publicada',
+    message:
+      'Los que faltan quedan pendientes. Cuando se vuelva a publicar, continúa: hay 24 horas desde que empezó el envío.',
+  },
 }
 
 const EVENT_DELETED_REASON = 'evento_eliminado'

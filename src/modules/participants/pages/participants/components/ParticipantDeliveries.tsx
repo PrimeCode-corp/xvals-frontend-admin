@@ -17,7 +17,12 @@ import type { IParticipantActions } from './ParticipantRowActions'
 
 type IParticipantDeliveriesProps = Pick<
   IParticipantActions,
-  'onSendEmail' | 'sendingEmailId' | 'canSend' | 'onInviteManually' | 'canInviteManually'
+  | 'onSendEmail'
+  | 'sendingEmailId'
+  | 'canSend'
+  | 'onInviteManually'
+  | 'canInviteManually'
+  | 'unavailableReason'
 > & { participant: Participant }
 
 /**
@@ -32,6 +37,7 @@ export function ParticipantDeliveries({
   canSend,
   onInviteManually,
   canInviteManually,
+  unavailableReason,
 }: IParticipantDeliveriesProps) {
   const sendingEmail = sendingEmailId === p.id
   // Con datos faltantes no se envían invitaciones (sí "Pedir datos faltantes")
@@ -52,14 +58,15 @@ export function ParticipantDeliveries({
             size="icon-xs"
             className={cn(styles.iconButton, styles.primaryButton)}
             title={
-              blocked
+              unavailableReason ??
+              (blocked
                 ? BLOCKED_INVITATION_HINT
                 : p.correo
                   ? `Enviar invitación a ${p.correo}`
-                  : 'Sin correo registrado'
+                  : 'Sin correo registrado')
             }
             aria-label={`Enviar invitación por correo a ${p.nombre_visible}`}
-            disabled={blocked || !p.correo || sendingEmail}
+            disabled={unavailableReason !== null || blocked || !p.correo || sendingEmail}
             onClick={() => onSendEmail(p)}
           >
             {sendingEmail ? <Spinner /> : <Mail />}
@@ -82,7 +89,11 @@ export function ParticipantDeliveries({
       {(canInvite || p.invitacion_manual || p.ultimo_envio) && (
         <span className={styles.channelLine}>
           {canInvite ? (
-            <ManualInvitationButton participant={p} onClick={onInviteManually} />
+            <ManualInvitationButton
+              participant={p}
+              onClick={onInviteManually}
+              unavailableReason={unavailableReason}
+            />
           ) : (
             <MessageCircle className={styles.channelIcon} aria-label="WhatsApp" />
           )}

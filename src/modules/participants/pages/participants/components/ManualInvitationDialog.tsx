@@ -1,6 +1,6 @@
 import { CircleCheck, Hand, MessageCircle, TriangleAlert } from 'lucide-react'
 
-import { LinksUnavailableNotice } from '@/modules/events'
+import { LinksUnavailableNotice, useLinksUnavailableReason } from '@/modules/events'
 import { getErrorMessage } from '@/shared/api-client'
 import { Callout } from '@/shared/components/callout'
 import { Button } from '@/shared/components/ui/button'
@@ -23,7 +23,11 @@ interface IManualInvitationDialogProps {
  * esa persona dice que lo envió, lo registra. El panel no puede comprobar el envío.
  */
 export function ManualInvitationDialog({ participant, onClose }: IManualInvitationDialogProps) {
-  const { data, error, isPending } = useManualInvitation(participant?.id ?? null)
+  // Sin invitación web no hay mensaje que preparar; si la retiran con el diálogo abierto, se quita
+  const isUnavailable = useLinksUnavailableReason() !== null
+  const { data, error, isPending } = useManualInvitation(
+    isUnavailable ? null : (participant?.id ?? null),
+  )
   const mark = useMarkManualInvitation()
   const previous = participant?.invitacion_manual
 
@@ -42,7 +46,7 @@ export function ManualInvitationDialog({ participant, onClose }: IManualInvitati
               {describeManualInvitation(previous)}
             </Callout>
           )}
-          {error ? (
+          {isUnavailable ? null : error ? (
             <Callout tone="danger" icon={TriangleAlert} title="No se puede invitar por WhatsApp">
               {getErrorMessage(error)}
             </Callout>
@@ -66,7 +70,7 @@ export function ManualInvitationDialog({ participant, onClose }: IManualInvitati
             </>
           )}
         </div>
-        {data && participant && (
+        {data && participant && !isUnavailable && (
           <DialogFooter className={styles.dialogFooter}>
             <Button
               variant="outline"

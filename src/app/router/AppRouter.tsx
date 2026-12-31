@@ -15,7 +15,13 @@ import {
 import { CHAT_ROUTES, ChatPage } from '@/modules/chat'
 import { DashboardPage } from '@/modules/dashboard'
 import { DELIVERIES_ROUTES, DeliveriesPage } from '@/modules/deliveries'
-import { EVENTS_ROUTES, EventsPage, useEventHref, useEvents } from '@/modules/events'
+import {
+  EVENTS_ROUTES,
+  EventsPage,
+  useEventHref,
+  useEvents,
+  WebInvitationPage,
+} from '@/modules/events'
 import { INTEGRATIONS_ROUTES, IntegrationsPage } from '@/modules/integrations'
 import {
   DeletedParticipantsPage,
@@ -39,6 +45,7 @@ const EVENT_SECTIONS = [
   SEATING_ROUTES.PAGE,
   CHAT_ROUTES.PAGE,
   DELIVERIES_ROUTES.PAGE,
+  EVENTS_ROUTES.WEB_INVITATION,
   SETTINGS_ROUTES.PAGE,
 ]
 
@@ -166,6 +173,14 @@ export function AppRouter() {
                 element={
                   <RequirePermission capability="deliveries.view">
                     <DeliveriesPage />
+                  </RequirePermission>
+                }
+              />
+              <Route
+                path={inEvent(EVENTS_ROUTES.WEB_INVITATION)}
+                element={
+                  <RequirePermission capability="web-invitation.view">
+                    <WebInvitationPage />
                   </RequirePermission>
                 }
               />

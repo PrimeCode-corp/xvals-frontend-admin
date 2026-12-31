@@ -100,9 +100,11 @@ export function EventCard({
             <ToneBadge
               tone="warning"
               size="sm"
-              title="Los enlaces de sus invitados todavía no abren"
+              title="Los enlaces de sus invitados no abren: no se puede invitar"
             >
-              Enlaces no disponibles
+              {event.invitacion_web === 'retirada'
+                ? 'Invitación web retirada'
+                : 'Invitación web sin publicar'}
             </ToneBadge>
           )}
           <ToneBadge tone={active ? 'success' : 'neutral'} size="sm">

@@ -62,6 +62,10 @@ export interface IParticipantActions {
   /** Abre la invitación a mano por WhatsApp (solo con `invitations.manual`). */
   onInviteManually: (participant: Participant) => void
   canInviteManually: boolean
+  /** Por qué no se puede invitar ni pedir datos en este evento, o `null` si se puede. */
+  unavailableReason: string | null
+  /** Por qué no se puede copiar ni abrir su enlace, o `null` si se puede. */
+  linkBlockedReason: string | null
   /** Id del participante con un envío de correo en curso. */
   sendingEmailId: number | null
   /** Permisos del rol (`participants.write`, `deliveries.send`): sin ellos, solo lectura. */
@@ -99,6 +103,7 @@ export function ParticipantRowActions({
   onShowHistory,
   canWrite,
   canSend,
+  unavailableReason,
   quinceaneraName,
 }: IParticipantRowActionsProps) {
   // Cancelado: nada que cambie su estado ni le envíe la invitación; solo se puede reactivar
@@ -155,12 +160,16 @@ export function ParticipantRowActions({
           variant="ghost"
           size="icon"
           className={cn(styles.iconButton, styles.whatsappButton)}
-          title="Recordar por WhatsApp"
+          disabled={unavailableReason !== null}
+          title={unavailableReason ?? 'Recordar por WhatsApp'}
           aria-label={`Recordar por WhatsApp a ${p.nombre_visible}`}
-          nativeButton={false}
-          render={
-            <a href={reminderUrl} target={WHATSAPP_REMINDER_TARGET} rel="noopener noreferrer" />
-          }
+          // Un enlace no se puede deshabilitar: bloqueado, es un botón
+          {...(unavailableReason === null && {
+            nativeButton: false,
+            render: (
+              <a href={reminderUrl} target={WHATSAPP_REMINDER_TARGET} rel="noopener noreferrer" />
+            ),
+          })}
         >
           <BellRing />
         </Button>
@@ -227,7 +236,10 @@ export function ParticipantRowActions({
                 </DropdownMenuItem>
               )}
               {canRequestData && (
-                <DropdownMenuItem onClick={() => onRequestData(p)}>
+                <DropdownMenuItem
+                  disabled={unavailableReason !== null}
+                  onClick={() => onRequestData(p)}
+                >
                   <Send /> Pedir datos faltantes
                 </DropdownMenuItem>
               )}

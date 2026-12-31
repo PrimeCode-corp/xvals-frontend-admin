@@ -3,6 +3,7 @@ import { CircleAlert, CircleCheck, Mail, Rocket, RotateCcw } from 'lucide-react'
 import { useState } from 'react'
 import { Controller, useForm, useWatch } from 'react-hook-form'
 
+import { useLinksUnavailableReason } from '@/modules/events'
 import {
   emailErrorMessage,
   failedDetails,
@@ -59,6 +60,7 @@ const DEFAULT_VALUES: MassSendFormValues = {
 export function MassSendCard({ massSend }: { massSend: MassSend }) {
   const { batch } = massSend
   const isSending = batch.status === 'running'
+  const unavailableReason = useLinksUnavailableReason()
   const [pendingValues, setPendingValues] = useState<MassSendFormValues | null>(null)
 
   const { control, handleSubmit } = useForm<MassSendFormValues>({
@@ -157,7 +159,12 @@ export function MassSendCard({ massSend }: { massSend: MassSend }) {
           </Callout>
 
           <div className={styles.submitRow}>
-            <Button type="submit" size="lg" disabled={isSending}>
+            <Button
+              type="submit"
+              size="lg"
+              disabled={isSending || unavailableReason !== null}
+              title={unavailableReason ?? undefined}
+            >
               {isSending ? <Spinner /> : <Rocket />}
               {isSending
                 ? 'Enviando…'
@@ -249,6 +256,8 @@ export function MassSendCard({ massSend }: { massSend: MassSend }) {
                     type="button"
                     variant="outline"
                     size="sm"
+                    disabled={unavailableReason !== null}
+                    title={unavailableReason ?? undefined}
                     onClick={() => massSend.sendTo(failures.map((f) => f.invitado_id))}
                   >
                     <RotateCcw /> Reintentar los fallidos

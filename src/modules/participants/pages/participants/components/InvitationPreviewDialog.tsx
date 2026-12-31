@@ -1,5 +1,10 @@
 import { ExternalLink, Eye, Link, Lock, Mail, MessageCircle, Smartphone } from 'lucide-react'
 
+import {
+  LinksUnavailableNotice,
+  useGuestLinkBlockedReason,
+  useLinksUnavailableReason,
+} from '@/modules/events'
 import { formatFieldNames, useParticipantFields, useResponseFields } from '@/modules/settings'
 import { Callout } from '@/shared/components/callout'
 import { ToneBadge } from '@/shared/components/tone-badge'
@@ -41,6 +46,8 @@ export function InvitationPreviewDialog({
   onSendEmail,
   sendingEmail,
 }: IInvitationPreviewDialogProps) {
+  const unavailableReason = useLinksUnavailableReason()
+
   return (
     <Dialog open={participant !== null} onOpenChange={(open) => !open && onClose()}>
       <DialogContent className={styles.dialogLarge}>
@@ -64,11 +71,22 @@ export function InvitationPreviewDialog({
               </div>
             )}
 
+            {unavailableReason && !isInvitationClosed(participant) && (
+              <div className={styles.message}>
+                <LinksUnavailableNotice />
+              </div>
+            )}
+
             {/* Cancelada o anulada: no se envía */}
             {!isInvitationClosed(participant) && (
               <DialogFooter className={styles.dialogFooter}>
                 <Button
-                  disabled={participant.invitacion_bloqueada || !participant.correo || sendingEmail}
+                  disabled={
+                    unavailableReason !== null ||
+                    participant.invitacion_bloqueada ||
+                    !participant.correo ||
+                    sendingEmail
+                  }
                   title={
                     participant.correo ? `Enviar a ${participant.correo}` : 'Sin correo registrado'
                   }
@@ -92,6 +110,8 @@ interface IConfirmationDetailsProps {
 
 function ConfirmationDetails({ participant, onCopyLink }: IConfirmationDetailsProps) {
   const url = participant.enlace_invitacion
+  const linkBlockedReason = useGuestLinkBlockedReason()
+  const linkBlocked = linkBlockedReason !== null
   const fields = useParticipantFields()
   // Preguntas de confirmación inactivas: no se muestran
   const questions = useResponseFields()
@@ -199,14 +219,25 @@ function ConfirmationDetails({ participant, onCopyLink }: IConfirmationDetailsPr
       {/* El enlace de una invitación cancelada o anulada no abre */}
       {!isInvitationClosed(participant) && (
         <div className={styles.previewLinks}>
-          <Button variant="outline" size="sm" onClick={() => onCopyLink(participant)}>
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={linkBlocked}
+            title={linkBlockedReason ?? undefined}
+            onClick={() => onCopyLink(participant)}
+          >
             <Link /> Copiar enlace
           </Button>
           <Button
             variant="outline"
             size="sm"
-            nativeButton={false}
-            render={<a href={url} target="_blank" rel="noreferrer" />}
+            disabled={linkBlocked}
+            title={linkBlockedReason ?? undefined}
+            // Un enlace no se puede deshabilitar: bloqueado, es un botón
+            {...(!linkBlocked && {
+              nativeButton: false,
+              render: <a href={url} target="_blank" rel="noreferrer" />,
+            })}
           >
             <ExternalLink /> Abrir página del invitado
           </Button>

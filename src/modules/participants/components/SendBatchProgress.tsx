@@ -65,10 +65,10 @@ export function SendBatchProgress<R extends SendBatchResult>({
           }
         >
           {isStopping
-            ? 'Termina con los correos que ya están en camino.'
+            ? 'La tanda en curso termina de enviarse; el resto queda pendiente.'
             : isFinishing
               ? `${countLabel(result.en_curso, 'correo está', 'correos están')} en camino desde otra pestaña u otro envío. Esperamos su resultado: puede tardar alrededor de un minuto.`
-              : 'Si la cierras o sales de esta página, el envío se detiene. Podrás continuarlo desde Envíos durante 24 horas, y nadie recibirá el mismo correo dos veces.'}
+              : 'Si la cierras o sales de esta página, la tanda en curso termina de enviarse y el resto queda pendiente. Podrás continuarlo desde Envíos durante 24 horas, y nadie recibirá el mismo correo dos veces.'}
           <div className={styles.actions}>
             <Button
               type="button"

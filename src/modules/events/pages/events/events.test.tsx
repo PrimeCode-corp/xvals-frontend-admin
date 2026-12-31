@@ -510,15 +510,18 @@ describe('EventsPage', () => {
     })
   })
 
-  it('avisa si los enlaces de un quinceaños todavía no abren', async () => {
-    renderEvents([{ ...TEST_EVENT, enlace_disponible: false }, TEST_EVENT_2])
+  it('avisa si la invitación web de un quinceaños no está publicada', async () => {
+    renderEvents([
+      { ...TEST_EVENT, invitacion_web: 'sin_tarjeta' },
+      { ...TEST_EVENT_2, invitacion_web: 'retirada' },
+    ])
 
     expect(
-      within(await card('Amanda Claribel')).getByText('Enlaces no disponibles'),
+      within(await card('Amanda Claribel')).getByText('Invitación web sin publicar'),
     ).toBeInTheDocument()
     expect(
-      within(await card('Valentina Ríos')).queryByText('Enlaces no disponibles'),
-    ).not.toBeInTheDocument()
+      within(await card('Valentina Ríos')).getByText('Invitación web retirada'),
+    ).toBeInTheDocument()
   })
 
   it('muestra el identificador público al editar', async () => {

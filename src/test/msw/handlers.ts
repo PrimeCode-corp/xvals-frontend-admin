@@ -3,7 +3,13 @@ import { http, HttpResponse } from 'msw/http'
 import type { AttendanceGuest } from '@/modules/attendance'
 import type { LoginRequest, Session, TwoFactorChallenge } from '@/modules/auth'
 import type { Delivery } from '@/modules/deliveries'
-import type { DeletedEvent, EventPermissions, QuinceEvent, UnlinkRequest } from '@/modules/events'
+import type {
+  DeletedEvent,
+  EventCredential,
+  EventPermissions,
+  QuinceEvent,
+  UnlinkRequest,
+} from '@/modules/events'
 import type {
   EnrollmentInfo,
   ExportColumn,
@@ -448,16 +454,15 @@ export const closeOtherSessionsHandler = http.post(apiUrl('/cuenta/sesiones/cerr
 // ---------- Eventos ----------
 
 /** Evento de prueba: sin `permisos`, el mock los calcula por el rol de la sesión. */
-export type TestEvent = Omit<
-  QuinceEvent,
-  'permisos' | 'invitacion_expirada' | 'enlace_disponible' | 'solicitud_desvinculacion'
-> &
-  Partial<
-    Pick<
-      QuinceEvent,
-      'permisos' | 'invitacion_expirada' | 'enlace_disponible' | 'solicitud_desvinculacion'
-    >
-  >
+export type TestEvent = Omit<QuinceEvent, ComputedEventField> &
+  Partial<Pick<QuinceEvent, ComputedEventField>>
+
+type ComputedEventField =
+  | 'permisos'
+  | 'invitacion_expirada'
+  | 'invitacion_web'
+  | 'enlace_disponible'
+  | 'solicitud_desvinculacion'
 
 /** Pedida por el anfitrión y sin cerrar por los administradores: si se acepta, lo conserva él. */
 const isUnlinkAlive = ({ solicitud_desvinculacion: request }: TestEvent): boolean =>
@@ -497,6 +502,8 @@ function permissionsFor(event: TestEvent): EventPermissions {
     rechazar_desvinculacion:
       (mockRole === 'planner' && request?.estado === 'pendiente') ||
       (admin && request?.estado === 'reportada'),
+    gestionar_invitacion_web: admin,
+    gestionar_credencial: admin,
   }
 }
 
@@ -507,10 +514,15 @@ function requestFor(event: TestEvent): UnlinkRequest | null {
   return mockRole === 'planner' ? { ...request, reporte: null } : request
 }
 
+/** Con formato `token` abren salvo que se retire; los demás, solo con la tarjeta publicada. */
+const linkAvailable = ({ invitacion_web = 'publicada', formato_enlace }: TestEvent) =>
+  formato_enlace === 'token' ? invitacion_web !== 'retirada' : invitacion_web === 'publicada'
+
 /** El evento tal como lo manda el backend al rol de la sesión. */
 export const withPermissions = (event: TestEvent): QuinceEvent => ({
   invitacion_expirada: false,
-  enlace_disponible: true,
+  invitacion_web: 'publicada',
+  enlace_disponible: linkAvailable(event),
   permisos: permissionsFor(event),
   ...event,
   solicitud_desvinculacion: requestFor(event),
@@ -527,6 +539,7 @@ export const TEST_EVENT: TestEvent = {
   lugar_direccion: 'Av. Primavera 123',
   lugar_maps_url: '',
   codigo_vestimenta: 'Elegante',
+  formato_enlace: 'uuid',
   estado: 'activo',
   planner: null,
   anfitrion: null,
@@ -665,6 +678,14 @@ export function eventHandlersWith(initial: TestEvent[]) {
         return HttpResponse.json(withPermissions(updated))
       }),
     ),
+    http.post(apiUrl('/eventos/:id/invitacion-web/'), async ({ params, request }) => {
+      const event = find(params.id)
+      if (!event) return eventNotFound()
+      const { estado } = (await request.json()) as { estado: QuinceEvent['invitacion_web'] }
+      const updated = { ...event, invitacion_web: estado }
+      events = events.map((item) => (item === event ? updated : item))
+      return HttpResponse.json(withPermissions(updated))
+    }),
     http.delete(apiUrl('/eventos/:id/'), ({ params }) => {
       const event = find(params.id)
       if (!event) return eventNotFound()
@@ -689,6 +710,57 @@ export function eventHandlersWith(initial: TestEvent[]) {
       deleted = deleted.filter((item) => item.id !== event.id)
       events = [event, ...events]
       return HttpResponse.json(withPermissions(event))
+    }),
+  ]
+}
+
+// ---------- Invitación web ----------
+
+export const TEST_CREDENTIAL: EventCredential = {
+  auth_token: 'auth-de-prueba',
+  activa: true,
+  creada_en: '2026-12-30T15:00:00Z',
+  rotada_en: null,
+  ultimo_uso: null,
+}
+
+/** Credencial de un evento en memoria: verla, generarla, rotarla y revocarla. */
+export function credentialHandlersWith(initial: EventCredential | null) {
+  let credential = initial
+  let issued = 0
+  const conflict = (motivo: string, error: string) =>
+    HttpResponse.json({ error, motivo }, { status: 409 })
+  const withoutCredential = () =>
+    conflict('sin_credencial', 'Este quinceaños no tiene una credencial activa: genera una.')
+
+  return [
+    http.get(apiUrl('/eventos/:id/credencial/'), () =>
+      HttpResponse.json({ credencial: credential }),
+    ),
+    http.post(apiUrl('/eventos/:id/credencial/'), () => {
+      if (credential?.activa) {
+        return conflict('credencial_existente', 'Este quinceaños ya tiene una credencial.')
+      }
+      issued += 1
+      credential = { ...TEST_CREDENTIAL, auth_token: `auth-nuevo-${issued}` }
+      return HttpResponse.json(
+        { credencial: credential, secret_token: `secret-de-prueba-${issued}` },
+        { status: 201 },
+      )
+    }),
+    http.post(apiUrl('/eventos/:id/credencial/rotar/'), () => {
+      if (!credential?.activa) return withoutCredential()
+      issued += 1
+      credential = { ...credential, rotada_en: '2026-12-30T18:00:00Z' }
+      return HttpResponse.json({
+        credencial: credential,
+        secret_token: `secret-de-prueba-${issued}`,
+      })
+    }),
+    http.post(apiUrl('/eventos/:id/credencial/revocar/'), () => {
+      if (!credential?.activa) return withoutCredential()
+      credential = { ...credential, activa: false }
+      return HttpResponse.json({ credencial: credential })
     }),
   ]
 }
@@ -2373,6 +2445,7 @@ export const entryNotConfirmedHandler = http.post(apiUrl('/invitados/:id/ingreso
 /** Handlers por defecto: el camino feliz. Los casos de error se sobrescriben por test. */
 export const handlers = [
   ...eventHandlersWith([TEST_EVENT]),
+  ...credentialHandlersWith(null),
   tablesHandler,
   loginSuccessHandler,
   verifyTwoFactorHandler,

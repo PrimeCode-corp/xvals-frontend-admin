@@ -15,6 +15,7 @@ import { useEffect, useRef } from 'react'
 import { useForm, useWatch } from 'react-hook-form'
 import { toast } from 'sonner'
 
+import { useGuestLinkBlockedReason } from '@/modules/events'
 import {
   type DeliveryStatus,
   type Participant,
@@ -109,6 +110,7 @@ export function ChatConversation({ participant }: { participant: Participant }) 
     })
   }
 
+  const linkBlockedReason = useGuestLinkBlockedReason()
   const copyLink = async () => {
     const url = participant.enlace_invitacion
     toast.info((await copyToClipboard(url)) ? 'Enlace de invitación copiado' : url)
@@ -131,7 +133,13 @@ export function ChatConversation({ participant }: { participant: Participant }) 
           </div>
         </div>
         <div className={styles.headActions}>
-          <Button variant="outline" size="sm" onClick={() => void copyLink()}>
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={linkBlockedReason !== null}
+            title={linkBlockedReason ?? undefined}
+            onClick={() => void copyLink()}
+          >
             <Link /> Copiar enlace
           </Button>
           <Button

@@ -10,6 +10,8 @@ const EMAIL_ERROR_MESSAGES: Record<string, string> = {
   '429': 'Se alcanzó el límite de envíos del servicio de correo. Inténtalo de nuevo más tarde.',
   SIN_TIEMPO: 'No se alcanzó a enviar: se agotó el tiempo. Inténtalo de nuevo.',
   EVENTO_ELIMINADO: 'El quinceaños se eliminó antes de enviar el correo.',
+  ENLACE_NO_DISPONIBLE:
+    'La invitación web de este quinceaños no está publicada: su enlace no abriría.',
 }
 
 const DEFAULT_EMAIL_ERROR =

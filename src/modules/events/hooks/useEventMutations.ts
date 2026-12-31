@@ -14,7 +14,8 @@ import type {
 } from '../types/events.schemas'
 import { useEventId } from './useEventId'
 
-const replaceEvent = (queryClient: QueryClient, event: QuinceEvent) => {
+/** Pone el evento que devolvió la API en su detalle y en la lista. */
+export const replaceEvent = (queryClient: QueryClient, event: QuinceEvent) => {
   queryClient.setQueryData(eventsKeys.detail(event.id), event)
   queryClient.setQueryData<QuinceEvent[]>(eventsKeys.lists(), (list) =>
     list?.map((item) => (item.id === event.id ? event : item)),

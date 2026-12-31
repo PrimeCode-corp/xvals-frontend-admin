@@ -28,7 +28,7 @@ export function useEventPermissions(): IEventPermissions {
     isPending,
     can: (capability) =>
       isEventCapability(capability)
-        ? (event?.permisos[EVENT_CAPABILITIES[capability]] ?? false)
+        ? [EVENT_CAPABILITIES[capability]].flat().some((name) => event?.permisos[name] ?? false)
         : can(capability),
   }
 }

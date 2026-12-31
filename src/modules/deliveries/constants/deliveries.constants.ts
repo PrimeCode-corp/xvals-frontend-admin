@@ -36,5 +36,8 @@ const BATCH_TYPE_LABELS: Record<string, string> = {
   cancelacion: 'Aviso de cancelación',
 }
 
+/** El aviso de cancelación no lleva a la invitación: sale aunque su enlace no abra. */
+export const batchNeedsLink = (type: string) => type !== 'cancelacion'
+
 /** Qué se estaba enviando en un lote. */
 export const batchTypeLabel = (type: string) => BATCH_TYPE_LABELS[type] ?? 'Envío por correo'

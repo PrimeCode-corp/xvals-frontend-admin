@@ -20,6 +20,7 @@ import {
   enrollHandlerWith,
   enrollInvalidDniHandler,
   enrollmentHandlerWith,
+  eventHandlersWith,
   importParticipantsHandlerWith,
   manyParticipantsHandler,
   markManualInvitationHandlerWith,
@@ -34,6 +35,7 @@ import {
   responseConflictHandler,
   settingsHandlerWith,
   settingsWithoutDniHandler,
+  TEST_EVENT,
   TEST_MANUAL_INVITATION,
   TEST_PARTICIPANTS,
   updateCancelledParticipantHandler,
@@ -2082,4 +2084,162 @@ describe('ParticipantsPage · en un teléfono', () => {
       }),
     ).toBeInTheDocument()
   })
+})
+
+describe('ParticipantsPage · invitación web sin publicar', () => {
+  /** Sin el evento ya cargado: llega de la API con su estado. */
+  const renderWith = async (invitacion_web: 'sin_tarjeta' | 'retirada' | 'publicada') => {
+    server.use(
+      ...eventHandlersWith([{ ...TEST_EVENT, invitacion_web }]),
+      participantsHandlerWith([
+        { ...TEST_PARTICIPANTS[0], datos_faltantes: ['dni'], invitacion_bloqueada: false },
+      ]),
+    )
+    const utils = renderWithProviders(
+      <>
+        <ParticipantsPage />
+        <Toaster />
+      </>,
+      { initialEntries: ['/quinceanos/1/participantes'] },
+    )
+    await screen.findByText('Ana Torres')
+    return utils
+  }
+  const notice = /La invitación web de este quinceaños todavía no está publicada/
+
+  it('no deja invitar, pedir datos ni avisar, y lleva a publicarla a quien puede', async () => {
+    const { user } = await renderWith('sin_tarjeta')
+
+    expect(await screen.findByText(notice)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Ir a Invitación web' })).toHaveAttribute(
+      'href',
+      '/quinceanos/1/invitacion-web',
+    )
+    expect(
+      screen.getByRole('button', { name: 'Enviar invitación por correo a Ana Torres' }),
+    ).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Invitar por WhatsApp a Ana Torres' })).toBeDisabled()
+
+    await user.click(screen.getByRole('button', { name: /Datos incompletos/ }))
+    expect(screen.getByRole('button', { name: 'Pedir datos faltantes' })).toBeDisabled()
+    await user.click(screen.getByRole('button', { name: 'Más acciones para Ana Torres' }))
+    expect(await screen.findByRole('menuitem', { name: 'Pedir datos faltantes' })).toHaveAttribute(
+      'aria-disabled',
+      'true',
+    )
+    await user.keyboard('{Escape}')
+
+    await user.click(screen.getByRole('button', { name: 'Ver detalle de Ana Torres' }))
+    const detail = within(await screen.findByRole('dialog'))
+    expect(detail.getByText(notice)).toBeInTheDocument()
+    expect(detail.getByRole('button', { name: 'Enviar por correo' })).toBeDisabled()
+    await user.keyboard('{Escape}')
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+
+    await user.click(screen.getByRole('button', { name: 'Editar datos de Ana Torres' }))
+    expect(await screen.findByText(/no se le puede avisar por correo del cambio/)).toBeVisible()
+    expect(screen.queryByText('Avisar por correo al invitado')).not.toBeInTheDocument()
+  })
+
+  it.each(['planner', 'anfitrion'] as const)(
+    'al %s le dice que la activa el equipo de XVals',
+    async (role) => {
+      loginAs(role)
+      await renderWith('sin_tarjeta')
+
+      expect(await screen.findByText(notice)).toBeInTheDocument()
+      expect(screen.getByText(/La activa el equipo de XVals/)).toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: 'Ir a Invitación web' })).not.toBeInTheDocument()
+      expect(
+        screen.getByRole('button', { name: 'Invitar por WhatsApp a Ana Torres' }),
+      ).toBeDisabled()
+    },
+  )
+
+  it.each(['sin_tarjeta', 'retirada', 'publicada'] as const)(
+    'recordar por WhatsApp solo se puede si está publicada (%s)',
+    async (status) => {
+      server.use(...eventHandlersWith([{ ...TEST_EVENT, invitacion_web: status }]))
+      renderWithProviders(<ParticipantsPage />, {
+        initialEntries: ['/quinceanos/1/participantes'],
+      })
+      const remind = () => screen.getByRole('button', { name: /^Recordar por WhatsApp a Bruno/ })
+      await screen.findByRole('button', { name: /^Recordar por WhatsApp a Bruno/ })
+
+      if (status === 'publicada') {
+        await waitFor(() => expect(remind()).toHaveAttribute('href'))
+      } else {
+        await waitFor(() => expect(remind()).toBeDisabled())
+        expect(remind()).not.toHaveAttribute('href')
+        expect(remind()).toHaveAttribute('title', expect.stringMatching(/^La invitación web/))
+      }
+    },
+  )
+
+  it('si la retiran al abrir la invitación a mano, explica por qué y no ofrece WhatsApp', async () => {
+    const { user } = await renderWith('publicada')
+    const invite = screen.getByRole('button', { name: 'Invitar por WhatsApp a Ana Torres' })
+    await waitFor(() => expect(invite).toBeEnabled())
+    server.use(
+      ...eventHandlersWith([{ ...TEST_EVENT, invitacion_web: 'retirada' }]),
+      http.get(`${env.VITE_API_URL}/invitados/:id/invitacion-manual/`, () =>
+        HttpResponse.json(
+          { error: 'El enlace no abriría.', motivo: 'enlace_no_disponible' },
+          { status: 409 },
+        ),
+      ),
+    )
+    await user.click(invite)
+
+    const dialog = within(await screen.findByRole('dialog'))
+    expect(await dialog.findByText(/fue retirada/)).toBeInTheDocument()
+    expect(dialog.queryByText('El enlace no abriría.')).not.toBeInTheDocument()
+    expect(dialog.queryByText('Abrir WhatsApp')).not.toBeInTheDocument()
+  })
+
+  it('si la retiran al enviar el correo, muestra el motivo y deja de ofrecerlo', async () => {
+    const { user } = await renderWith('publicada')
+    const send = screen.getByRole('button', { name: 'Enviar invitación por correo a Ana Torres' })
+    await waitFor(() => expect(send).toBeEnabled())
+    server.use(
+      ...eventHandlersWith([{ ...TEST_EVENT, invitacion_web: 'retirada' }]),
+      http.post(`${env.VITE_API_URL}/invitados/:id/enviar-correo/`, () =>
+        HttpResponse.json(
+          { error: 'El enlace no abriría.', motivo: 'enlace_no_disponible' },
+          { status: 409 },
+        ),
+      ),
+    )
+    await user.click(send)
+
+    expect(await screen.findByText('El enlace no abriría.')).toBeInTheDocument()
+    expect(await screen.findByText(/fue retirada/)).toBeInTheDocument()
+    expect(send).toBeDisabled()
+  })
+
+  it.each([
+    ['superadmin', 'sin_tarjeta', true],
+    ['superadmin', 'retirada', false],
+    ['planner', 'sin_tarjeta', false],
+    ['planner', 'retirada', false],
+    ['planner', 'publicada', true],
+  ] as const)(
+    'el enlace del invitado, para %s con %s: disponible %s',
+    async (role, status, available) => {
+      loginAs(role)
+      const { user } = await renderWith(status)
+      const state = (element: HTMLElement) =>
+        available ? expect(element).toBeEnabled() : expect(element).toBeDisabled()
+      await waitFor(() =>
+        state(screen.getByRole('button', { name: 'Copiar enlace de invitación de Ana Torres' })),
+      )
+
+      await user.click(screen.getByRole('button', { name: 'Ver detalle de Ana Torres' }))
+      const detail = within(await screen.findByRole('dialog'))
+      state(detail.getByRole('button', { name: 'Copiar enlace' }))
+      const open = detail.getByRole('button', { name: 'Abrir página del invitado' })
+      if (available) expect(open).toHaveAttribute('href')
+      else expect(open).toBeDisabled()
+    },
+  )
 })
