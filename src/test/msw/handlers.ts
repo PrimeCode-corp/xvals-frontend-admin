@@ -539,6 +539,15 @@ export const TEST_EVENT: TestEvent = {
   lugar_direccion: 'Av. Primavera 123',
   lugar_maps_url: '',
   codigo_vestimenta: 'Elegante',
+  nombre_completo_quinceanera: '',
+  padres: '',
+  padrinos: '',
+  lugar_referencia: '',
+  lugar_referencia_maps_url: '',
+  regalo_modo: 'opcional',
+  regalo_texto: '',
+  yape_titular: '',
+  yape_numero: '',
   formato_enlace: 'uuid',
   estado: 'activo',
   planner: null,
@@ -576,6 +585,26 @@ const eventNotFound = () =>
     { status: 404 },
   )
 
+const fieldError = (field: string, message: string) =>
+  HttpResponse.json(
+    { error: 'Revisa los datos.', errores: { [field]: [message] } },
+    { status: 400 },
+  )
+
+/** Como el backend: el Yape se guarda sin +51, espacios ni guiones, y un titular necesita número. */
+function withYape(event: TestEvent, changes: Partial<TestEvent>) {
+  if (changes.yape_titular === undefined && changes.yape_numero === undefined) return changes
+  const yape = { yape_titular: event.yape_titular, yape_numero: event.yape_numero, ...changes }
+  const yape_numero = yape.yape_numero.replace(/[\s-]/g, '').replace(/^\+?51(?=9\d{8}$)/, '')
+  if (yape_numero && !/^9\d{8}$/.test(yape_numero)) {
+    return fieldError('yape_numero', 'Ingresa un celular de 9 dígitos que empiece en 9.')
+  }
+  if (yape.yape_titular && !yape_numero) {
+    return fieldError('yape_numero', 'Ingresa el número de Yape del titular.')
+  }
+  return { ...changes, yape_numero }
+}
+
 /** API de eventos en memoria con los eventos dados: listar, crear, editar, eliminar y restaurar. */
 export function eventHandlersWith(initial: TestEvent[]) {
   let events = [...initial]
@@ -591,7 +620,8 @@ export function eventHandlersWith(initial: TestEvent[]) {
       return event ? HttpResponse.json(withPermissions(event)) : eventNotFound()
     }),
     http.post(apiUrl('/eventos/'), async ({ request }) => {
-      const body = (await request.json()) as Partial<TestEvent>
+      const body = withYape(TEST_EVENT, (await request.json()) as Partial<TestEvent>)
+      if (body instanceof Response) return body
       const created = { ...TEST_EVENT, ...body, id: 10, total_invitados: 0 }
       events = [created, ...events]
       return HttpResponse.json(withPermissions(created), { status: 201 })
@@ -599,9 +629,11 @@ export function eventHandlersWith(initial: TestEvent[]) {
     http.patch(apiUrl('/eventos/:id/'), async ({ params, request }) => {
       const event = find(params.id)
       if (!event) return eventNotFound()
-      const { planner_id, anfitrion_id, ...changes } = (await request.json()) as Partial<
+      const { planner_id, anfitrion_id, ...sent } = (await request.json()) as Partial<
         TestEvent & Record<'planner_id' | 'anfitrion_id', string | null>
       >
+      const changes = withYape(event, sent)
+      if (changes instanceof Response) return changes
       const person = (id: string | null) => {
         const user = [...TEST_MANAGED_USERS, ...TEST_EVENT_PEOPLE].find((u) => u.id === id)
         return user ? { id: user.id, name: user.name } : null

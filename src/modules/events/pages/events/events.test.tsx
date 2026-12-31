@@ -363,6 +363,91 @@ describe('EventsPage', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
   })
 
+  it('guarda el contenido de la tarjeta y lo muestra al volver a editar', async () => {
+    const { user } = renderEvents([TEST_EVENT])
+    await chooseAction(user, 'Amanda Claribel', 'Editar')
+    let dialog = within(await screen.findByRole('dialog'))
+
+    await user.type(dialog.getByLabelText('Nombre completo de la quinceañera'), 'Amanda Ruiz Paz')
+    await user.type(dialog.getByLabelText('Padres'), 'Rosa Paz{Enter}Juan Ruiz')
+    await user.type(dialog.getByLabelText('Referencia'), 'Frente al parque')
+    await user.selectOptions(dialog.getByLabelText('Modo'), 'Obligatorio')
+    await user.type(dialog.getByLabelText('Titular del Yape'), 'Rosa Paz')
+    await user.click(dialog.getByRole('button', { name: 'Guardar cambios' }))
+    expect(await dialog.findByText('Ingresa el número de Yape del titular')).toBeInTheDocument()
+
+    await user.type(dialog.getByLabelText('Número de Yape'), '+51 987-654 321')
+    await user.click(dialog.getByRole('button', { name: 'Guardar cambios' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+
+    await chooseAction(user, 'Amanda Claribel', 'Editar')
+    dialog = within(await screen.findByRole('dialog'))
+    expect(dialog.getByLabelText('Nombre completo de la quinceañera')).toHaveValue(
+      'Amanda Ruiz Paz',
+    )
+    expect(dialog.getByLabelText('Padres')).toHaveValue('Rosa Paz\nJuan Ruiz')
+    expect(dialog.getByLabelText('Referencia')).toHaveValue('Frente al parque')
+    expect(dialog.getByLabelText('Modo')).toHaveValue('obligatorio')
+    expect(dialog.getByLabelText('Número de Yape')).toHaveValue('987654321')
+
+    // Para quitar el Yape se vacían los dos
+    await user.clear(dialog.getByLabelText('Número de Yape'))
+    await user.click(dialog.getByRole('button', { name: 'Guardar cambios' }))
+    expect(await dialog.findByText('Ingresa el número de Yape del titular')).toBeInTheDocument()
+    await user.clear(dialog.getByLabelText('Titular del Yape'))
+    await waitFor(() =>
+      expect(dialog.queryByText('Ingresa el número de Yape del titular')).not.toBeInTheDocument(),
+    )
+    await user.click(dialog.getByRole('button', { name: 'Guardar cambios' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+  })
+
+  it('un titular de Yape guardado sin número no impide editar lo demás', async () => {
+    const { user } = renderEvents([{ ...TEST_EVENT, yape_titular: 'Rosa Paz' }])
+    await chooseAction(user, 'Amanda Claribel', 'Editar')
+    const dialog = within(await screen.findByRole('dialog'))
+    await user.type(dialog.getByLabelText('Padrinos'), 'Eva Soto')
+    await user.click(dialog.getByRole('button', { name: 'Guardar cambios' }))
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+  })
+
+  it('explica cuándo ve el invitado el regalo', async () => {
+    const { user } = renderEvents([TEST_EVENT])
+    await user.click(await screen.findByRole('button', { name: 'Nuevo quinceaños' }))
+    const dialog = within(await screen.findByRole('dialog'))
+
+    expect(dialog.getByText(/el modo solo no muestra nada/)).toBeInTheDocument()
+    expect(dialog.getByText(/después de verificar su código/)).toBeInTheDocument()
+    await user.selectOptions(dialog.getByLabelText('Modo'), 'Sin regalo')
+    expect(dialog.getByText(/el invitado no ve nada de esta sección/)).toBeInTheDocument()
+  })
+
+  it.each([
+    ['nombre_completo_quinceanera', 'Nombre completo de la quinceañera'],
+    ['padres', 'Padres'],
+    ['padrinos', 'Padrinos'],
+    ['lugar_referencia', 'Referencia'],
+    ['lugar_referencia_maps_url', 'Enlace del mapa de la referencia'],
+    ['regalo_modo', 'Modo'],
+    ['regalo_texto', 'Texto del regalo'],
+    ['yape_titular', 'Titular del Yape'],
+    ['yape_numero', 'Número de Yape'],
+  ])('muestra junto a su campo lo que el backend rechaza en %s', async (field, label) => {
+    const { user } = renderEvents([TEST_EVENT])
+    failWith('patch', '/eventos/:id/', 400, {
+      error: 'Revisa los datos.',
+      errores: { [field]: ['No es válido.'] },
+    })
+    await chooseAction(user, 'Amanda Claribel', 'Editar')
+    const dialog = within(await screen.findByRole('dialog'))
+    await user.click(dialog.getByRole('button', { name: 'Guardar cambios' }))
+
+    expect(await dialog.findByText('No es válido.')).toBeInTheDocument()
+    expect(dialog.getByLabelText(label)).toHaveAttribute('aria-invalid', 'true')
+    expect(dialog.getByLabelText(label)).toHaveFocus()
+  })
+
   it('al crear, el límite de eventos se explica en el formulario', async () => {
     const { user } = renderEvents([TEST_EVENT])
     failWith('post', '/eventos/', 409, {

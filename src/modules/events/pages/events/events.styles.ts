@@ -20,8 +20,15 @@ export const eventsStyles = {
   footer: cn('flex border-t px-[18px] py-3'),
   footerButton: cn('w-full'),
   // Formulario
-  dialog: cn('max-h-[90vh] overflow-y-auto sm:max-w-[600px]'),
-  dialogForm: cn('flex flex-col gap-4'),
+  // El margen de scroll evita que un campo enfocado, o su error, quede bajo el encabezado o los botones, que son fijos
+  dialog: cn(
+    '*:data-[slot=dialog-body]:scroll-pt-36 *:data-[slot=dialog-body]:scroll-pb-44 sm:max-w-[600px]',
+  ),
+  dialogForm: cn('flex min-w-0 flex-col gap-4'),
+  // Deja sitio al error del último campo, que aparece cuando el scroll ya se detuvo
+  formFields: cn('pb-8'),
+  formSection: cn('min-w-0'),
+  formLegend: cn('font-display text-[20px]! leading-tight font-semibold'),
   publicId: cn('text-xs break-all text-muted-foreground'),
   formRow: cn('grid gap-4 sm:grid-cols-2'),
 } as const

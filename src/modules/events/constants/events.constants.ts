@@ -1,3 +1,5 @@
+import type { GiftMode } from '../types/events.schemas'
+
 /** Motivos de error de la API relacionados con el evento. */
 export const EVENT_ERROR_REASONS = {
   /** Falta `?evento=` y el usuario ve varios. */
@@ -20,6 +22,12 @@ export const EVENT_ERROR_REASONS = {
 } as const
 
 export const DEFAULT_TIME_ZONE = 'America/Lima'
+
+export const GIFT_MODES: readonly { value: GiftMode; label: string }[] = [
+  { value: 'ninguno', label: 'Sin regalo' },
+  { value: 'opcional', label: 'Opcional' },
+  { value: 'obligatorio', label: 'Obligatorio' },
+]
 
 /** Zonas horarias que ofrece el formulario (la del evento se agrega si no está). */
 export const TIME_ZONES: readonly { value: string; label: string }[] = [

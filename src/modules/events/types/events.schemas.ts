@@ -5,6 +5,11 @@ const MAX_VENUE_LENGTH = 150
 const MAX_ADDRESS_LENGTH = 255
 const MAX_MAPS_URL_LENGTH = 500
 const MAX_DRESS_CODE_LENGTH = 150
+const MAX_FAMILY_LENGTH = 500
+const MAX_GIFT_TEXT_LENGTH = 1000
+const MAX_YAPE_HOLDER_LENGTH = 150
+/** Tal como se escribe, con +51, espacios o guiones. */
+const MAX_YAPE_INPUT_LENGTH = 20
 
 export const MAX_UNLINK_TEXT_LENGTH = 500
 
@@ -60,6 +65,9 @@ export const eventPermissionsSchema = z.object({
 /** Si su tarjeta está en el sitio de invitaciones. Lo cambia a mano el equipo de XVals. */
 export const webInvitationStatusSchema = z.enum(['sin_tarjeta', 'publicada', 'retirada'])
 
+/** Cómo presenta la tarjeta el regalo. Por sí solo no muestra nada: hace falta un texto o un Yape. */
+export const giftModeSchema = z.enum(['ninguno', 'opcional', 'obligatorio'])
+
 /** Lo que pidió el anfitrión para separarse de su planner. `null` si no hay o ya se atendió. */
 export const unlinkRequestSchema = z.object({
   id: z.number().int().positive(),
@@ -94,6 +102,17 @@ export const eventSchema = z.object({
   lugar_direccion: z.string(),
   lugar_maps_url: z.string(),
   codigo_vestimenta: z.string(),
+  // Contenido de la tarjeta. Ausente (backend anterior): vacío
+  nombre_completo_quinceanera: z.string().default(''),
+  padres: z.string().default(''),
+  padrinos: z.string().default(''),
+  lugar_referencia: z.string().default(''),
+  lugar_referencia_maps_url: z.string().default(''),
+  regalo_modo: giftModeSchema.default('opcional'),
+  regalo_texto: z.string().default(''),
+  yape_titular: z.string().default(''),
+  /** 9 dígitos, sin +51 ni espacios. */
+  yape_numero: z.string().default(''),
   estado: eventStatusSchema,
   planner: eventPersonSchema.nullable(),
   anfitrion: eventPersonSchema.nullable(),
@@ -179,7 +198,29 @@ export const getDeleteEventFormSchema = (name: string) =>
     }),
   })
 
-export const eventFormSchema = z.object({
+/** Cuenta caracteres como el backend: un emoji es uno, no dos. */
+const optionalText = (max: number) =>
+  z
+    .string()
+    .trim()
+    .refine((text) => [...text].length <= max, { error: tooLong(max) })
+
+const optionalMapsUrl = z
+  .string()
+  .trim()
+  .pipe(
+    z.union([
+      z.literal(''),
+      z
+        .url({ protocol: /^https?$/, error: 'Ingresa un enlace que empiece con https://' })
+        .max(MAX_MAPS_URL_LENGTH, tooLong(MAX_MAPS_URL_LENGTH)),
+    ]),
+  )
+
+/** Celular del Perú: 9 dígitos que empiezan en 9, con o sin +51, espacios y guiones. */
+const isYapeNumber = (text: string) => /^(\+?51)?9\d{8}$/.test(text.replace(/[\s-]/g, ''))
+
+const eventFormFields = z.object({
   nombre_quinceanera: z
     .string()
     .trim()
@@ -191,16 +232,37 @@ export const eventFormSchema = z.object({
     z.literal(''),
   ]),
   zona_horaria: z.string().min(1, 'Elige la zona horaria'),
-  lugar_nombre: z.string().trim().max(MAX_VENUE_LENGTH, tooLong(MAX_VENUE_LENGTH)),
-  lugar_direccion: z.string().trim().max(MAX_ADDRESS_LENGTH, tooLong(MAX_ADDRESS_LENGTH)),
-  lugar_maps_url: z.union([
-    z.literal(''),
-    z
-      .url({ protocol: /^https?$/, error: 'Ingresa un enlace que empiece con https://' })
-      .max(MAX_MAPS_URL_LENGTH, tooLong(MAX_MAPS_URL_LENGTH)),
-  ]),
-  codigo_vestimenta: z.string().trim().max(MAX_DRESS_CODE_LENGTH, tooLong(MAX_DRESS_CODE_LENGTH)),
+  lugar_nombre: optionalText(MAX_VENUE_LENGTH),
+  lugar_direccion: optionalText(MAX_ADDRESS_LENGTH),
+  lugar_maps_url: optionalMapsUrl,
+  codigo_vestimenta: optionalText(MAX_DRESS_CODE_LENGTH),
+  nombre_completo_quinceanera: optionalText(MAX_EVENT_NAME_LENGTH),
+  padres: optionalText(MAX_FAMILY_LENGTH),
+  padrinos: optionalText(MAX_FAMILY_LENGTH),
+  lugar_referencia: optionalText(MAX_ADDRESS_LENGTH),
+  lugar_referencia_maps_url: optionalMapsUrl,
+  regalo_modo: giftModeSchema,
+  regalo_texto: optionalText(MAX_GIFT_TEXT_LENGTH),
+  yape_titular: optionalText(MAX_YAPE_HOLDER_LENGTH),
+  yape_numero: optionalText(MAX_YAPE_INPUT_LENGTH).refine((text) => !text || isYapeNumber(text), {
+    error: 'Ingresa un celular de 9 dígitos que empiece en 9',
+  }),
 })
+
+/**
+ * Un titular de Yape necesita su número. Como en el backend, solo si se toca el Yape: un titular
+ * guardado antes sin número no impide editar lo demás.
+ */
+export const getEventFormSchema = (
+  initial: Pick<EventFormValues, 'yape_titular' | 'yape_numero'>,
+) =>
+  eventFormFields.refine(
+    ({ yape_titular, yape_numero }) =>
+      !yape_titular ||
+      !!yape_numero ||
+      (yape_titular === initial.yape_titular && yape_numero === initial.yape_numero),
+    { path: ['yape_numero'], error: 'Ingresa el número de Yape del titular' },
+  )
 
 export type EventKeeper = z.infer<typeof eventKeeperSchema>
 export type UnlinkResult = z.infer<typeof unlinkResultSchema>
@@ -214,7 +276,8 @@ export type EventPermissions = z.infer<typeof eventPermissionsSchema>
 export type DeletedEvent = z.infer<typeof deletedEventSchema>
 export type DeleteEventFormValues = z.infer<ReturnType<typeof getDeleteEventFormSchema>>
 export type EventPeopleFormValues = z.infer<typeof eventPeopleFormSchema>
-export type EventFormValues = z.infer<typeof eventFormSchema>
+export type GiftMode = z.infer<typeof giftModeSchema>
+export type EventFormValues = z.infer<typeof eventFormFields>
 
 /** Alta: lo que falta (fecha, hora) va en `null`. */
 export type CreateEventRequest = Omit<EventFormValues, 'fecha' | 'hora'> & {

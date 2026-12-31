@@ -1,7 +1,7 @@
 import { zodResolver } from '@hookform/resolvers/zod'
-import { CircleAlert, Save } from 'lucide-react'
+import { CircleAlert, Gift, Save } from 'lucide-react'
 import { useState } from 'react'
-import { useForm } from 'react-hook-form'
+import { useForm, useWatch } from 'react-hook-form'
 import { toast } from 'sonner'
 
 import { getErrorMessage, getNestedFieldErrors } from '@/shared/api-client'
@@ -16,34 +16,59 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/shared/components/ui/dialog'
-import { Field, FieldError, FieldGroup, FieldLabel } from '@/shared/components/ui/field'
-import { Input } from '@/shared/components/ui/input'
-import { NativeSelect, NativeSelectOption } from '@/shared/components/ui/native-select'
+import {
+  FieldDescription,
+  FieldGroup,
+  FieldLegend,
+  FieldSeparator,
+  FieldSet,
+} from '@/shared/components/ui/field'
 import { Spinner } from '@/shared/components/ui/spinner'
 
-import { EVENT_ERROR_REASONS } from '../../../constants/events.constants'
+import { EVENT_ERROR_REASONS, GIFT_MODES } from '../../../constants/events.constants'
 import { useCreateEvent, useUpdateEvent } from '../../../hooks/useEventMutations'
 import {
   type EventFormValues,
-  eventFormSchema,
+  getEventFormSchema,
   MAX_EVENT_NAME_LENGTH,
   type QuinceEvent,
 } from '../../../types/events.schemas'
 import { hasEventReason, isEventNotFound } from '../../../utils/event-errors'
-import { timeZoneOptions, toEventFormValues, toEventRequest } from '../../../utils/event-form'
+import {
+  timeZoneOptions,
+  toEventChanges,
+  toEventFormValues,
+  toEventRequest,
+} from '../../../utils/event-form'
 import { toastOutdatedEvent } from '../../../utils/event-toasts'
 import { eventsStyles as styles } from '../events.styles'
+import { EventFormField } from './EventFormField'
 
+// En el orden en que se ven: el foco va al primero con error
 const FIELDS = [
   'nombre_quinceanera',
   'fecha',
   'hora',
   'zona_horaria',
+  'codigo_vestimenta',
   'lugar_nombre',
   'lugar_direccion',
   'lugar_maps_url',
-  'codigo_vestimenta',
-] as const
+  'lugar_referencia',
+  'lugar_referencia_maps_url',
+  'nombre_completo_quinceanera',
+  'padres',
+  'padrinos',
+  'regalo_modo',
+  'regalo_texto',
+  'yape_titular',
+  'yape_numero',
+] as const satisfies readonly (keyof EventFormValues)[]
+
+const MAPS_PLACEHOLDER = 'https://maps.app.goo.gl/…'
+
+/** El error general va arriba y el botón de guardar está siempre a la vista: lo trae a la pantalla. */
+const revealError = (node: HTMLDivElement | null) => node?.scrollIntoView?.({ block: 'nearest' })
 
 interface IEventFormDialogProps {
   /** Evento a editar; `null`, uno nuevo. */
@@ -60,15 +85,13 @@ export function EventFormDialog({ event, onClose, onCreated }: IEventFormDialogP
   // Error del servidor que no corresponde a un campo
   const [generalError, setGeneralError] = useState<{ title: string; detail?: string } | null>(null)
 
-  const {
-    register,
-    handleSubmit,
-    setError,
-    formState: { errors },
-  } = useForm<EventFormValues>({
-    resolver: zodResolver(eventFormSchema),
-    defaultValues: toEventFormValues(event),
+  // Los datos con los que se abrió, aunque la lista se refresque mientras se edita
+  const [initial] = useState(() => toEventFormValues(event))
+  const form = useForm<EventFormValues>({
+    resolver: zodResolver(getEventFormSchema(initial)),
+    defaultValues: initial,
   })
+  const giftMode = useWatch({ control: form.control, name: 'regalo_modo' })
 
   const onError = (error: unknown) => {
     // Ya no es suyo o lo eliminaron: no hay nada que editar
@@ -80,7 +103,7 @@ export function EventFormDialog({ event, onClose, onCreated }: IEventFormDialogP
     let applied = false
     for (const field of FIELDS) {
       if (!fieldErrors[field]) continue
-      setError(field, { message: fieldErrors[field] }, { shouldFocus: !applied })
+      form.setError(field, { message: fieldErrors[field] }, { shouldFocus: !applied })
       applied = true
     }
     if (applied) return
@@ -94,10 +117,9 @@ export function EventFormDialog({ event, onClose, onCreated }: IEventFormDialogP
 
   const onSubmit = (values: EventFormValues) => {
     setGeneralError(null)
-    const payload = toEventRequest(values)
     if (event) {
       update.mutate(
-        { id: event.id, changes: payload },
+        { id: event.id, changes: toEventChanges(initial, values) },
         {
           onSuccess: () => {
             toast.success('Quinceaños actualizado.')
@@ -107,7 +129,7 @@ export function EventFormDialog({ event, onClose, onCreated }: IEventFormDialogP
         },
       )
     } else {
-      create.mutate(payload, {
+      create.mutate(toEventRequest(values), {
         onSuccess: (created) => {
           toast.success(`Creamos el quinceaños de ${created.nombre_quinceanera}.`)
           onCreated(created)
@@ -118,9 +140,10 @@ export function EventFormDialog({ event, onClose, onCreated }: IEventFormDialogP
   }
 
   return (
-    <Dialog open onOpenChange={(open) => !open && onClose()}>
+    // Un clic fuera no lo cierra: es largo y se perdería lo escrito
+    <Dialog open disablePointerDismissal onOpenChange={(open) => !open && onClose()}>
       <DialogContent className={styles.dialog}>
-        <form noValidate className={styles.dialogForm} onSubmit={handleSubmit(onSubmit)}>
+        <form noValidate className={styles.dialogForm} onSubmit={form.handleSubmit(onSubmit)}>
           <DialogHeader>
             <DialogTitle>{event ? 'Editar quinceaños' : 'Nuevo quinceaños'}</DialogTitle>
             <DialogDescription>
@@ -130,106 +153,120 @@ export function EventFormDialog({ event, onClose, onCreated }: IEventFormDialogP
           </DialogHeader>
 
           {generalError && (
-            <Callout tone="danger" icon={CircleAlert} title={generalError.title}>
-              {generalError.detail}
-            </Callout>
+            <div ref={revealError}>
+              <Callout tone="danger" icon={CircleAlert} title={generalError.title}>
+                {generalError.detail}
+              </Callout>
+            </div>
           )}
 
-          <FieldGroup>
-            <Field data-invalid={!!errors.nombre_quinceanera}>
-              <FieldLabel htmlFor="event-nombre">Nombre de la quinceañera</FieldLabel>
-              <Input
-                id="event-nombre"
-                autoFocus
-                autoComplete="off"
-                maxLength={MAX_EVENT_NAME_LENGTH}
-                aria-invalid={!!errors.nombre_quinceanera}
-                {...register('nombre_quinceanera')}
-              />
-              <FieldError errors={[errors.nombre_quinceanera]} />
-            </Field>
-
+          <FieldGroup className={styles.formFields}>
+            <EventFormField
+              form={form}
+              name="nombre_quinceanera"
+              label="Nombre de la quinceañera"
+              autoFocus
+              autoComplete="off"
+              maxLength={MAX_EVENT_NAME_LENGTH}
+            />
             <div className={styles.formRow}>
-              <Field data-invalid={!!errors.fecha}>
-                <FieldLabel htmlFor="event-fecha">Fecha</FieldLabel>
-                <Input
-                  id="event-fecha"
-                  type="date"
-                  aria-invalid={!!errors.fecha}
-                  {...register('fecha')}
-                />
-                <FieldError errors={[errors.fecha]} />
-              </Field>
-              <Field data-invalid={!!errors.hora}>
-                <FieldLabel htmlFor="event-hora">Hora</FieldLabel>
-                <Input
-                  id="event-hora"
-                  type="time"
-                  aria-invalid={!!errors.hora}
-                  {...register('hora')}
-                />
-                <FieldError errors={[errors.hora]} />
-              </Field>
+              <EventFormField form={form} name="fecha" label="Fecha" type="date" />
+              <EventFormField form={form} name="hora" label="Hora" type="time" />
+            </div>
+            <div className={styles.formRow}>
+              <EventFormField
+                form={form}
+                name="zona_horaria"
+                label="Zona horaria"
+                options={timeZoneOptions(initial.zona_horaria)}
+              />
+              <EventFormField form={form} name="codigo_vestimenta" label="Código de vestimenta" />
             </div>
 
-            <div className={styles.formRow}>
-              <Field data-invalid={!!errors.zona_horaria}>
-                <FieldLabel htmlFor="event-zona">Zona horaria</FieldLabel>
-                <NativeSelect
-                  id="event-zona"
-                  aria-invalid={!!errors.zona_horaria}
-                  {...register('zona_horaria')}
-                >
-                  {timeZoneOptions(toEventFormValues(event).zona_horaria).map(
-                    ({ value, label }) => (
-                      <NativeSelectOption key={value} value={value}>
-                        {label}
-                      </NativeSelectOption>
-                    ),
-                  )}
-                </NativeSelect>
-                <FieldError errors={[errors.zona_horaria]} />
-              </Field>
-              <Field data-invalid={!!errors.codigo_vestimenta}>
-                <FieldLabel htmlFor="event-vestimenta">Código de vestimenta</FieldLabel>
-                <Input
-                  id="event-vestimenta"
-                  aria-invalid={!!errors.codigo_vestimenta}
-                  {...register('codigo_vestimenta')}
-                />
-                <FieldError errors={[errors.codigo_vestimenta]} />
-              </Field>
-            </div>
-
-            <Field data-invalid={!!errors.lugar_nombre}>
-              <FieldLabel htmlFor="event-lugar">Lugar</FieldLabel>
-              <Input
-                id="event-lugar"
-                aria-invalid={!!errors.lugar_nombre}
-                {...register('lugar_nombre')}
-              />
-              <FieldError errors={[errors.lugar_nombre]} />
-            </Field>
-            <Field data-invalid={!!errors.lugar_direccion}>
-              <FieldLabel htmlFor="event-direccion">Dirección</FieldLabel>
-              <Input
-                id="event-direccion"
-                aria-invalid={!!errors.lugar_direccion}
-                {...register('lugar_direccion')}
-              />
-              <FieldError errors={[errors.lugar_direccion]} />
-            </Field>
-            <Field data-invalid={!!errors.lugar_maps_url}>
-              <FieldLabel htmlFor="event-mapa">Enlace del mapa</FieldLabel>
-              <Input
-                id="event-mapa"
+            <FieldSeparator />
+            <FieldSet className={styles.formSection}>
+              <FieldLegend className={styles.formLegend}>Lugar y cómo llegar</FieldLegend>
+              <FieldDescription>
+                Lo ve cualquiera que tenga el enlace de una invitación, sin verificar su código.
+              </FieldDescription>
+              <EventFormField form={form} name="lugar_nombre" label="Lugar" />
+              <EventFormField form={form} name="lugar_direccion" label="Dirección" />
+              <EventFormField
+                form={form}
+                name="lugar_maps_url"
+                label="Enlace del mapa"
                 type="url"
-                placeholder="https://maps.app.goo.gl/…"
-                aria-invalid={!!errors.lugar_maps_url}
-                {...register('lugar_maps_url')}
+                placeholder={MAPS_PLACEHOLDER}
               />
-              <FieldError errors={[errors.lugar_maps_url]} />
-            </Field>
+              <EventFormField
+                form={form}
+                name="lugar_referencia"
+                label="Referencia"
+                placeholder="Frente al parque, portón blanco"
+              />
+              <EventFormField
+                form={form}
+                name="lugar_referencia_maps_url"
+                label="Enlace del mapa de la referencia"
+                type="url"
+                placeholder={MAPS_PLACEHOLDER}
+              />
+            </FieldSet>
+
+            <FieldSeparator />
+            <FieldSet className={styles.formSection}>
+              <FieldLegend className={styles.formLegend}>Familia</FieldLegend>
+              <FieldDescription>
+                También lo ve cualquiera que tenga el enlace de una invitación.
+              </FieldDescription>
+              <EventFormField
+                form={form}
+                name="nombre_completo_quinceanera"
+                label="Nombre completo de la quinceañera"
+                autoComplete="off"
+                description="Si lo dejas vacío, la tarjeta usa el nombre de arriba."
+              />
+              <div className={styles.formRow}>
+                <EventFormField form={form} name="padres" label="Padres" multiline />
+                <EventFormField form={form} name="padrinos" label="Padrinos" multiline />
+              </div>
+            </FieldSet>
+
+            <FieldSeparator />
+            <FieldSet className={styles.formSection}>
+              <FieldLegend className={styles.formLegend}>Regalo</FieldLegend>
+              <Callout
+                icon={Gift}
+                title={
+                  giftMode === 'ninguno'
+                    ? 'Con "Sin regalo", el invitado no ve nada de esta sección'
+                    : 'Escribe un texto o un número de Yape: el modo solo no muestra nada'
+                }
+              >
+                {giftMode === 'ninguno'
+                  ? 'Lo que escribas aquí se guarda, pero no aparece en su invitación.'
+                  : 'El invitado lo ve recién después de verificar su código.'}
+              </Callout>
+              <EventFormField form={form} name="regalo_modo" label="Modo" options={GIFT_MODES} />
+              <EventFormField form={form} name="regalo_texto" label="Texto del regalo" multiline />
+              <div className={styles.formRow}>
+                <EventFormField
+                  form={form}
+                  name="yape_titular"
+                  label="Titular del Yape"
+                  autoComplete="off"
+                  deps={['yape_numero']}
+                />
+                <EventFormField
+                  form={form}
+                  name="yape_numero"
+                  label="Número de Yape"
+                  type="tel"
+                  autoComplete="off"
+                  placeholder="987 654 321"
+                />
+              </div>
+            </FieldSet>
           </FieldGroup>
 
           {event?.uuid_publico && (
