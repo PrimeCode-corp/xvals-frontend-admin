@@ -1,7 +1,7 @@
-import { skipToken, useMutation, useQuery } from '@tanstack/react-query'
+import { skipToken, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 
-import { useEventId } from '@/modules/events'
+import { eventsKeys, isLinksUnavailableError, useEventId } from '@/modules/events'
 
 import { participantsKeys } from '../constants/participants.keys'
 import { participantsService } from '../services/participants.service'
@@ -14,9 +14,24 @@ import { useInvalidateParticipants } from './useInvalidateParticipants'
  */
 export function useManualInvitation(id: number | null) {
   const eventId = useEventId()
+  const queryClient = useQueryClient()
+
   return useQuery({
     queryKey: participantsKeys.manualInvitation(eventId, id ?? 0),
-    queryFn: id === null ? skipToken : () => participantsService.manualInvitation(eventId, id),
+    queryFn:
+      id === null
+        ? skipToken
+        : async () => {
+            try {
+              return await participantsService.manualInvitation(eventId, id)
+            } catch (error) {
+              // La retiraron mientras tanto: el evento en pantalla está desactualizado
+              if (isLinksUnavailableError(error)) {
+                void queryClient.invalidateQueries({ queryKey: eventsKeys.all })
+              }
+              throw error
+            }
+          },
     staleTime: 0,
     gcTime: 0,
     retry: false,

@@ -10,6 +10,8 @@ import { participantsStyles as styles } from '../participants.styles'
 interface IManualInvitationButtonProps {
   participant: Participant
   onClick: (participant: Participant) => void
+  /** Por qué no se puede invitar en este evento, o `null`. */
+  unavailableReason: string | null
   /** Con texto, para el dedo (móvil). Por defecto, solo el ícono. */
   labeled?: boolean
 }
@@ -18,6 +20,7 @@ interface IManualInvitationButtonProps {
 export function ManualInvitationButton({
   participant: p,
   onClick,
+  unavailableReason,
   labeled = false,
 }: IManualInvitationButtonProps) {
   const blocked = p.invitacion_bloqueada
@@ -27,14 +30,15 @@ export function ManualInvitationButton({
       size={labeled ? 'sm' : 'icon-xs'}
       className={cn(!labeled && styles.iconButton, !labeled && styles.whatsappButton)}
       title={
-        blocked
+        unavailableReason ??
+        (blocked
           ? BLOCKED_INVITATION_HINT
           : p.telefono
             ? 'Invitar a mano desde tu WhatsApp'
-            : 'Sin teléfono registrado'
+            : 'Sin teléfono registrado')
       }
       aria-label={`Invitar por WhatsApp a ${p.nombre_visible}`}
-      disabled={blocked || !p.telefono}
+      disabled={unavailableReason !== null || blocked || !p.telefono}
       onClick={() => onClick(p)}
     >
       <MessageCircle /> {labeled && 'Invitar'}

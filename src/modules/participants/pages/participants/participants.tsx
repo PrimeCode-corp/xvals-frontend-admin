@@ -3,7 +3,13 @@ import { useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { toast } from 'sonner'
 
-import { LinksUnavailableNotice, useEventHref, useEventPermissions } from '@/modules/events'
+import {
+  LinksUnavailableNotice,
+  useEventHref,
+  useEventPermissions,
+  useGuestLinkBlockedReason,
+  useLinksUnavailableReason,
+} from '@/modules/events'
 import { useAppSettings, useResponseDeadline } from '@/modules/settings'
 import { Callout } from '@/shared/components/callout'
 import { PageHeader } from '@/shared/components/page-header'
@@ -59,6 +65,8 @@ export function ParticipantsPage() {
   const canExport = can('participants.export')
   const canRestore = can('participants.restore')
   const href = useEventHref()
+  const unavailableReason = useLinksUnavailableReason()
+  const linkBlockedReason = useGuestLinkBlockedReason()
   const { data: settings } = useAppSettings()
   const deadline = useResponseDeadline()
   const [searchParams, setSearchParams] = useSearchParams()
@@ -202,7 +210,7 @@ export function ParticipantsPage() {
         }
       />
 
-      {canSend && <LinksUnavailableNotice />}
+      {(canSend || canInviteManually) && <LinksUnavailableNotice />}
 
       {/* Informativo: el plazo solo cierra el enlace público, no limita nada del panel */}
       {deadline.closed && (
@@ -248,6 +256,8 @@ export function ParticipantsPage() {
         sendingEmailId={sendingEmailId}
         onInviteManually={setInvitingManually}
         canInviteManually={canInviteManually}
+        unavailableReason={unavailableReason}
+        linkBlockedReason={linkBlockedReason}
         canWrite={canWrite}
         canSend={canSend}
         quinceaneraName={settings?.nombre_quinceanera ?? null}

@@ -12,6 +12,24 @@ import { loginAs } from '@/test/session'
 
 import { DeliveriesPage } from './deliveries'
 
+const api = (path: string) => `${env.VITE_API_URL}${path}`
+
+/** Respuesta de una tanda de un lote de 3. */
+const batchOf = (sent: number, extra: object = {}) => ({
+  total_procesados: 1,
+  enviados_exitosos: 1,
+  fallidos: 0,
+  dudosos: 0,
+  lote: 9,
+  tipo: 'invitacion',
+  terminado: sent === 3,
+  pendientes: 3 - sent,
+  acumulado: { enviados: sent, fallidos: 0, dudosos: 0 },
+  detenido: null,
+  detalles: [],
+  ...extra,
+})
+
 describe('DeliveriesPage', () => {
   // El envío masivo exige `deliveries.send`: rol conocido desde el inicio.
   beforeEach(() => {
@@ -118,24 +136,6 @@ describe('DeliveriesPage', () => {
 })
 
 describe('DeliveriesPage · envío por tandas', () => {
-  const api = (path: string) => `${env.VITE_API_URL}${path}`
-
-  /** Respuesta de una tanda de un lote de 3. */
-  const batchOf = (sent: number, extra: object = {}) => ({
-    total_procesados: 1,
-    enviados_exitosos: 1,
-    fallidos: 0,
-    dudosos: 0,
-    lote: 9,
-    tipo: 'invitacion',
-    terminado: sent === 3,
-    pendientes: 3 - sent,
-    acumulado: { enviados: sent, fallidos: 0, dudosos: 0 },
-    detenido: null,
-    detalles: [],
-    ...extra,
-  })
-
   /** Responde en orden, una por petición; la última se repite. */
   const inOrder = (...responses: (() => Response)[]) => {
     let index = 0
@@ -186,6 +186,7 @@ describe('DeliveriesPage · envío por tandas', () => {
     const { user } = renderWithProviders(<DeliveriesPage />)
     await send(user)
     expect(await screen.findByText('Enviando… No cierres esta pestaña')).toBeInTheDocument()
+    expect(screen.getByText(/la tanda en curso termina de enviarse/)).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Detener' }))
     expect(screen.getByText('Deteniendo el envío…')).toBeInTheDocument()
     release()
@@ -375,18 +376,11 @@ describe('DeliveriesPage · cliente', () => {
     expect(screen.queryByRole('button', { name: /Enviar por/ })).not.toBeInTheDocument()
     expect(screen.queryByText('Envío masivo')).not.toBeInTheDocument()
   })
+})
 
-  it('si los enlaces todavía no abren, lo avisa y muestra el rechazo del envío', async () => {
-    server.use(
-      ...eventHandlersWith([{ ...TEST_EVENT, enlace_disponible: false }]),
-      http.post(`${env.VITE_API_URL}/invitados/enviar-masivo-correo/`, () =>
-        HttpResponse.json(
-          { error: 'Los enlaces aún no están listos.', motivo: 'enlace_no_disponible' },
-          { status: 409 },
-        ),
-      ),
-    )
-    const { user } = renderWithProviders(
+describe('DeliveriesPage · invitación web sin publicar', () => {
+  const renderPage = () =>
+    renderWithProviders(
       <>
         <DeliveriesPage />
         <Toaster />
@@ -394,12 +388,84 @@ describe('DeliveriesPage · cliente', () => {
       // El cliente de la app: notifica los errores de mutaciones con un toast
       { queryClient, initialEntries: ['/quinceanos/1/envios'] },
     )
-    expect(await screen.findByText(/enlaces de los invitados .* todavía no abren/)).toBeVisible()
+  const sendButton = () => screen.findByRole('button', { name: 'Enviar por correo a pendientes' })
 
-    await user.click(screen.getByRole('button', { name: 'Enviar por correo a pendientes' }))
+  beforeEach(() => {
+    queryClient.clear()
+    loginAs('superadmin')
+  })
+
+  it('no deja enviar ni continuar lo que lleva a la invitación; el aviso de cancelación, sí', async () => {
+    const pending = (id: number, tipo: string) => ({
+      id,
+      tipo,
+      creado_en: '2026-12-30T15:00:00Z',
+      pendientes: 2,
+      acumulado: { enviados: 1, fallidos: 0, dudosos: 0 },
+    })
+    server.use(
+      ...eventHandlersWith([{ ...TEST_EVENT, invitacion_web: 'sin_tarjeta' }]),
+      http.get(api('/envios/lotes/'), () =>
+        HttpResponse.json([pending(8, 'invitacion'), pending(9, 'cancelacion')]),
+      ),
+    )
+    renderPage()
+
+    expect(await screen.findByText(/todavía no está publicada/)).toBeInTheDocument()
+    expect(await sendButton()).toBeDisabled()
+    expect(await screen.findByRole('button', { name: 'Continuar: Invitación' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Continuar: Aviso de cancelación' })).toBeEnabled()
+  })
+
+  it('si la retiran mientras tanto, muestra el motivo y deja de ofrecer el envío', async () => {
+    server.use(...eventHandlersWith([TEST_EVENT]))
+    const { user } = renderPage()
+    await user.click(await sendButton())
+    server.use(
+      ...eventHandlersWith([{ ...TEST_EVENT, invitacion_web: 'retirada' }]),
+      http.post(api('/invitados/enviar-masivo-correo/'), () =>
+        HttpResponse.json(
+          { error: 'El enlace no abriría.', motivo: 'enlace_no_disponible' },
+          { status: 409 },
+        ),
+      ),
+    )
     await user.click(
       within(screen.getByRole('alertdialog')).getByRole('button', { name: /Enviar/ }),
     )
-    expect(await screen.findByText('Los enlaces aún no están listos.')).toBeInTheDocument()
+
+    expect(await screen.findByText('El enlace no abriría.')).toBeInTheDocument()
+    expect(await screen.findByText(/fue retirada/)).toBeInTheDocument()
+    expect(await sendButton()).toBeDisabled()
+  })
+
+  it('si la retiran a mitad del envío, queda en pausa y dice por qué', async () => {
+    server.use(
+      ...eventHandlersWith([TEST_EVENT]),
+      http.post(api('/invitados/enviar-masivo-correo/'), () =>
+        HttpResponse.json(
+          batchOf(1, {
+            terminado: false,
+            pendientes: 2,
+            detenido: {
+              motivo: 'enlace_no_disponible',
+              error: 'El enlace no abriría.',
+              reintentar_en: null,
+            },
+          }),
+        ),
+      ),
+    )
+    const { user } = renderPage()
+    await user.click(await sendButton())
+    await user.click(
+      within(screen.getByRole('alertdialog')).getByRole('button', { name: /Enviar/ }),
+    )
+
+    expect(
+      await screen.findByText('La invitación web de este quinceaños no está publicada'),
+    ).toBeInTheDocument()
+    expect(screen.getByText(/Los que faltan quedan pendientes/)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Continuar envío' })).toBeEnabled()
   })
 })

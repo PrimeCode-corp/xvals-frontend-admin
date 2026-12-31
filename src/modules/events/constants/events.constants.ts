@@ -15,6 +15,8 @@ export const EVENT_ERROR_REASONS = {
   HOST_UNAVAILABLE: 'anfitrion_no_disponible',
   /** El anfitrión pidió desvincularse: el planner no puede quedárselo ni eliminarlo. */
   HOST_REQUEST: 'solicitud_del_anfitrion',
+  /** Su invitación web no está publicada: no se invita, ni se piden datos, ni se avisa de cambios. */
+  LINKS_UNAVAILABLE: 'enlace_no_disponible',
 } as const
 
 export const DEFAULT_TIME_ZONE = 'America/Lima'

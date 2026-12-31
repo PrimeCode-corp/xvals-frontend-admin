@@ -3,6 +3,7 @@ import { Ban, CircleCheck, UserRoundPen } from 'lucide-react'
 import { type FormEvent, useRef } from 'react'
 import { useForm } from 'react-hook-form'
 
+import { useLinksUnavailableReason } from '@/modules/events'
 import { useParticipantFields } from '@/modules/settings'
 import { Callout } from '@/shared/components/callout'
 import { Button } from '@/shared/components/ui/button'
@@ -103,6 +104,7 @@ function EditParticipantForm({ participant, onDone, canSend }: IEditParticipantF
   /** `null` si se cerró el diálogo mientras se guardaba. */
   const formRef = useRef<HTMLFormElement>(null)
   const notice = useNoticeForm()
+  const unavailableReason = useLinksUnavailableReason()
   const cancelled = participant.estado === 'cancelado'
   // Sin inscripción no se puede pasar a confirmado desde aquí (el backend lo rechaza)
   const confirmBlocked = participant.estado !== 'confirmado' && needsEnrollment(participant)
@@ -246,7 +248,13 @@ function EditParticipantForm({ participant, onDone, canSend }: IEditParticipantF
           {/* El enlace de un cancelado o anulado no abre: no se le avisa */}
           {canSend && !isInvitationClosed(participant) && (
             <div className={styles.span2}>
-              <NoticeFields form={notice} />
+              {unavailableReason ? (
+                <p className={styles.noticeHint}>
+                  {unavailableReason}: no se le puede avisar por correo del cambio.
+                </p>
+              ) : (
+                <NoticeFields form={notice} />
+              )}
             </div>
           )}
         </FieldGroup>

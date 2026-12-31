@@ -1,5 +1,6 @@
 import { CircleAlert, CircleCheck, Send } from 'lucide-react'
 
+import { LinksUnavailableNotice, useLinksUnavailableReason } from '@/modules/events'
 import { formatFieldNames } from '@/modules/settings'
 import { Callout } from '@/shared/components/callout'
 import { Button } from '@/shared/components/ui/button'
@@ -33,6 +34,7 @@ interface IRequestMissingDataDialogProps {
 export function RequestMissingDataDialog({ target, onClose }: IRequestMissingDataDialogProps) {
   const { batch, request } = useRequestMissingData()
   const { status, result } = batch
+  const isUnavailable = useLinksUnavailableReason() !== null
 
   const close = () => {
     // Enviando, primero hay que detenerlo
@@ -89,11 +91,13 @@ export function RequestMissingDataDialog({ target, onClose }: IRequestMissingDat
               El correo lleva la lista de lo que falta. El invitado verifica su código y llena solo
               eso. Se omite a quien no tiene correo o ya recibió este mismo pedido.
             </p>
+            {/* La retiraron con el diálogo abierto */}
+            <LinksUnavailableNotice />
             <DialogFooter className={styles.dialogFooter}>
               <DialogClose render={<Button type="button" variant="outline" />}>
                 Cancelar
               </DialogClose>
-              <Button onClick={send} disabled={count === 0}>
+              <Button onClick={send} disabled={count === 0 || isUnavailable}>
                 <Send /> Enviar
               </Button>
             </DialogFooter>

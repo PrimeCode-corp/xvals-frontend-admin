@@ -51,7 +51,14 @@ export const eventPermissionsSchema = z.object({
   solicitar_desvinculacion: z.boolean().default(false),
   reportar_desvinculacion: z.boolean().default(false),
   rechazar_desvinculacion: z.boolean().default(false),
+  /** Publicar o retirar su invitación web. */
+  gestionar_invitacion_web: z.boolean().default(false),
+  /** Ver, generar, rotar y revocar la credencial que usa su tarjeta. */
+  gestionar_credencial: z.boolean().default(false),
 })
+
+/** Si su tarjeta está en el sitio de invitaciones. Lo cambia a mano el equipo de XVals. */
+export const webInvitationStatusSchema = z.enum(['sin_tarjeta', 'publicada', 'retirada'])
 
 /** Lo que pidió el anfitrión para separarse de su planner. `null` si no hay o ya se atendió. */
 export const unlinkRequestSchema = z.object({
@@ -94,7 +101,16 @@ export const eventSchema = z.object({
   total_invitados: z.number().int().nonnegative(),
   /** Pasó la fecha: los enlaces de los invitados ya no abren. No depende de `estado`. */
   invitacion_expirada: z.boolean().default(false),
-  /** `false`: todavía no hay un sitio que abra los enlaces de sus invitados. Ausente: disponibles. */
+  /** Ausente (backend anterior): sin tarjeta. */
+  invitacion_web: webInvitationStatusSchema
+    .nullish()
+    .transform((status) => status ?? 'sin_tarjeta'),
+  /** `token`: sus enlaces ya tienen un sitio propio, así que abren aunque no tenga tarjeta. */
+  formato_enlace: z.string().nullish(),
+  /**
+   * `false`: sus enlaces no abren (tarjeta sin publicar o retirada) y el backend no deja invitar.
+   * Ausente: disponibles.
+   */
   enlace_disponible: z
     .boolean()
     .nullish()
@@ -191,6 +207,7 @@ export type UnlinkResult = z.infer<typeof unlinkResultSchema>
 export type UnlinkFormValues = z.infer<typeof unlinkFormSchema>
 export type UnlinkRequest = z.infer<typeof unlinkRequestSchema>
 export type UnlinkTextFormValues = z.infer<ReturnType<typeof getUnlinkTextFormSchema>>
+export type WebInvitationStatus = z.infer<typeof webInvitationStatusSchema>
 export type EventStatus = z.infer<typeof eventStatusSchema>
 export type QuinceEvent = z.infer<typeof eventSchema>
 export type EventPermissions = z.infer<typeof eventPermissionsSchema>

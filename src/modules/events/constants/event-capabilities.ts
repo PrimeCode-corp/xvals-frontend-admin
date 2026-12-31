@@ -1,6 +1,6 @@
 import type { EventPermissions } from '../types/events.schemas'
 
-/** Capacidades que dependen del evento → el permiso que manda el backend en `evento.permisos`. */
+/** Capacidades que dependen del evento → el permiso (o cualquiera de los permisos) de `evento.permisos`. */
 export const EVENT_CAPABILITIES = {
   /** Crear, editar, eliminar, importar y cambiar o limpiar respuestas. */
   'participants.write': 'gestionar_invitados',
@@ -19,6 +19,8 @@ export const EVENT_CAPABILITIES = {
   'chat.use': 'chat',
   'assistant.use': 'asistente',
   'settings.manage': 'configurar',
-} as const satisfies Record<string, keyof EventPermissions>
+  /** Sección "Invitación web": cada tarjeta exige su propio permiso. */
+  'web-invitation.view': ['gestionar_invitacion_web', 'gestionar_credencial'],
+} as const satisfies Record<string, keyof EventPermissions | readonly (keyof EventPermissions)[]>
 
 export type EventCapability = keyof typeof EVENT_CAPABILITIES

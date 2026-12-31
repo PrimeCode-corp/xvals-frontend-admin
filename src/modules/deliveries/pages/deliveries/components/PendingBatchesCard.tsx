@@ -2,7 +2,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { CirclePause, Play } from 'lucide-react'
 import { toast } from 'sonner'
 
-import { useEventId } from '@/modules/events'
+import { useEventId, useLinksUnavailableReason } from '@/modules/events'
 import {
   sendBatchResultSchema,
   SendBatchProgress,
@@ -20,7 +20,7 @@ import {
 import { countLabel } from '@/shared/utils/count-label'
 import { formatShortDateTime } from '@/shared/utils/format-date'
 
-import { batchTypeLabel } from '../../../constants/deliveries.constants'
+import { batchNeedsLink, batchTypeLabel } from '../../../constants/deliveries.constants'
 import { deliveriesKeys } from '../../../constants/deliveries.keys'
 import { usePendingBatches } from '../../../hooks/usePendingBatches'
 import type { PendingBatch } from '../../../types/deliveries.schemas'
@@ -66,6 +66,8 @@ function PendingBatchRow({ batch: item, disabled }: { batch: PendingBatch; disab
   const eventId = useEventId()
   const invalidateParticipants = useInvalidateParticipants()
   const label = batchTypeLabel(item.tipo)
+  const linksReason = useLinksUnavailableReason()
+  const unavailableReason = batchNeedsLink(item.tipo) ? linksReason : null
 
   const batch = useSendBatch({
     batchId: item.id,
@@ -105,7 +107,8 @@ function PendingBatchRow({ batch: item, disabled }: { batch: PendingBatch; disab
             variant="outline"
             size="sm"
             onClick={batch.resume}
-            disabled={disabled}
+            disabled={disabled || unavailableReason !== null}
+            title={unavailableReason ?? undefined}
             aria-label={`Continuar: ${label}`}
           >
             <Play /> Continuar

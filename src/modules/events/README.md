@@ -4,10 +4,11 @@ Los quinceaños: listarlos, crearlos, editarlos, archivarlos o reabrirlos, elimi
 
 ## Rutas
 
-| Ruta                             | Página       | Acceso                                                        |
-| -------------------------------- | ------------ | ------------------------------------------------------------- |
-| `/quinceanos`                    | `EventsPage` | `events.view`; acciones según `permisos`                      |
-| `/quinceanos/:eventId/<sección>` | (otras)      | Cada sección es la página de su módulo, montada por el router |
+| Ruta                                  | Página              | Acceso                                                        |
+| ------------------------------------- | ------------------- | ------------------------------------------------------------- |
+| `/quinceanos`                         | `EventsPage`        | `events.view`; acciones según `permisos`                      |
+| `/quinceanos/:eventId/invitacion-web` | `WebInvitationPage` | `web-invitation.view` (cualquiera de sus dos permisos)        |
+| `/quinceanos/:eventId/<sección>`      | (otras)             | Cada sección es la página de su módulo, montada por el router |
 
 `/` y las rutas anteriores sin evento (`/participantes`, `/mesas`…) siguen funcionando: `ActiveEventRedirect` (`src/app/router/`) las lleva a la misma sección del evento activo o, si no hay, a la lista.
 
@@ -52,7 +53,17 @@ Sin `?evento=`, el backend responde 400 `evento_requerido` a quien ve varios.
 ## Enlaces de los invitados
 
 - Los arma solo el backend: cada invitado trae `enlace_invitacion`. El formato (con o sin `uuid_publico`) depende del evento y el panel no lo interpreta.
-- `enlace_disponible: false` (ausente equivale a `true`): todavía no hay un sitio que los abra. Lo avisan la tarjeta y `LinksUnavailableNotice`, en Participantes, Chat y Envíos. No bloquea los envíos: si el backend los rechazara (409 `enlace_no_disponible`), el error sale en el toast.
+- `enlace_disponible: false` (ausente equivale a `true`): su invitación web no está publicada o se retiró, y el backend no deja invitar (409 `enlace_no_disponible`). `useLinksUnavailableReason()` da el motivo, o `null` si se puede: con él se deshabilita todo lo que lleva a la invitación (enviarla, a uno o en masa, invitar a mano, pedir datos, avisar de cambios y continuar esos envíos). `LinksUnavailableNotice` lo explica donde estén esos botones: a quien puede publicarla lo lleva a su sección; a los demás les dice que la activa el equipo de XVals. La confirmación y el aviso de cancelación siguen saliendo.
+- Copiar o abrir el enlace de un invitado sigue la misma regla (`useGuestLinkBlockedReason()`), con una excepción: sin publicar, quien puede publicarla lo conserva para probar la tarjeta. "Recordar por WhatsApp" se deshabilita como la invitación a mano: su texto no lleva el enlace, pero pregunta por la confirmación, y el invitado no podría confirmar.
+- Otra sesión puede retirarla mientras tanto: el 409 se muestra y el evento se vuelve a traer. A mitad de un envío por tandas llega en `detenido.motivo`: queda en pausa con los que faltan pendientes.
+
+## Invitación web
+
+La tarjeta de cada quinceaños en el sitio de invitaciones. La página no la construye ni la enlaza: anota su estado y gestiona su credencial.
+
+- **Estado** (`invitacion_web`: `sin_tarjeta`, `publicada` o `retirada`), con `permisos.gestionar_invitacion_web`. Se cambia a mano, de cualquiera a cualquiera (`useChangeWebInvitation` → `POST /eventos/:id/invitacion-web/`), tras confirmar la consecuencia (`utils/web-invitation.ts`). Con `formato_enlace: 'token'` los enlaces tienen un sitio propio: se puede invitar aunque no tenga tarjeta. Los demás ven el estado en la tarjeta de la lista cuando no se puede invitar.
+- **Credencial** (`useEventCredential`, `useIssueCredential`, `useRevokeCredential` → `/eventos/:id/credencial/`), con `permisos.gestionar_credencial`. Rotarla o revocarla deja sin servicio a la tarjeta publicada hasta desplegarla con el par nuevo.
+- **El secret solo llega al generar y al rotar.** Vive en `data` de `useIssueCredential` mientras está abierto `IssuedCredentialDialog`; al cerrarlo, `reset()` y `gcTime: 0` lo quitan de la caché de mutaciones. No lo copies a una query, a un store ni a un toast.
 
 ## Permisos
 
@@ -69,4 +80,4 @@ Los calcula el backend para el usuario con sesión, en cada evento (`evento.perm
 
 ## API pública (`index.ts`)
 
-`EventsPage`, `UnlinkRequestNotice`, `needsUnlinkAttention`, `useEventId`, `useActiveEvent`, `useEventHref`, `useEventPermissions` (+ `PanelCapability`), `useEvents`, `useEvent`, `useEventsLastEventStore`, `eventParams`, `eventPath`, `eventSection`, `eventIdFromPath`, `isEventError`, `isEventNotFound`, `EVENT_ERROR_REASONS`, `eventsKeys`, `EVENTS_ROUTES`, `eventSchema` y los tipos `EventId`, `EventPermissions`, `EventStatus`, `QuinceEvent` y `UnlinkRequest`.
+`EventsPage`, `WebInvitationPage`, `LinksUnavailableNotice`, `useLinksUnavailableReason`, `useGuestLinkBlockedReason`, `isLinksUnavailableError`, `UnlinkRequestNotice`, `needsUnlinkAttention`, `useEventId`, `useActiveEvent`, `useEventHref`, `useEventPermissions` (+ `PanelCapability`), `useEvents`, `useEvent`, `useEventsLastEventStore`, `eventParams`, `eventPath`, `eventSection`, `eventIdFromPath`, `isEventError`, `isEventNotFound`, `EVENT_ERROR_REASONS`, `eventsKeys`, `EVENTS_ROUTES`, `eventSchema` y los tipos `EventId`, `EventPermissions`, `EventStatus`, `EventCredential`, `QuinceEvent`, `UnlinkRequest` y `WebInvitationStatus`.

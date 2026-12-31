@@ -24,5 +24,9 @@ export const isOutdatedEventError = (error: unknown): boolean =>
   [403, 404, 409].includes(getErrorStatus(error) ?? 0) &&
   !hasEventReason(error, EVENT_ERROR_REASONS.HOST_UNAVAILABLE)
 
+/** El backend no envió nada: la invitación web no está publicada, o la retiraron mientras tanto. */
+export const isLinksUnavailableError = (error: unknown): boolean =>
+  hasEventReason(error, EVENT_ERROR_REASONS.LINKS_UNAVAILABLE)
+
 /** `/eventos/:id/` respondió 404: el evento no existe o es de otro usuario. */
 export const isEventNotFound = (error: unknown): boolean => getErrorStatus(error) === 404

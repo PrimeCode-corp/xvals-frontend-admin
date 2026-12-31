@@ -183,7 +183,12 @@ export function ParticipantsTable({
           </Button>
         )}
         {canWrite && actions.canSend && onlyIncomplete && incompleteCount > 0 && (
-          <Button size="sm" onClick={onRequestMissingData}>
+          <Button
+            size="sm"
+            disabled={actions.unavailableReason !== null}
+            title={actions.unavailableReason ?? undefined}
+            onClick={onRequestMissingData}
+          >
             <Send /> Pedir datos faltantes
           </Button>
         )}
@@ -355,7 +360,11 @@ function ParticipantRow({
                 variant="ghost"
                 size="icon-xs"
                 className={styles.copyLinkButton}
-                title="Copiar enlace de invitación (Ctrl + clic: abrir en otra pestaña)"
+                disabled={actions.linkBlockedReason !== null}
+                title={
+                  actions.linkBlockedReason ??
+                  'Copiar enlace de invitación (Ctrl + clic: abrir en otra pestaña)'
+                }
                 aria-label={`Copiar enlace de invitación de ${p.nombre_visible}`}
                 onClick={(event) => {
                   // Ctrl/Cmd + clic abre la página del invitado en otra pestaña y la enfoca.
@@ -402,6 +411,7 @@ function ParticipantRow({
                   <ManualInvitationButton
                     participant={p}
                     onClick={actions.onInviteManually}
+                    unavailableReason={actions.unavailableReason}
                     labeled
                   />
                 )}

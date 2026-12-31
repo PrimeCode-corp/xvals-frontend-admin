@@ -90,6 +90,30 @@ describe('AppRouter', () => {
     expect(window.location.pathname).toBe('/quinceanos/1/participantes')
   })
 
+  it('"Invitación web" está en el menú de quien puede gestionarla', async () => {
+    login()
+    renderAt('/')
+    await userEvent.setup().click(await screen.findByRole('link', { name: 'Invitación web' }))
+
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Invitación web' }),
+    ).toBeInTheDocument()
+    expect(window.location.pathname).toBe('/quinceanos/1/invitacion-web')
+  })
+
+  it('"Invitación web" no se ofrece ni se abre sin sus permisos', async () => {
+    loginAs('planner')
+    renderAt('/quinceanos/1/invitacion-web')
+
+    expect(await screen.findByText('No tienes acceso a esta sección')).toBeInTheDocument()
+    // La miga de pan sí la nombra
+    expect(
+      within(screen.getByLabelText('Menú principal')).queryByRole('link', {
+        name: 'Invitación web',
+      }),
+    ).not.toBeInTheDocument()
+  })
+
   it('el contador de invitados del menú es el del backend', async () => {
     login()
     renderAt('/')
