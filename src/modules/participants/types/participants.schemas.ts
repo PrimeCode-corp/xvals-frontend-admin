@@ -143,6 +143,17 @@ export const participantSchema = z
      * aquí: se cambia en "Mesas" (`POST /mesas/asignar/`). Con un backend anterior no llega.
      */
     mesa: participantTableSchema.nullish(),
+    /**
+     * Se le retiraron los datos personales; quedan su respuesta, sus pases y su asistencia. Su enlace
+     * no abre y el backend rechaza (409 `invitado_anonimizado`) inscribirlo o volver a escribirlos.
+     * Con un backend anterior no llega.
+     */
+    anonimizado: z.boolean().default(false),
+    /**
+     * Referencia corta para soporte ("4F2K"), única en el quinceaños. Solo lectura; no es un secreto
+     * ni abre nada. Se conserva al retirar los datos. Con un backend anterior no llega.
+     */
+    referencia: z.string().default(''),
   })
   // Si el backend aún no envía `pases_totales`, se calcula: titular + pases extra.
   .transform((p) => ({

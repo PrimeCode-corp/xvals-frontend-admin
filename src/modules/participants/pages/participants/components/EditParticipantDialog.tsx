@@ -1,5 +1,5 @@
 import { zodResolver } from '@hookform/resolvers/zod'
-import { Ban, CircleCheck, UserRoundPen } from 'lucide-react'
+import { Ban, CircleCheck, UserRoundPen, UserRoundX } from 'lucide-react'
 import { type FormEvent, useRef } from 'react'
 import { useForm } from 'react-hook-form'
 
@@ -28,7 +28,7 @@ import {
   type Participant,
 } from '../../../types/participants.schemas'
 import { changedValues } from '../../../utils/changed-values'
-import { needsEnrollment } from '../../../utils/enrollment'
+import { canConfirm, needsEnrollment } from '../../../utils/enrollment'
 import { showFormErrors } from '../../../utils/form-errors'
 import { omitInactiveFields } from '../../../utils/inactive-fields'
 import { isInvitationClosed } from '../../../utils/invitation-link'
@@ -37,6 +37,7 @@ import { DialogHeading } from './DialogHeading'
 import { NoticeFields } from './NoticeFields'
 import {
   ParticipantCommonFields,
+  ParticipantExtraPassesField,
   ParticipantFormSection,
   ParticipantNotesField,
 } from './ParticipantFormFields'
@@ -57,6 +58,17 @@ function toFormValues(p: Participant): EditParticipantFormValues {
     notas_internas: p.notas_internas ?? '',
   }
 }
+
+/** Los que se vacían al retirar los datos personales: ya no se editan. */
+const PERSONAL_FIELDS = [
+  'nombres',
+  'ap_paterno',
+  'ap_materno',
+  'telefono',
+  'correo',
+  'dni',
+  'notas_internas',
+] as const satisfies readonly (keyof EditParticipantFormValues)[]
 
 /** Deja solo dígitos mientras se escribe (edad). Se ejecuta antes del `onChange` de RHF. */
 function keepAgeDigits(event: FormEvent<HTMLInputElement>) {
@@ -108,6 +120,10 @@ function EditParticipantForm({ participant, onDone, canSend }: IEditParticipantF
   const cancelled = participant.estado === 'cancelado'
   // Sin inscripción no se puede pasar a confirmado desde aquí (el backend lo rechaza)
   const confirmBlocked = participant.estado !== 'confirmado' && needsEnrollment(participant)
+  const statusOptions = EDITABLE_STATUS_OPTIONS.filter(
+    ({ value }) =>
+      value !== 'confirmado' || participant.estado === 'confirmado' || canConfirm(participant),
+  )
   // Solo a un confirmado con su inscripción (lo decide el backend, no el estado de la fila)
   const ageEditable = participant.puede_editar_edad === true
   const fields = useParticipantFields()
@@ -127,6 +143,7 @@ function EditParticipantForm({ participant, onDone, canSend }: IEditParticipantF
   /** Los que ahora mismo muestran su error al lado (las notas no). */
   const fieldsWithError = (values: EditParticipantFormValues) => {
     const hidden = new Set<string>(['notas_internas'])
+    if (participant.anonimizado) for (const field of PERSONAL_FIELDS) hidden.add(field)
     if (cancelled) hidden.add('estado').add('pases_confirmados')
     if (cancelled || !ageEditable) hidden.add('edad')
     const active = Object.keys(omitInactiveFields(values, fields)) as (keyof typeof values)[]
@@ -162,18 +179,29 @@ function EditParticipantForm({ participant, onDone, canSend }: IEditParticipantF
     <>
       <DialogHeading
         icon={UserRoundPen}
-        title="Editar participante"
+        title={participant.anonimizado ? 'Editar estado y pases' : 'Editar participante'}
         description={participant.nombre_visible}
       />
       <form ref={formRef} noValidate onSubmit={(event) => void handleSubmit(onSubmit)(event)}>
         <FieldGroup className={styles.formGrid}>
-          <ParticipantCommonFields
-            idPrefix="edit"
-            register={register}
-            errors={errors}
-            fields={fields}
-            missing={[...participant.datos_faltantes, ...(participant.contacto_faltante ?? [])]}
-          />
+          {participant.anonimizado ? (
+            <>
+              <div className={styles.span2}>
+                <Callout tone="info" icon={UserRoundX}>
+                  Sus datos personales se retiraron y ya no se pueden editar.
+                </Callout>
+              </div>
+              <ParticipantExtraPassesField idPrefix="edit" register={register} errors={errors} />
+            </>
+          ) : (
+            <ParticipantCommonFields
+              idPrefix="edit"
+              register={register}
+              errors={errors}
+              fields={fields}
+              missing={[...participant.datos_faltantes, ...(participant.contacto_faltante ?? [])]}
+            />
+          )}
 
           <ParticipantFormSection>
             {cancelled ? (
@@ -191,7 +219,7 @@ function EditParticipantForm({ participant, onDone, canSend }: IEditParticipantF
                     aria-invalid={!!errors.estado}
                     {...register('estado')}
                   >
-                    {EDITABLE_STATUS_OPTIONS.map((option) => (
+                    {statusOptions.map((option) => (
                       <NativeSelectOption
                         key={option.value}
                         value={option.value}
@@ -242,11 +270,13 @@ function EditParticipantForm({ participant, onDone, canSend }: IEditParticipantF
               </>
             )}
 
-            <ParticipantNotesField idPrefix="edit" register={register} />
+            {!participant.anonimizado && (
+              <ParticipantNotesField idPrefix="edit" register={register} />
+            )}
           </ParticipantFormSection>
 
-          {/* El enlace de un cancelado o anulado no abre: no se le avisa */}
-          {canSend && !isInvitationClosed(participant) && (
+          {/* Sin enlace que abra (cancelado, anulado) o sin correo (datos retirados), no se le avisa */}
+          {canSend && !isInvitationClosed(participant) && !participant.anonimizado && (
             <div className={styles.span2}>
               {unavailableReason ? (
                 <p className={styles.noticeHint}>

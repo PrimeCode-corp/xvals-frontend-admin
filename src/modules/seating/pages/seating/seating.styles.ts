@@ -57,7 +57,8 @@ export const seatingStyles = {
   candidate: cn(
     'flex min-h-11 cursor-pointer items-center gap-3 border-b border-muted px-3 py-2 last:border-b-0 has-data-checked:bg-accent has-data-disabled:cursor-not-allowed has-data-disabled:opacity-55',
   ),
-  candidateName: cn('min-w-0 flex-1 truncate text-[13.5px] font-medium text-foreground'),
+  candidateText: cn('flex min-w-0 flex-1 flex-col'),
+  candidateName: cn('truncate text-[13.5px] font-medium text-foreground'),
   candidateFrom: cn('shrink-0 text-xs text-muted-foreground'),
   candidatesEmpty: cn('m-auto px-4 py-6 text-center text-[13px] text-muted-foreground'),
   assignSummary: cn(

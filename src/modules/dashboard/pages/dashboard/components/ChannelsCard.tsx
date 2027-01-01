@@ -35,8 +35,9 @@ function ChannelStats({ summary }: { summary: IChannelSummary }) {
 /** Último intento de envío registrado por invitado y canal. */
 export function ChannelsCard({ participants }: { participants: Participant[] }) {
   const whatsapp = summarizeChannel(participants, (p) => p.ultimo_envio)
+  // También a quien ya no tiene correo pero sí un envío: al retirar los datos, el correo se borra
   const email = summarizeChannel(
-    participants.filter((p) => p.correo),
+    participants.filter((p) => p.correo || p.ultimo_envio_correo),
     (p) => p.ultimo_envio_correo,
   )
 

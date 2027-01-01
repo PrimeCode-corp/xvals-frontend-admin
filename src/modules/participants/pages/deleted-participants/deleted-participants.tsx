@@ -2,7 +2,7 @@ import { ArrowLeft, CircleAlert, RotateCcw, Search, Trash2, X } from 'lucide-rea
 import { useState } from 'react'
 import { Link } from 'react-router'
 
-import { useEventHref } from '@/modules/events'
+import { useEventHref, useEventReference } from '@/modules/events'
 import { getErrorMessage } from '@/shared/api-client'
 import { Callout } from '@/shared/components/callout'
 import { EmptyState } from '@/shared/components/empty-state'
@@ -15,6 +15,7 @@ import { InputGroup, InputGroupAddon, InputGroupInput } from '@/shared/component
 import { Spinner } from '@/shared/components/ui/spinner'
 import { countLabel } from '@/shared/utils/count-label'
 import { paginate } from '@/shared/utils/paginate'
+import { fullReference } from '@/shared/utils/reference'
 
 import { PARTICIPANTS_ROUTES } from '../../constants/participants.routes'
 import { PARTICIPANTS_PAGE_SIZE } from '../../constants/participants.status'
@@ -99,11 +100,13 @@ interface IDeletedParticipantsListProps {
 /** La lista con búsqueda, selección y páginas. */
 function DeletedParticipantsList({ data, onRestore }: IDeletedParticipantsListProps) {
   const { total, invitados: all } = data
+  const eventReference = useEventReference()
   const [search, setSearch] = useState('')
   const [page, setPage] = useState(1)
   const [selected, setSelected] = useState<ReadonlySet<number>>(new Set())
 
-  const found = searchDeleted(all, search)
+  const found = searchDeleted(all, search, eventReference)
+  const hasReferences = all.some((p) => p.referencia)
   const pagination = paginate(found, page, PARTICIPANTS_PAGE_SIZE)
   // Solo cuentan los que siguen eliminados
   const chosen = all.filter(({ id }) => selected.has(id))
@@ -138,7 +141,13 @@ function DeletedParticipantsList({ data, onRestore }: IDeletedParticipantsListPr
             </InputGroupAddon>
             <InputGroupInput
               type="search"
-              placeholder="Buscar por nombre, celular o correo"
+              // Todos los campos no caben: van en el título
+              placeholder={
+                hasReferences
+                  ? 'Buscar por nombre, ref. o contacto'
+                  : 'Buscar por nombre, celular o correo'
+              }
+              title={hasReferences ? 'Buscar por nombre, referencia, celular o correo' : undefined}
               aria-label="Buscar eliminados"
               value={search}
               onChange={(event) => {
@@ -183,6 +192,7 @@ function DeletedParticipantsList({ data, onRestore }: IDeletedParticipantsListPr
               <DeletedParticipantRow
                 key={participant.id}
                 participant={participant}
+                reference={fullReference(eventReference, participant.referencia)}
                 selected={selected.has(participant.id)}
                 onSelectedChange={(checked) => select([participant], checked)}
                 onRestore={() => onRestore([participant])}

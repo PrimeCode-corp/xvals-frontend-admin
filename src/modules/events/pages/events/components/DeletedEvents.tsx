@@ -1,9 +1,10 @@
-import { CalendarDays, CircleAlert, RotateCcw, Trash2, UserRound, Users } from 'lucide-react'
+import { CalendarDays, CircleAlert, Hash, RotateCcw, Trash2, UserRound, Users } from 'lucide-react'
 import { useState } from 'react'
 
 import { getErrorMessage } from '@/shared/api-client'
 import { Callout } from '@/shared/components/callout'
 import { EmptyState } from '@/shared/components/empty-state'
+import { ReferenceTag } from '@/shared/components/reference-tag'
 import { Button } from '@/shared/components/ui/button'
 import { Card } from '@/shared/components/ui/card'
 import { Spinner } from '@/shared/components/ui/spinner'
@@ -114,6 +115,15 @@ function DeletedEventCard({ event, onRestore }: IDeletedEventCardProps) {
           <span className={styles.fact}>
             <UserRound aria-hidden />
             <span className={styles.factText}>Anfitrión: {event.anfitrion.name}</span>
+          </span>
+        )}
+        {event.referencia && (
+          <span className={styles.fact}>
+            <Hash aria-hidden />
+            <ReferenceTag
+              reference={event.referencia}
+              title="Referencia del quinceaños, para soporte"
+            />
           </span>
         )}
       </div>

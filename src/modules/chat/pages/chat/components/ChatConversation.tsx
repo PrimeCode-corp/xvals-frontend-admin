@@ -124,7 +124,8 @@ export function ChatConversation({ participant }: { participant: Participant }) 
           <h4 className={styles.mainHeadName}>{participant.nombre_visible}</h4>
           <div className={styles.metaRow}>
             <span className={styles.metaItem}>
-              <Smartphone /> {participant.telefono || 'Sin número'}
+              <Smartphone />{' '}
+              {participant.telefono || (participant.anonimizado ? 'Datos retirados' : 'Sin número')}
             </span>
             <span className={styles.metaItem}>
               <Ticket /> {participant.pases_totales} pase(s)
@@ -133,23 +134,28 @@ export function ChatConversation({ participant }: { participant: Participant }) 
           </div>
         </div>
         <div className={styles.headActions}>
-          <Button
-            variant="outline"
-            size="sm"
-            disabled={linkBlockedReason !== null}
-            title={linkBlockedReason ?? undefined}
-            onClick={() => void copyLink()}
-          >
-            <Link /> Copiar enlace
-          </Button>
-          <Button
-            size="sm"
-            variant="whatsapp"
-            onClick={onSendTemplate}
-            disabled={sending || !hasPhone}
-          >
-            <Send /> Enviar invitación
-          </Button>
+          {/* Con los datos retirados, su enlace no abre y no hay a dónde escribirle */}
+          {!participant.anonimizado && (
+            <>
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={linkBlockedReason !== null}
+                title={linkBlockedReason ?? undefined}
+                onClick={() => void copyLink()}
+              >
+                <Link /> Copiar enlace
+              </Button>
+              <Button
+                size="sm"
+                variant="whatsapp"
+                onClick={onSendTemplate}
+                disabled={sending || !hasPhone}
+              >
+                <Send /> Enviar invitación
+              </Button>
+            </>
+          )}
         </div>
       </header>
 
@@ -162,16 +168,26 @@ export function ChatConversation({ participant }: { participant: Participant }) 
           <EmptyState
             icon={MessageCircle}
             title="Sin mensajes todavía"
-            description={`Aún no hay conversación con ${participant.nombre_visible}. Envía la invitación oficial para iniciarla.`}
+            description={
+              participant.anonimizado
+                ? `No hubo conversación con ${participant.nombre_visible}.`
+                : `Aún no hay conversación con ${participant.nombre_visible}. Envía la invitación oficial para iniciarla.`
+            }
             action={
-              <div className={styles.emptyActions}>
-                <Button variant="whatsapp" onClick={onSendTemplate} disabled={sending || !hasPhone}>
-                  <Send /> Enviar invitación
-                </Button>
-                <Button variant="outline" onClick={() => simulateReply.mutate(participant)}>
-                  <FlaskConical /> Simular respuesta
-                </Button>
-              </div>
+              !participant.anonimizado && (
+                <div className={styles.emptyActions}>
+                  <Button
+                    variant="whatsapp"
+                    onClick={onSendTemplate}
+                    disabled={sending || !hasPhone}
+                  >
+                    <Send /> Enviar invitación
+                  </Button>
+                  <Button variant="outline" onClick={() => simulateReply.mutate(participant)}>
+                    <FlaskConical /> Simular respuesta
+                  </Button>
+                </div>
+              )
             }
           />
         ) : (
@@ -180,28 +196,34 @@ export function ChatConversation({ participant }: { participant: Participant }) 
         <div ref={endRef} />
       </div>
 
-      <form noValidate className={styles.composer} onSubmit={handleSubmit(onSend)}>
-        <Field className={styles.composerField}>
-          <Input
-            placeholder={`Escribe un mensaje para ${participant.nombre_visible}…`}
-            aria-label="Mensaje"
-            autoComplete="off"
-            disabled={sending}
-            {...register('texto')}
-          />
-        </Field>
-        <Button
-          type="button"
-          variant="ghost"
-          onClick={() => simulateReply.mutate(participant)}
-          title="Simular que el invitado responde"
-        >
-          <FlaskConical /> Simular
-        </Button>
-        <Button type="submit" disabled={!texto.trim() || sending || !hasPhone}>
-          {sendMessage.isPending ? <Spinner /> : <SendHorizontal />} Enviar
-        </Button>
-      </form>
+      {participant.anonimizado ? (
+        <p className={styles.composerClosed}>
+          Sus datos de contacto se retiraron: ya no se le puede escribir.
+        </p>
+      ) : (
+        <form noValidate className={styles.composer} onSubmit={handleSubmit(onSend)}>
+          <Field className={styles.composerField}>
+            <Input
+              placeholder={`Escribe un mensaje para ${participant.nombre_visible}…`}
+              aria-label="Mensaje"
+              autoComplete="off"
+              disabled={sending}
+              {...register('texto')}
+            />
+          </Field>
+          <Button
+            type="button"
+            variant="ghost"
+            onClick={() => simulateReply.mutate(participant)}
+            title="Simular que el invitado responde"
+          >
+            <FlaskConical /> Simular
+          </Button>
+          <Button type="submit" disabled={!texto.trim() || sending || !hasPhone}>
+            {sendMessage.isPending ? <Spinner /> : <SendHorizontal />} Enviar
+          </Button>
+        </form>
+      )}
     </section>
   )
 }

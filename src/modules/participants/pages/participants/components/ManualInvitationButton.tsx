@@ -35,7 +35,9 @@ export function ManualInvitationButton({
           ? BLOCKED_INVITATION_HINT
           : p.telefono
             ? 'Invitar a mano desde tu WhatsApp'
-            : 'Sin teléfono registrado')
+            : p.anonimizado
+              ? 'Se retiraron sus datos de contacto'
+              : 'Sin teléfono registrado')
       }
       aria-label={`Invitar por WhatsApp a ${p.nombre_visible}`}
       disabled={unavailableReason !== null || blocked || !p.telefono}

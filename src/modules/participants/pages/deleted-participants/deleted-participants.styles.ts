@@ -20,6 +20,7 @@ export const deletedParticipantsStyles = {
   name: cn('font-semibold wrap-anywhere text-foreground'),
   sub: cn('mt-px text-xs wrap-anywhere text-muted-foreground'),
   badges: cn('mt-1.5 flex flex-wrap items-center gap-1.5'),
+  reference: cn('inline-flex items-center gap-0.5'),
   // Diálogo
   dialogBody: cn('flex flex-col gap-4 text-sm text-body'),
   points: cn('flex list-disc flex-col gap-1.5 pl-5'),

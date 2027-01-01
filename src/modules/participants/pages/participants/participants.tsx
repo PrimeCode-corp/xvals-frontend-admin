@@ -143,7 +143,8 @@ export function ParticipantsPage() {
           ),
         // La lista estaba desactualizada: el backend exige la inscripción
         onError: (error) => {
-          if (!isNotEnrolledError(error)) return
+          // Con los datos retirados no se inscribe: queda el motivo del backend en el toast
+          if (!isNotEnrolledError(error) || p.anonimizado) return
           setEnrolling({ participant: p, toConfirm: true })
           void refetch()
         },
@@ -309,7 +310,8 @@ export function ParticipantsPage() {
         ids={selectedIds}
         onClose={() => setDeleteSelectedOpen(false)}
         onDeleted={clearSelection}
-        canSend={canSend}
+        // A quienes se les retiraron los datos no hay cómo avisarles
+        canSend={canSend && participants.some((p) => selected.has(p.id) && !p.anonimizado)}
       />
       <ManualInvitationDialog
         participant={invitingManually}

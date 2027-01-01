@@ -5,7 +5,12 @@ import { afterEach, describe, expect, it } from 'vitest'
 
 import { getErrorMessage } from '@/shared/api-client'
 import type { Role } from '@/shared/permissions'
-import { assignTableFullHandler, seatingHandlers, TEST_PARTICIPANTS } from '@/test/msw/handlers'
+import {
+  ANONYMIZED_PARTICIPANT,
+  assignTableFullHandler,
+  seatingHandlers,
+  TEST_PARTICIPANTS,
+} from '@/test/msw/handlers'
 import { server } from '@/test/msw/server'
 import { renderWithProviders } from '@/test/render'
 import { loginAs } from '@/test/session'
@@ -147,6 +152,31 @@ describe('Mesas', () => {
     expect(await screen.findByText('Mesa 1 actualizada.')).toBeInTheDocument()
     expect(await table(1).findByText('Completa')).toBeInTheDocument()
     expect(table(1).getByRole('button', { name: 'Agregar invitados a la mesa 1' })).toBeDisabled()
+  })
+
+  it('al asignar muestra la referencia y busca por ella; en la mesa, solo con los datos retirados', async () => {
+    const [ana, bruno] = TEST_PARTICIPANTS
+    const anonymized = { ...ANONYMIZED_PARTICIPANT, estado: 'confirmado' as const }
+    const { user } = await renderSeating('administrador', {
+      participants: [
+        ana,
+        bruno,
+        anonymized,
+        { ...anonymized, id: 6, referencia: '6BJW' },
+        { ...anonymized, id: 7, referencia: '8DGZ' },
+      ],
+      seats: { 1: 1, 5: 1 },
+    })
+    expect(await table(1).findByText('5XCN')).toBeInTheDocument()
+    expect(table(1).queryByText('4F2K')).not.toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Agregar invitados a la mesa 2' }))
+    const dialog = within(await screen.findByRole('dialog'))
+    expect(dialog.getByText('7HTX')).toBeInTheDocument()
+    await user.type(dialog.getByLabelText('Buscar invitados'), 'KX7M-6BJW')
+    expect(dialog.getByText('6BJW')).toBeInTheDocument()
+    expect(dialog.queryByText('8DGZ')).not.toBeInTheDocument()
+    expect(dialog.queryByText('7HTX')).not.toBeInTheDocument()
   })
 
   it('sienta a un invitado sin mesa y deja de listarlo como pendiente de mesa', async () => {

@@ -531,6 +531,7 @@ export const withPermissions = (event: TestEvent): QuinceEvent => ({
 export const TEST_EVENT: TestEvent = {
   id: 1,
   uuid_publico: '7d9f1a52-3c1e-4b7a-9a55-0f6f3f2f8b11',
+  referencia: 'KX7M',
   nombre_quinceanera: 'Amanda Claribel',
   fecha: '2026-12-21',
   hora: '20:00:00',
@@ -574,6 +575,7 @@ export const TEST_UNLINK_REQUEST: UnlinkRequest = {
 export const TEST_EVENT_2: TestEvent = {
   ...TEST_EVENT,
   id: 2,
+  referencia: 'B9TR',
   nombre_quinceanera: 'Valentina Ríos',
   fecha: '2027-03-20',
   total_invitados: 0,
@@ -1031,6 +1033,8 @@ export const TEST_PARTICIPANTS: Participant[] = [
     id: 1,
     token: 'tok-ana',
     enlace_invitacion: testInvitationLink('tok-ana'),
+    anonimizado: false,
+    referencia: '4F2K',
     nombre_completo: 'Ana Torres',
     nombre_visible: 'Ana Torres',
     telefono: '+51987654321',
@@ -1059,6 +1063,8 @@ export const TEST_PARTICIPANTS: Participant[] = [
     id: 2,
     token: 'tok-bruno',
     enlace_invitacion: testInvitationLink('tok-bruno'),
+    anonimizado: false,
+    referencia: '7HTX',
     nombre_completo: 'Bruno Díaz',
     nombre_visible: 'Bruno Díaz',
     nombres: 'Bruno',
@@ -1084,6 +1090,8 @@ export const TEST_PARTICIPANTS: Participant[] = [
     id: 3,
     token: 'tok-carla',
     enlace_invitacion: testInvitationLink('tok-carla'),
+    anonimizado: false,
+    referencia: '9WPD',
     nombre_completo: 'Carla Ruiz',
     nombre_visible: 'Carla Ruiz',
     telefono: '',
@@ -1108,6 +1116,49 @@ export const TEST_PARTICIPANTS: Participant[] = [
   },
 ]
 
+/**
+ * Se le retiraron los datos personales tras la fiesta. `puede_inscribir` va a propósito en `true`:
+ * el panel no lo ofrece aunque el backend lo mande.
+ */
+export const ANONYMIZED_PARTICIPANT: Participant = {
+  ...TEST_PARTICIPANTS[2],
+  id: 5,
+  token: 'tok-anonimo',
+  enlace_invitacion: testInvitationLink('tok-anonimo'),
+  nombre_completo: 'Invitado anonimizado',
+  nombre_visible: 'Invitado anonimizado',
+  nombres: 'Invitado anonimizado',
+  ap_paterno: '',
+  ap_materno: '',
+  dni: '',
+  telefono: '',
+  correo: '',
+  notas_internas: '',
+  contacto_faltante: [],
+  ultimo_envio: null,
+  anonimizado: true,
+  referencia: '5XCN',
+}
+
+export const ANONYMIZED_ERROR = {
+  motivo: 'invitado_anonimizado',
+  error: 'Los datos de este invitado ya se retiraron y no se pueden volver a cargar.',
+}
+
+/**
+ * Rechaza inscribir, editar datos personales y cambiar acompañantes de un anonimizado (p. ej. con la
+ * lista desactualizada). Úsalo con `server.use(...)`.
+ */
+export const anonymizedConflictHandlers = [
+  http.patch(apiUrl('/invitados/:id/'), () => HttpResponse.json(ANONYMIZED_ERROR, { status: 409 })),
+  http.post(apiUrl('/invitados/:id/inscribir/'), () =>
+    HttpResponse.json(ANONYMIZED_ERROR, { status: 409 }),
+  ),
+  http.put(apiUrl('/invitados/:id/acompanantes/'), () =>
+    HttpResponse.json(ANONYMIZED_ERROR, { status: 409 }),
+  ),
+]
+
 export const participantsHandler = http.get(apiUrl('/invitados/'), () =>
   HttpResponse.json(TEST_PARTICIPANTS),
 )
@@ -1130,6 +1181,23 @@ export const TEST_DELETED: TestDeletedParticipant = {
   eliminado_por_tipo: 'usuario',
   mesa_anterior: 4,
   aviso_cancelacion: 'enviado',
+  anonimizado: false,
+  referencia: '8DGZ',
+}
+
+/** Eliminado al que después se le retiraron los datos personales. */
+export const TEST_DELETED_ANONYMIZED: TestDeletedParticipant = {
+  ...TEST_DELETED,
+  id: 52,
+  nombre_completo: 'Invitado anonimizado',
+  correo: '',
+  telefono: '',
+  documento: '',
+  pases_asignados: 0,
+  mesa_anterior: null,
+  aviso_cancelacion: null,
+  anonimizado: true,
+  referencia: '2QHS',
 }
 
 interface IDeletedOptions {
@@ -1256,6 +1324,8 @@ export const NAMELESS_PENDING_PARTICIPANT: Participant = {
   id: 4,
   token: 'tok-sin-nombre',
   enlace_invitacion: testInvitationLink('tok-sin-nombre'),
+  anonimizado: false,
+  referencia: '3KMR',
   nombre_completo: '',
   nombre_visible: 'Sin nombre · +51987654000',
   nombres: '',
@@ -1288,6 +1358,8 @@ export const createParticipantHandler = http.post(apiUrl('/invitados/'), async (
     id: 99,
     token: 'tok-new',
     enlace_invitacion: testInvitationLink('tok-new'),
+    anonimizado: false,
+    referencia: '6RVB',
     nombre_completo: [body.nombres, body.ap_paterno, body.ap_materno].filter(Boolean).join(' '),
     nombre_visible: [body.nombres, body.ap_paterno, body.ap_materno].filter(Boolean).join(' '),
     telefono: body.telefono,
@@ -1607,7 +1679,7 @@ interface IImportRetryBody {
 
 const IMPORT_ROW_ERRORS = {
   dni: 'Ingresa el DNI.',
-  correo: 'Introduzca una dirección de correo electrónico válida.',
+  correo: 'Ingresa un correo electrónico válido.',
 }
 
 /**
@@ -1989,6 +2061,7 @@ export const TEST_DELIVERIES: Delivery[] = [
     canal: 'whatsapp',
     estado: 'leido',
     invitado_nombre: 'Ana Torres',
+    invitado_referencia: '4F2K',
     destino: '+51987654321',
     proveedor_id: 'wamid.abc',
     creado_en: '2026-11-19T12:00:00Z',
@@ -1998,6 +2071,7 @@ export const TEST_DELIVERIES: Delivery[] = [
     canal: 'whatsapp',
     estado: 'fallido',
     invitado_nombre: 'Carla Ruiz',
+    invitado_referencia: '9WPD',
     destino: '+51000000000',
     creado_en: '2026-11-19T12:05:00Z',
     error_codigo: 131026,
@@ -2008,6 +2082,7 @@ export const TEST_DELIVERIES: Delivery[] = [
     canal: 'correo',
     estado: 'enviado',
     invitado_nombre: 'Carla Ruiz',
+    invitado_referencia: '9WPD',
     destino: 'carla@example.com',
     creado_en: '2026-11-19T12:10:00Z',
   },
@@ -2361,6 +2436,8 @@ const attendanceRow = (row: Partial<AttendanceRow> & Pick<AttendanceRow, 'id'>):
   mesa: null,
   ingreso_en: null,
   extras_ingresados: 0,
+  anonimizado: false,
+  referencia: '',
   ...row,
 })
 
@@ -2372,13 +2449,15 @@ export const TEST_ATTENDANCE: AttendanceRow[] = [
   attendanceRow({
     id: 1,
     nombre_completo: 'Ana Torres',
+    referencia: '4F2K',
     pases_extra: 2,
     mesa: { id: 70, numero: 7, nombre: 'Familia' },
   }),
-  attendanceRow({ id: 2, nombre_completo: 'Bruno Díaz' }),
+  attendanceRow({ id: 2, nombre_completo: 'Bruno Díaz', referencia: '7HTX' }),
   attendanceRow({
     id: 3,
     nombre_completo: 'Carla Ruiz',
+    referencia: '9WPD',
     pases_extra: 3,
     mesa: { id: 20, numero: 2, nombre: '' },
     ingreso_en: '2026-12-20T20:14:00-05:00',
@@ -2387,6 +2466,7 @@ export const TEST_ATTENDANCE: AttendanceRow[] = [
   attendanceRow({
     id: 4,
     nombre_completo: 'Dora Paz',
+    referencia: '6BJW',
     estado: 'pendiente',
     puede_ingresar: false,
     pases_extra: 1,
@@ -2394,6 +2474,7 @@ export const TEST_ATTENDANCE: AttendanceRow[] = [
   attendanceRow({
     id: 5,
     nombre_completo: 'Elías Luna',
+    referencia: '3KMR',
     estado: 'cancelado',
     puede_ingresar: false,
   }),

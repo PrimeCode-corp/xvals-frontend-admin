@@ -92,6 +92,11 @@ export const eventSchema = z.object({
   id: z.number().int().positive(),
   /** Identificador público, el que llevan los enlaces nuevos de sus invitados. */
   uuid_publico: z.string().nullish(),
+  /**
+   * Referencia corta para soporte ("KX7M"), única entre todos. Solo lectura: no se envía. Con un
+   * backend anterior no llega.
+   */
+  referencia: z.string().default(''),
   nombre_quinceanera: z.string(),
   /** `YYYY-MM-DD`. */
   fecha: z.string().nullable(),
@@ -147,6 +152,8 @@ export const eventListSchema = z.array(eventSchema)
 /** Evento eliminado que el equipo de XVals puede restaurar. */
 export const deletedEventSchema = z.object({
   id: z.number().int().positive(),
+  /** La misma que tenía en la lista. Con un backend anterior no llega. */
+  referencia: z.string().default(''),
   nombre_quinceanera: z.string(),
   fecha: z.string().nullable(),
   estado: eventStatusSchema,

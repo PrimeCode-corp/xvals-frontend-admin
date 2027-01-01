@@ -3,6 +3,7 @@ export { ParticipantsPage } from './pages/participants'
 export { DeletedParticipantsPage } from './pages/deleted-participants'
 
 // Components
+export { AnonymizedBadge } from './components/AnonymizedBadge'
 export { ParticipantStatusBadge } from './components/ParticipantStatusBadge'
 export { DeliveryStatusBadge } from './components/DeliveryStatusBadge'
 export { SendBatchNotes, SendBatchProgress } from './components/SendBatchProgress'

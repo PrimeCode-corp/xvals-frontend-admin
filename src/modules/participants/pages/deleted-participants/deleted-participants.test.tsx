@@ -7,6 +7,7 @@ import { env } from '@/shared/constants/env'
 import {
   deletedParticipantsHandlers,
   TEST_DELETED,
+  TEST_DELETED_ANONYMIZED,
   type TestDeletedParticipant,
 } from '@/test/msw/handlers'
 import { server } from '@/test/msw/server'
@@ -78,6 +79,21 @@ describe('DeletedParticipantsPage', () => {
     expect(item.getByText('Confirmado')).toBeInTheDocument()
     expect(item.getByText('Tenía la mesa 4')).toBeInTheDocument()
     expect(item.getByText(/^Eliminado el .* por Paula Luna$/)).toBeInTheDocument()
+  })
+
+  it('a quien se le retiraron los datos lo marca, y se puede restaurar', async () => {
+    const { user } = renderPage([TEST_DELETED, TEST_DELETED_ANONYMIZED])
+    const item = await row('Invitado anonimizado')
+    expect(item.getByText('Datos retirados')).toBeInTheDocument()
+    expect((await row('Diego Paz')).queryByText('Datos retirados')).not.toBeInTheDocument()
+
+    await user.click(item.getByRole('button', { name: 'Restaurar a Invitado anonimizado' }))
+    // Su enlace no vuelve a funcionar
+    expect(
+      (await dialog()).getByText(/y los de quienes tienen los datos retirados\.$/),
+    ).toBeInTheDocument()
+    await user.click((await dialog()).getByRole('button', { name: 'Restaurar' }))
+    expect(await screen.findByText('Volvió 1 invitado')).toBeInTheDocument()
   })
 
   it.each<[TestDeletedParticipant['eliminado_por_tipo'], Changes['eliminado_por'], RegExp]>([
@@ -227,6 +243,26 @@ describe('DeletedParticipantsPage', () => {
     await user.click((await dialog()).getByRole('button', { name: 'Restaurar' }))
     await screen.findByText('Volvió 1 invitado')
     expect(sent).toEqual([{ ids: [2] }])
+  })
+
+  it('muestra la referencia, la copia y busca por ella', async () => {
+    const { user } = renderPage([
+      TEST_DELETED,
+      TEST_DELETED_ANONYMIZED,
+      guest(3, 'Sin Referencia', { referencia: '' }),
+    ])
+    const item = await row('Invitado anonimizado')
+    expect(item.getByText('KX7M-2QHS')).toBeInTheDocument()
+    expect((await row('Sin Referencia')).queryByText(/Ref\./)).not.toBeInTheDocument()
+
+    await user.click(item.getByRole('button', { name: 'Copiar la referencia KX7M-2QHS' }))
+    expect(await navigator.clipboard.readText()).toBe('KX7M-2QHS')
+
+    const search = screen.getByLabelText('Buscar eliminados')
+    expect(search).toHaveAttribute('title', 'Buscar por nombre, referencia, celular o correo')
+    await user.type(search, 'kx7m 2qhs')
+    expect(await row('Invitado anonimizado')).toBeDefined()
+    expect(screen.queryByRole('listitem', { name: 'Diego Paz' })).not.toBeInTheDocument()
   })
 
   it('sin resultados en la búsqueda, y si hay más de los que llegan, lo dice', async () => {

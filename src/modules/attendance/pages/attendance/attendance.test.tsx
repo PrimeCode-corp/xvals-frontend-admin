@@ -89,6 +89,45 @@ describe('Asistencia', () => {
     expect(elias.queryByRole('button')).not.toBeInTheDocument()
   })
 
+  it('distingue por la referencia a dos invitados con el mismo nombre', async () => {
+    const [ana, bruno] = TEST_ATTENDANCE
+    const { user } = await renderAttendance('administrador', [
+      ana,
+      { ...bruno, nombre_completo: 'Eva Sol' },
+      { ...bruno, id: 9, nombre_completo: 'Eva Sol', referencia: '8DGZ' },
+    ])
+    expect(screen.getByText('7HTX')).toBeInTheDocument()
+    expect(screen.getByText('8DGZ')).toBeInTheDocument()
+
+    const search = screen.getByLabelText('Buscar invitado')
+    expect(search).toHaveAttribute('placeholder', 'Buscar por nombre, celular o referencia')
+    await user.type(search, 'kx7m-8dgz')
+    expect(guestNames()).toEqual(['Eva Sol'])
+    expect(screen.getByText('8DGZ')).toBeInTheDocument()
+  })
+
+  it('con los datos retirados dice el motivo, sin mandar a inscribirlo', async () => {
+    const [ana, , , dora, elias] = TEST_ATTENDANCE
+    await renderAttendance('administrador', [
+      { ...ana, anonimizado: true },
+      { ...dora, anonimizado: true },
+      { ...dora, id: 6, nombre_completo: 'Fito Sol', estado: 'rechazado', anonimizado: true },
+      { ...elias, anonimizado: true },
+    ])
+
+    for (const [name, reason] of [
+      ['Dora Paz', 'No confirmó.'],
+      ['Fito Sol', 'Respondió que no asistirá.'],
+      ['Elías Luna', 'Invitación cancelada.'],
+    ]) {
+      expect(row(name).getByText(reason)).toBeInTheDocument()
+      expect(row(name).getByText('Datos retirados')).toBeInTheDocument()
+    }
+    // El confirmado que aún puede ingresar queda igual
+    expect(row('Ana Torres').getByRole('button', { name: /^Registrar ingreso/ })).toBeEnabled()
+    expect(row('Ana Torres').queryByText('Datos retirados')).not.toBeInTheDocument()
+  })
+
   it('el cliente solo lee: sin registrar, corregir ni deshacer', async () => {
     await renderAttendance('cliente')
 

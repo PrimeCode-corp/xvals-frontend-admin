@@ -15,6 +15,8 @@ export const deliverySchema = z.object({
   canal: deliveryChannelSchema,
   estado: deliveryStatusSchema.nullish(),
   invitado_nombre: z.string().nullish(),
+  /** Referencia corta del invitado, para soporte. Con un backend anterior no llega. */
+  invitado_referencia: z.string().default(''),
   destino: z.string().nullish(),
   proveedor_id: z.string().nullish(),
   enviado_en: z.string().nullish(),

@@ -1,4 +1,5 @@
 import { formatDateTime } from '@/shared/utils/format-date'
+import { matchesReference } from '@/shared/utils/reference'
 
 import type {
   CancellationNotice,
@@ -22,14 +23,19 @@ export function describeDeletion({
   return `${when} · No consta quién lo eliminó`
 }
 
-/** Busca por nombre, celular, correo o documento. */
-export function searchDeleted(list: DeletedParticipant[], search: string): DeletedParticipant[] {
+/** Busca por nombre, celular, correo, documento o referencia. */
+export function searchDeleted(
+  list: DeletedParticipant[],
+  search: string,
+  eventReference = '',
+): DeletedParticipant[] {
   const q = search.trim().toLowerCase()
   if (!q) return list
-  return list.filter((p) =>
-    [p.nombre_completo, p.telefono, p.correo, p.documento].some((value) =>
-      value?.toLowerCase().includes(q),
-    ),
+  return list.filter(
+    (p) =>
+      [p.nombre_completo, p.telefono, p.correo, p.documento].some((value) =>
+        value?.toLowerCase().includes(q),
+      ) || matchesReference(p.referencia, search, eventReference),
   )
 }
 

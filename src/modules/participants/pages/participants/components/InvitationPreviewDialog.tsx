@@ -1,12 +1,23 @@
-import { ExternalLink, Eye, Link, Lock, Mail, MessageCircle, Smartphone } from 'lucide-react'
+import {
+  ExternalLink,
+  Eye,
+  Link,
+  Lock,
+  Mail,
+  MessageCircle,
+  Smartphone,
+  UserRoundX,
+} from 'lucide-react'
 
 import {
   LinksUnavailableNotice,
   useGuestLinkBlockedReason,
   useLinksUnavailableReason,
+  useEventReference,
 } from '@/modules/events'
 import { formatFieldNames, useParticipantFields, useResponseFields } from '@/modules/settings'
 import { Callout } from '@/shared/components/callout'
+import { CopyReferenceButton } from '@/shared/components/reference-tag'
 import { ToneBadge } from '@/shared/components/tone-badge'
 import { Button } from '@/shared/components/ui/button'
 import { Dialog, DialogContent, DialogFooter } from '@/shared/components/ui/dialog'
@@ -20,7 +31,9 @@ import {
   TableRow,
 } from '@/shared/components/ui/table'
 import { formatDateTime } from '@/shared/utils/format-date'
+import { fullReference } from '@/shared/utils/reference'
 
+import { AnonymizedBadge } from '../../../components/AnonymizedBadge'
 import { ParticipantStatusBadge } from '../../../components/ParticipantStatusBadge'
 import { RevokedLinkBadge } from '../../../components/RevokedLinkBadge'
 import type { Participant } from '../../../types/participants.schemas'
@@ -59,6 +72,15 @@ export function InvitationPreviewDialog({
               description={participant.nombre_visible}
             />
 
+            {participant.anonimizado && (
+              <div className={styles.anonymizedNotice}>
+                <Callout tone="info" icon={UserRoundX}>
+                  Sus datos personales se retiraron 30 días después de la fiesta. Se conservan su
+                  respuesta y su asistencia.
+                </Callout>
+              </div>
+            )}
+
             <ConfirmationDetails participant={participant} onCopyLink={onCopyLink} />
 
             {participant.invitacion_bloqueada && (
@@ -88,7 +110,11 @@ export function InvitationPreviewDialog({
                     sendingEmail
                   }
                   title={
-                    participant.correo ? `Enviar a ${participant.correo}` : 'Sin correo registrado'
+                    participant.correo
+                      ? `Enviar a ${participant.correo}`
+                      : participant.anonimizado
+                        ? 'Se retiraron sus datos de contacto'
+                        : 'Sin correo registrado'
                   }
                   onClick={() => onSendEmail(participant)}
                 >
@@ -112,6 +138,7 @@ function ConfirmationDetails({ participant, onCopyLink }: IConfirmationDetailsPr
   const url = participant.enlace_invitacion
   const linkBlockedReason = useGuestLinkBlockedReason()
   const linkBlocked = linkBlockedReason !== null
+  const reference = fullReference(useEventReference(), participant.referencia)
   const fields = useParticipantFields()
   // Preguntas de confirmación inactivas: no se muestran
   const questions = useResponseFields()
@@ -125,6 +152,7 @@ function ConfirmationDetails({ participant, onCopyLink }: IConfirmationDetailsPr
             <span className={styles.detailBadges}>
               <ParticipantStatusBadge status={participant.estado} />
               <RevokedLinkBadge participant={participant} />
+              <AnonymizedBadge participant={participant} />
             </span>
           </span>
         </div>
@@ -135,6 +163,17 @@ function ConfirmationDetails({ participant, onCopyLink }: IConfirmationDetailsPr
             {participant.pases_asignados} extra)
           </span>
         </div>
+        {reference && (
+          <div className={styles.detailItem}>
+            <span className={styles.detailLabel}>Referencia</span>
+            <span className={styles.detailValue}>
+              <span className={styles.detailReference}>
+                {reference}
+                <CopyReferenceButton reference={reference} />
+              </span>
+            </span>
+          </div>
+        )}
         <div className={styles.detailItem}>
           <span className={styles.detailLabel}>
             <Smartphone /> Teléfono
@@ -216,8 +255,8 @@ function ConfirmationDetails({ participant, onCopyLink }: IConfirmationDetailsPr
         <p className={styles.muted}>El invitado aún no completó el formulario de confirmación.</p>
       )}
 
-      {/* El enlace de una invitación cancelada o anulada no abre */}
-      {!isInvitationClosed(participant) && (
+      {/* El enlace de una invitación cancelada o anulada no abre, ni con los datos retirados */}
+      {!isInvitationClosed(participant) && !participant.anonimizado && (
         <div className={styles.previewLinks}>
           <Button
             variant="outline"

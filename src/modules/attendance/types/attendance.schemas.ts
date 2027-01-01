@@ -18,6 +18,10 @@ export const attendanceGuestSchema = z
     ingreso_en: z.string().nullable(),
     /** Cuántos de sus pases extra ya ingresaron. */
     extras_ingresados: z.number(),
+    /** Se le retiraron los datos personales. Con un backend anterior no llega. */
+    anonimizado: z.boolean().default(false),
+    /** Referencia corta para soporte. Con un backend anterior no llega. */
+    referencia: z.string().default(''),
   })
   .transform((guest) => ({
     ...guest,

@@ -176,7 +176,40 @@ export function ParticipantCommonFields({
     </Field>
   )
 
-  const pases = (
+  return (
+    <>
+      <div className={styles.contactGroup}>
+        <div className={styles.formGrid}>
+          {telefono}
+          {correo}
+        </div>
+        <FieldDescription>
+          Los dos son obligatorios. El celular se normaliza a +51…
+        </FieldDescription>
+      </div>
+      <ParticipantExtraPassesField idPrefix={idPrefix} register={register} errors={errors} />
+      {/* Nombres y apellido paterno siempre están: la sección nunca queda vacía */}
+      <FieldSet className={styles.publicSection}>
+        <FieldLegend className={styles.publicTitle}>Campos del formulario público</FieldLegend>
+        <FieldDescription>
+          Si no los llenas, los completará el invitado en su formulario.
+        </FieldDescription>
+        <div className={styles.formGrid}>
+          {nombres}
+          {apPaterno}
+          {apMaterno}
+          {dni}
+        </div>
+      </FieldSet>
+    </>
+  )
+}
+
+type ExtraPassesFieldProps = Pick<ICommonFieldsProps, 'idPrefix' | 'register' | 'errors'>
+
+/** Va dentro de `ParticipantCommonFields`; suelto, al editar a quien se le retiraron los datos. */
+export function ParticipantExtraPassesField({ idPrefix, register, errors }: ExtraPassesFieldProps) {
+  return (
     <Field data-invalid={!!errors.pases_asignados} className={styles.span2}>
       <FieldLabel htmlFor={`${idPrefix}_pases`}>Pases extra</FieldLabel>
       <Input
@@ -192,34 +225,6 @@ export function ParticipantCommonFields({
       </FieldDescription>
       <FieldError errors={[errors.pases_asignados]} />
     </Field>
-  )
-
-  return (
-    <>
-      <div className={styles.contactGroup}>
-        <div className={styles.formGrid}>
-          {telefono}
-          {correo}
-        </div>
-        <FieldDescription>
-          Los dos son obligatorios. El celular se normaliza a +51…
-        </FieldDescription>
-      </div>
-      {pases}
-      {/* Nombres y apellido paterno siempre están: la sección nunca queda vacía */}
-      <FieldSet className={styles.publicSection}>
-        <FieldLegend className={styles.publicTitle}>Campos del formulario público</FieldLegend>
-        <FieldDescription>
-          Si no los llenas, los completará el invitado en su formulario.
-        </FieldDescription>
-        <div className={styles.formGrid}>
-          {nombres}
-          {apPaterno}
-          {apMaterno}
-          {dni}
-        </div>
-      </FieldSet>
-    </>
   )
 }
 

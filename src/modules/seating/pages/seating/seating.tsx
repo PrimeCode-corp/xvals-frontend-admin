@@ -16,6 +16,7 @@ import { getErrorMessage } from '@/shared/api-client'
 import { Callout } from '@/shared/components/callout'
 import { EmptyState } from '@/shared/components/empty-state'
 import { PageHeader } from '@/shared/components/page-header'
+import { ReferenceTag } from '@/shared/components/reference-tag'
 import { StatCard } from '@/shared/components/stat-card'
 import { Button } from '@/shared/components/ui/button'
 import { Card } from '@/shared/components/ui/card'
@@ -237,6 +238,7 @@ export function SeatingPage() {
                 {unseated.map((p) => (
                   <li key={p.id} className={styles.unseatedItem}>
                     <span className={styles.guestName}>{p.nombre_visible}</span>
+                    {p.anonimizado && <ReferenceTag reference={p.referencia} />}
                     {p.estado !== 'confirmado' && (
                       <ParticipantStatusBadge status={p.estado} size="sm" />
                     )}

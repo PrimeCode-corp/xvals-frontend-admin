@@ -56,7 +56,8 @@ export function DeleteParticipantDialog({
             funcionar. Su historial se conserva.
           </AlertDialogDescription>
         </AlertDialogHeader>
-        {canSend && <NoticeFields form={notice} />}
+        {/* Con los datos retirados ya no tiene correo */}
+        {canSend && !participant?.anonimizado && <NoticeFields form={notice} />}
         <AlertDialogFooter>
           <AlertDialogCancel disabled={remove.isPending}>Cancelar</AlertDialogCancel>
           <AlertDialogAction

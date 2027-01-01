@@ -19,6 +19,7 @@ Todo es del evento de la URL (`useEventId` de `@/modules/events`): cada petició
   - Por defecto: `pendientes` que aún no la recibieron. Si no queda nadie, el resumen lo explica. El backend excluye siempre las invitaciones anuladas y los cancelados; con un backend anterior los filtros se ignoran.
   - "Reintentar los fallidos" abre otro envío solo a ellos (`invitado_ids`, `omitir_enviados: false`); a los dudosos no.
 - **Envíos sin terminar** (`PendingBatchesCard`, `usePendingBatches` → `GET /envios/lotes/`): los de las últimas 24 h que quedaron a medias, de cualquier tipo, con "Continuar". Se consulta al entrar y no mientras se continúa uno; el que ya maneja "Envío masivo" no se repite.
+- El historial muestra junto al nombre la referencia del invitado (`invitado_referencia`) y su buscador la encuentra, sola o completa (`matchesReference`).
 - **UI (Zustand):** `useDeliveriesFiltersStore` (búsqueda, canal, resultado, página).
 
 ## API pública (`index.ts`)

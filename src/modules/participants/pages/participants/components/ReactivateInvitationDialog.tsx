@@ -25,6 +25,7 @@ export function ReactivateInvitationDialog({
   onClose,
 }: IReactivateInvitationDialogProps) {
   const reactivate = useReactivateInvitation()
+  const isRevoked = participant !== null && isLinkRevoked(participant)
 
   const onConfirm = () => {
     if (!participant) return
@@ -46,9 +47,11 @@ export function ReactivateInvitationDialog({
             ¿Reactivar la invitación de "{participant?.nombre_visible}"?
           </AlertDialogTitle>
           <AlertDialogDescription>
-            {participant && isLinkRevoked(participant)
-              ? 'Su enlace volverá a funcionar. Su estado y sus pases no cambian.'
-              : 'Su enlace volverá a funcionar y recuperará el estado y los pases que tenía antes de cancelarla.'}{' '}
+            {participant?.anonimizado
+              ? `${isRevoked ? 'Su estado y sus pases no cambian.' : 'Recuperará el estado y los pases que tenía antes de cancelarla.'} Su enlace seguirá sin funcionar, porque sus datos se retiraron.`
+              : isRevoked
+                ? 'Su enlace volverá a funcionar. Su estado y sus pases no cambian.'
+                : 'Su enlace volverá a funcionar y recuperará el estado y los pases que tenía antes de cancelarla.'}{' '}
             No se le envía ningún mensaje.
           </AlertDialogDescription>
         </AlertDialogHeader>

@@ -538,6 +538,7 @@ describe('EventsPage', () => {
 
     it('muestra quién y cuándo, y restaura', async () => {
       const { user, dialog } = await openRestore([TEST_EVENT_2, TEST_EVENT], 'Valentina Ríos')
+      expect(screen.getByText('B9TR')).toBeInTheDocument()
 
       await user.click(dialog.getByRole('button', { name: 'Restaurar' }))
       expect(await screen.findByText('No hay quinceaños eliminados')).toBeInTheDocument()
@@ -614,6 +615,19 @@ describe('EventsPage', () => {
     await chooseAction(user, 'Amanda Claribel', 'Editar')
 
     expect(await screen.findByText(TEST_EVENT.uuid_publico!)).toBeInTheDocument()
+  })
+
+  it('muestra la referencia en la tarjeta y al editar, sin poder cambiarla', async () => {
+    const { user } = renderEvents([TEST_EVENT, { ...TEST_EVENT_2, referencia: '' }])
+    expect(within(await card('Amanda Claribel')).getByText('KX7M')).toBeInTheDocument()
+    expect(within(await card('Valentina Ríos')).queryByText(/Ref\./)).not.toBeInTheDocument()
+
+    await chooseAction(user, 'Amanda Claribel', 'Editar')
+    const dialog = within(await screen.findByRole('dialog'))
+    expect(dialog.getByText('KX7M')).toBeInTheDocument()
+    expect(dialog.queryByDisplayValue('KX7M')).not.toBeInTheDocument()
+    await user.click(dialog.getByRole('button', { name: 'Copiar la referencia KX7M' }))
+    expect(await navigator.clipboard.readText()).toBe('KX7M')
   })
 
   it('si la lista no carga, muestra el error y permite reintentar', async () => {

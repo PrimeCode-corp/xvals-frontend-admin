@@ -1,3 +1,5 @@
+import { matchesReference } from '@/shared/utils/reference'
+
 import type { LastDelivery, Participant, ParticipantStatus } from '../types/participants.schemas'
 
 export type ParticipantFilter = 'todos' | ParticipantStatus
@@ -85,13 +87,14 @@ export function hasMissingData(participant: Participant): boolean {
 
 /**
  * Filtra por estado (y, opcionalmente, solo los incompletos) y busca por nombre, teléfono,
- * correo o DNI. Los campos inactivos llegan en `null`, así que no se buscan.
+ * correo, DNI o referencia (sola o con la del quinceaños). Los campos inactivos llegan en `null`, así que no se buscan.
  */
 export function filterParticipants(
   participants: Participant[],
   filter: ParticipantFilter,
   search: string,
   onlyIncomplete = false,
+  eventReference = '',
 ): Participant[] {
   const q = search.trim().toLowerCase()
   return participants.filter((p) => {
@@ -102,7 +105,8 @@ export function filterParticipants(
       p.nombre_completo.toLowerCase().includes(q) ||
       (p.telefono ?? '').includes(q) ||
       (p.correo ?? '').toLowerCase().includes(q) ||
-      (p.dni ?? '').includes(q)
+      (p.dni ?? '').includes(q) ||
+      matchesReference(p.referencia, search, eventReference)
     )
   })
 }

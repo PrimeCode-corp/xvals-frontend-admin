@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest'
 import { summarizeParticipants } from '@/modules/participants'
 import { settingsKeys } from '@/modules/settings'
 import {
+  ANONYMIZED_PARTICIPANT,
   cancelledParticipantsHandler,
   clientStatusHandler,
   participantsHandlerWith,
@@ -72,6 +73,39 @@ describe('DashboardPage', () => {
     expect(screen.getByText('No asistirán: 3 pases (75%) · 1 invitado')).toBeInTheDocument()
     // El WhatsApp leído de Ana no suma (el primer bloque de envíos es WhatsApp)
     expect(screen.getAllByText('Enviados')[0].parentElement).toHaveTextContent('Enviados0')
+  })
+})
+
+describe('DashboardPage · envíos por correo', () => {
+  const emailStats = async () => {
+    const title = await screen.findByText('Correo electrónico')
+    const block = title.parentElement?.parentElement as HTMLElement
+    return ['Enviados', 'Fallidos', 'Sin enviar'].map(
+      (label) => within(block).getByText(label).parentElement?.textContent,
+    )
+  }
+
+  it('cuenta solo a quienes tienen correo', async () => {
+    // Ana sin envíos, Carla con uno enviado; Bruno no tiene correo
+    loginAs('superadmin')
+    renderWithProviders(<DashboardPage />)
+    await screen.findByText('2 de 3 respondieron')
+    expect(await emailStats()).toEqual(['Enviados1', 'Fallidos0', 'Sin enviar1'])
+  })
+
+  it('conserva los envíos de quienes ya tienen los datos retirados', async () => {
+    server.use(
+      participantsHandlerWith([
+        { ...ANONYMIZED_PARTICIPANT, id: 1, ultimo_envio_correo: { estado: 'enviado' } },
+        { ...ANONYMIZED_PARTICIPANT, id: 2, ultimo_envio_correo: { estado: 'fallido' } },
+        // Nunca se le envió y ya no tiene correo: no cuenta como pendiente de envío
+        { ...ANONYMIZED_PARTICIPANT, id: 3, ultimo_envio_correo: null },
+      ]),
+    )
+    loginAs('superadmin')
+    renderWithProviders(<DashboardPage />)
+    await screen.findByText('3 de 3 respondieron')
+    expect(await emailStats()).toEqual(['Enviados1', 'Fallidos1', 'Sin enviar0'])
   })
 })
 

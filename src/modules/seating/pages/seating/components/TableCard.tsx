@@ -1,6 +1,7 @@
 import { Ellipsis, Pencil, Trash2, UserPlus, X } from 'lucide-react'
 
 import { type Participant, ParticipantStatusBadge } from '@/modules/participants'
+import { ReferenceTag } from '@/shared/components/reference-tag'
 import { ToneBadge } from '@/shared/components/tone-badge'
 import { Button } from '@/shared/components/ui/button'
 import { Card } from '@/shared/components/ui/card'
@@ -116,6 +117,8 @@ export function TableCard({
               <span className={cn(styles.guestName, willNotAttend(guest) && styles.guestNameOff)}>
                 {guest.nombre_visible}
               </span>
+              {/* Aquí no cabe para todos: solo donde el nombre no distingue a uno de otro */}
+              {guest.anonimizado && <ReferenceTag reference={guest.referencia} />}
               {/* El estado solo se marca cuando no es el esperado en una mesa (confirmado) */}
               {guest.estado !== 'confirmado' && (
                 <ParticipantStatusBadge status={guest.estado} size="sm" />

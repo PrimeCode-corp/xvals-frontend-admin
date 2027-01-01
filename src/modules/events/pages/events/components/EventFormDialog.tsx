@@ -6,6 +6,7 @@ import { toast } from 'sonner'
 
 import { getErrorMessage, getNestedFieldErrors } from '@/shared/api-client'
 import { Callout } from '@/shared/components/callout'
+import { CopyReferenceButton } from '@/shared/components/reference-tag'
 import { Button } from '@/shared/components/ui/button'
 import {
   Dialog,
@@ -269,6 +270,13 @@ export function EventFormDialog({ event, onClose, onCreated }: IEventFormDialogP
             </FieldSet>
           </FieldGroup>
 
+          {/* No solo "Referencia": así se llama el campo de cómo llegar */}
+          {event?.referencia && (
+            <p className={styles.reference}>
+              Referencia del quinceaños: <code>{event.referencia}</code>
+              <CopyReferenceButton reference={event.referencia} />
+            </p>
+          )}
           {event?.uuid_publico && (
             <p className={styles.publicId}>
               Identificador público: <code>{event.uuid_publico}</code>

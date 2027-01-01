@@ -1,6 +1,7 @@
 import { CircleCheck, LogIn, Minus, Plus, Undo2 } from 'lucide-react'
 
-import { ParticipantStatusBadge } from '@/modules/participants'
+import { AnonymizedBadge, ParticipantStatusBadge } from '@/modules/participants'
+import { ReferenceTag } from '@/shared/components/reference-tag'
 import { ToneBadge } from '@/shared/components/tone-badge'
 import { Button } from '@/shared/components/ui/button'
 import { Spinner } from '@/shared/components/ui/spinner'
@@ -13,11 +14,26 @@ import { hasEntered, tableText } from '../../../utils/attendance-list'
 import { attendanceStyles as styles } from '../attendance.styles'
 
 /** Por qué no puede ingresar y qué hacer. */
-const BLOCKED_HINT: Record<AttendanceGuest['estado'], string> = {
-  pendiente: 'No confirmó. Inscríbelo en Participantes para registrar su ingreso.',
-  rechazado: 'Respondió que no asistirá. Inscríbelo en Participantes para registrar su ingreso.',
-  cancelado: 'Invitación cancelada. Reactívala en Participantes para registrar su ingreso.',
-  confirmado: '',
+const BLOCKED_HINT: Record<AttendanceGuest['estado'], { reason: string; action: string }> = {
+  pendiente: {
+    reason: 'No confirmó.',
+    action: 'Inscríbelo en Participantes para registrar su ingreso.',
+  },
+  rechazado: {
+    reason: 'Respondió que no asistirá.',
+    action: 'Inscríbelo en Participantes para registrar su ingreso.',
+  },
+  cancelado: {
+    reason: 'Invitación cancelada.',
+    action: 'Reactívala en Participantes para registrar su ingreso.',
+  },
+  confirmado: { reason: '', action: '' },
+}
+
+/** Con los datos retirados ya no se le puede inscribir: solo queda el motivo. */
+function blockedHint({ estado, anonimizado }: AttendanceGuest): string {
+  const { reason, action } = BLOCKED_HINT[estado]
+  return anonimizado ? reason : `${reason} ${action}`.trim()
 }
 
 interface IAttendanceRowProps {
@@ -58,7 +74,13 @@ export function AttendanceRow({
               ? countLabel(guest.pases_extra, 'pase extra', 'pases extra')
               : 'Sin pases extra'}
           </span>
-          {!guest.puede_ingresar && <ParticipantStatusBadge status={guest.estado} size="sm" />}
+          <ReferenceTag reference={guest.referencia} />
+          {!guest.puede_ingresar && (
+            <>
+              <ParticipantStatusBadge status={guest.estado} size="sm" />
+              <AnonymizedBadge participant={guest} />
+            </>
+          )}
         </div>
       </div>
 
@@ -113,7 +135,7 @@ export function AttendanceRow({
             )}
           </>
         ) : !guest.puede_ingresar ? (
-          <p className={styles.rowHint}>{BLOCKED_HINT[guest.estado]}</p>
+          <p className={styles.rowHint}>{blockedHint(guest)}</p>
         ) : canWrite ? (
           <Button
             className={styles.checkInButton}

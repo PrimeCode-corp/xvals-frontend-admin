@@ -3,6 +3,7 @@ import {
   ArchiveRestore,
   CalendarDays,
   Ellipsis,
+  Hash,
   MapPin,
   Pencil,
   Trash2,
@@ -14,6 +15,7 @@ import {
 } from 'lucide-react'
 import { Link } from 'react-router'
 
+import { ReferenceTag } from '@/shared/components/reference-tag'
 import { ToneBadge } from '@/shared/components/tone-badge'
 import { Button } from '@/shared/components/ui/button'
 import { Card } from '@/shared/components/ui/card'
@@ -204,6 +206,15 @@ export function EventCard({
           <span className={styles.fact}>
             <UserRound aria-hidden />
             <span className={styles.factText}>Anfitrión: {event.anfitrion.name}</span>
+          </span>
+        )}
+        {event.referencia && (
+          <span className={styles.fact}>
+            <Hash aria-hidden />
+            <ReferenceTag
+              reference={event.referencia}
+              title="Referencia del quinceaños, para soporte"
+            />
           </span>
         )}
       </div>

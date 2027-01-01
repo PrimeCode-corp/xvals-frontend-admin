@@ -29,6 +29,7 @@ export const eventsStyles = {
   formFields: cn('pb-8'),
   formSection: cn('min-w-0'),
   formLegend: cn('font-display text-[20px]! leading-tight font-semibold'),
+  reference: cn('flex items-center gap-1 text-xs text-muted-foreground'),
   publicId: cn('text-xs break-all text-muted-foreground'),
   formRow: cn('grid gap-4 sm:grid-cols-2'),
 } as const

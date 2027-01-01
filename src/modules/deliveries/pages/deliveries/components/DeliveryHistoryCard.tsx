@@ -1,6 +1,7 @@
 import { Copy, History, Inbox, Layers, Mail, MessageCircle, RefreshCw, Search } from 'lucide-react'
 import { toast } from 'sonner'
 
+import { useEventReference } from '@/modules/events'
 import {
   DeliveryStatusBadge,
   emailErrorMessage,
@@ -8,6 +9,7 @@ import {
 } from '@/modules/participants'
 import { EmptyState } from '@/shared/components/empty-state'
 import { InitialsAvatar } from '@/shared/components/initials-avatar'
+import { ReferenceTag } from '@/shared/components/reference-tag'
 import { SegmentedControl } from '@/shared/components/segmented-control'
 import { TablePagination } from '@/shared/components/table-pagination'
 import { TableSkeletonRows } from '@/shared/components/table-skeleton-rows'
@@ -49,6 +51,7 @@ const COLUMNS = 6
 export function DeliveryHistoryCard() {
   const { data: deliveries = [], isPending, isFetching, refetch } = useDeliveries()
 
+  const eventReference = useEventReference()
   const search = useDeliveriesFiltersStore(selectSearch)
   const channel = useDeliveriesFiltersStore(selectChannel)
   const result = useDeliveriesFiltersStore(selectResult)
@@ -61,7 +64,7 @@ export function DeliveryHistoryCard() {
   const channelCounts = countByChannel(deliveries)
   const failedTotal = deliveries.filter((d) => d.estado === 'fallido').length
   const pagination = paginate(
-    filterDeliveries(deliveries, channel, result, search),
+    filterDeliveries(deliveries, channel, result, search, eventReference),
     page,
     DELIVERIES_PAGE_SIZE,
   )
@@ -84,7 +87,11 @@ export function DeliveryHistoryCard() {
           </InputGroupAddon>
           <InputGroupInput
             type="search"
-            placeholder="Buscar destinatario o destino"
+            placeholder={
+              deliveries.some((d) => d.invitado_referencia)
+                ? 'Buscar destinatario, destino o referencia'
+                : 'Buscar destinatario o destino'
+            }
             aria-label="Buscar envíos"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
@@ -190,7 +197,10 @@ function DeliveryRow({ delivery: d }: { delivery: Delivery }) {
         <div className={styles.person}>
           <InitialsAvatar name={d.invitado_nombre || '?'} />
           <div className={styles.personText}>
-            <div className={styles.title}>{d.invitado_nombre || 'Invitado'}</div>
+            <div className={styles.recipient}>
+              <span className={styles.title}>{d.invitado_nombre || 'Invitado'}</span>
+              <ReferenceTag reference={d.invitado_referencia} />
+            </div>
             <div className={styles.sub}>{d.destino}</div>
           </div>
         </div>

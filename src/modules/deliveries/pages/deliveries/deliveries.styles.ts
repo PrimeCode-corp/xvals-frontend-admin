@@ -48,6 +48,7 @@ export const deliveriesStyles = {
   spin: cn('animate-spin'),
   person: cn('flex min-w-[180px] items-center gap-3'),
   personText: cn('min-w-0'),
+  recipient: cn('flex items-baseline gap-2'),
   title: cn('font-semibold text-foreground'),
   sub: cn('mt-px max-w-[220px] truncate font-mono text-xs text-muted-foreground'),
   channelLine: cn('inline-flex items-center gap-1.5 [&_svg]:size-[15px]'),

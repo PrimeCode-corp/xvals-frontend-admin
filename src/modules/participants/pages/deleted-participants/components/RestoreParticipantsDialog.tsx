@@ -160,7 +160,10 @@ export function RestoreParticipantsDialog({
                 </li>
                 <li>
                   Los enlaces de invitación vuelven a funcionar, salvo los cancelados, anulados o
-                  vencidos.
+                  vencidos
+                  {participants.some((p) => p.anonimizado) &&
+                    ', y los de quienes tienen los datos retirados'}
+                  .
                 </li>
               </ul>
               {errorNotice}

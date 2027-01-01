@@ -2,7 +2,7 @@ import { CircleAlert, DoorOpen, Search, Users } from 'lucide-react'
 import { useRef, useState } from 'react'
 import { toast } from 'sonner'
 
-import { useEventPermissions } from '@/modules/events'
+import { useEventPermissions, useEventReference } from '@/modules/events'
 import { getErrorMessage } from '@/shared/api-client'
 import { Callout } from '@/shared/components/callout'
 import { EmptyState } from '@/shared/components/empty-state'
@@ -52,6 +52,7 @@ export function AttendancePage() {
   // Cliente: solo lectura
   const canWrite = useEventPermissions().can('attendance.write')
   const setEntry = useSetEntry()
+  const eventReference = useEventReference()
 
   const search = useAttendanceFiltersStore(selectSearch)
   const filter = useAttendanceFiltersStore(selectFilter)
@@ -67,7 +68,7 @@ export function AttendancePage() {
   const undoing = guests.find((g) => g.id === undoingId) ?? null
 
   const counts = attendanceCounts(guests)
-  const filtered = filterAttendance(guests, filter, search)
+  const filtered = filterAttendance(guests, filter, search, eventReference)
   const shown = filtered.slice(0, visible)
   const pendingId = setEntry.isPending ? setEntry.variables.id : null
 
@@ -162,7 +163,11 @@ export function AttendancePage() {
               <InputGroupInput
                 ref={searchRef}
                 type="search"
-                placeholder="Buscar por nombre o celular"
+                placeholder={
+                  guests.some((g) => g.referencia)
+                    ? 'Buscar por nombre, celular o referencia'
+                    : 'Buscar por nombre o celular'
+                }
                 aria-label="Buscar invitado"
                 autoComplete="off"
                 value={search}

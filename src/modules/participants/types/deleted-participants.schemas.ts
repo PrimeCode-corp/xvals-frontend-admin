@@ -28,6 +28,10 @@ export const deletedParticipantSchema = z
     /** Número de la mesa que tenía. `null`: no tenía o no se guardó. */
     mesa_anterior: z.number().nullable(),
     aviso_cancelacion: cancellationNoticeSchema,
+    /** Se le retiraron los datos personales. Con un backend anterior no llega. */
+    anonimizado: z.boolean().default(false),
+    /** Referencia corta para soporte: la misma que tenía en la lista. Con un backend anterior no llega. */
+    referencia: z.string().default(''),
   })
   .transform((p) => ({
     ...p,

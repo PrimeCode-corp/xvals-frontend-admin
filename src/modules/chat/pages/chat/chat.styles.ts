@@ -50,5 +50,6 @@ export const chatStyles = {
   msgMeta: cn('mt-0.5 flex items-center justify-end gap-1 text-[11px] opacity-75 [&_svg]:size-3'),
   readIcon: cn('text-[#a5f3fc]'),
   composer: cn('flex flex-wrap items-start gap-2 border-t bg-card px-4 py-3'),
+  composerClosed: cn('border-t bg-card px-4 py-3 text-[13px] text-muted-foreground'),
   composerField: cn('min-w-[200px] flex-1'),
 } as const

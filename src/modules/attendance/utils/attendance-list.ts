@@ -1,4 +1,5 @@
 import { countLabel } from '@/shared/utils/count-label'
+import { matchesReference } from '@/shared/utils/reference'
 
 import type { AttendanceGuest } from '../types/attendance.schemas'
 
@@ -37,14 +38,22 @@ const FILTERS: Record<AttendanceFilter, (guest: AttendanceGuest) => boolean> = {
   ingresaron: hasEntered,
 }
 
-/** Invitados del filtro que coinciden con la búsqueda (por nombre o celular), en el orden recibido. */
+/**
+ * Invitados del filtro que coinciden con la búsqueda (por nombre, celular o referencia, sola o con la
+ * del quinceaños), en el orden recibido.
+ */
 export function filterAttendance(
   guests: AttendanceGuest[],
   filter: AttendanceFilter,
   search: string,
+  eventReference = '',
 ): AttendanceGuest[] {
   const query = normalize(search)
-  return guests.filter((guest) => FILTERS[filter](guest) && matchesSearch(guest, query))
+  return guests.filter(
+    (guest) =>
+      FILTERS[filter](guest) &&
+      (matchesSearch(guest, query) || matchesReference(guest.referencia, search, eventReference)),
+  )
 }
 
 /** Cuántos invitados hay en cada filtro. */

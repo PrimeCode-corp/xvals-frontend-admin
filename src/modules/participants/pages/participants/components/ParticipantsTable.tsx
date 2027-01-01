@@ -12,6 +12,7 @@ import {
   X,
 } from 'lucide-react'
 
+import { useEventReference } from '@/modules/events'
 import {
   formatFieldNames,
   type ParticipantFieldsConfig,
@@ -19,6 +20,7 @@ import {
 } from '@/modules/settings'
 import { EmptyState } from '@/shared/components/empty-state'
 import { InitialsAvatar } from '@/shared/components/initials-avatar'
+import { ReferenceTag } from '@/shared/components/reference-tag'
 import { SegmentedControl } from '@/shared/components/segmented-control'
 import { TablePagination } from '@/shared/components/table-pagination'
 import { TableSkeletonRows } from '@/shared/components/table-skeleton-rows'
@@ -40,6 +42,7 @@ import { countLabel } from '@/shared/utils/count-label'
 import { formatDateTime } from '@/shared/utils/format-date'
 import { paginate } from '@/shared/utils/paginate'
 
+import { AnonymizedBadge } from '../../../components/AnonymizedBadge'
 import { ParticipantStatusBadge } from '../../../components/ParticipantStatusBadge'
 import { RevokedLinkBadge } from '../../../components/RevokedLinkBadge'
 import { PARTICIPANTS_PAGE_SIZE } from '../../../constants/participants.status'
@@ -113,6 +116,7 @@ export function ParticipantsTable({
   ...actions
 }: IParticipantsTableProps) {
   const fields = useParticipantFields()
+  const eventReference = useEventReference()
   const search = useParticipantsFiltersStore(selectSearch)
   const filter = useParticipantsFiltersStore(selectFilter)
   const page = useParticipantsFiltersStore(selectPage)
@@ -122,8 +126,10 @@ export function ParticipantsTable({
   const onlyIncomplete = useParticipantsFiltersStore(selectOnlyIncomplete)
   const setOnlyIncomplete = useParticipantsFiltersStore(selectSetOnlyIncomplete)
 
+  const hasReferences = participants.some((p) => p.referencia)
+  const searchFields = describeSearch(fields, hasReferences)
   const incompleteCount = participants.filter(hasMissingData).length
-  const filtered = filterParticipants(participants, filter, search, onlyIncomplete)
+  const filtered = filterParticipants(participants, filter, search, onlyIncomplete, eventReference)
   const pagination = paginate(filtered, page, PARTICIPANTS_PAGE_SIZE)
   const pageIds = pagination.items.map((p) => p.id)
   const selectedOnPage = pageIds.filter((id) => selectedIds.has(id)).length
@@ -148,7 +154,9 @@ export function ParticipantsTable({
           </InputGroupAddon>
           <InputGroupInput
             type="search"
-            placeholder={searchPlaceholder(fields)}
+            // Todos los campos no caben: van en el título
+            placeholder={hasReferences ? 'Buscar por nombre, ref. o contacto' : searchFields}
+            title={searchFields}
             aria-label="Buscar participantes"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
@@ -294,10 +302,10 @@ export function ParticipantsTable({
   )
 }
 
-/** Buscador: solo menciona los campos activos. */
-function searchPlaceholder(fields: ParticipantFieldsConfig) {
+/** Buscador: solo menciona los campos activos, y la referencia si el backend la envía. */
+function describeSearch(fields: ParticipantFieldsConfig, hasReferences: boolean) {
   // Correo y celular siempre están activos; el DNI se puede desactivar
-  const parts = ['nombre', 'teléfono', 'correo']
+  const parts = ['nombre', ...(hasReferences ? ['referencia'] : []), 'teléfono', 'correo']
   if (fields.dni.active) parts.push('DNI')
   const last = parts.pop()
   return `Buscar por ${parts.length ? `${parts.join(', ')} o ${last}` : last}`
@@ -332,12 +340,16 @@ function ParticipantRow({
   )
   // En un teléfono la tabla se desliza: invitar a mano y sus marcas van bajo el nombre, a la vista
   const isMobile = useIsMobile()
-  const canInvite = actions.canInviteManually && !isInvitationClosed(p)
+  // Con los datos retirados no hay a quién escribir: su etiqueta ya lo dice
+  const canInvite = actions.canInviteManually && !isInvitationClosed(p) && !p.anonimizado
   const showMobileLine =
     isMobile && (canInvite || missingContact.length > 0 || Boolean(p.invitacion_manual))
-  // Notas o DNI bajo el nombre. Sin solicitar DNI y sin notas, no se muestra nada.
+  // Notas o DNI bajo el nombre. Sin solicitar DNI (o con los datos retirados) y sin notas, nada.
   const subtitle =
-    p.notas_internas || (fields.dni.active ? (p.dni ? `DNI ${p.dni}` : 'Sin notas') : null)
+    p.notas_internas ||
+    (fields.dni.active && !p.anonimizado ? (p.dni ? `DNI ${p.dni}` : 'Sin notas') : null)
+  // Con los datos retirados va junto a su etiqueta: es lo que distingue a uno de otro
+  const subtitleReference = p.anonimizado ? '' : p.referencia
 
   return (
     <TableRow data-state={selected ? 'selected' : undefined}>
@@ -354,8 +366,8 @@ function ParticipantRow({
         <div className={styles.person}>
           <div className={styles.avatarWrap}>
             <InitialsAvatar name={p.nombre_completo} />
-            {/* El enlace del invitado permite responder por él: solo con permiso de envío (el de un cancelado o anulado no abre) */}
-            {actions.canSend && !isInvitationClosed(p) && (
+            {/* El enlace del invitado permite responder por él: solo con permiso de envío (el de un cancelado o anulado no abre, ni con los datos retirados) */}
+            {actions.canSend && !isInvitationClosed(p) && !p.anonimizado && (
               <Button
                 variant="ghost"
                 size="icon-xs"
@@ -400,9 +412,17 @@ function ParticipantRow({
                 </span>
               )}
             </div>
-            {subtitle && <div className={styles.sub}>{subtitle}</div>}
+            {(subtitle || subtitleReference) && (
+              <div className={styles.sub}>
+                <ReferenceTag reference={subtitleReference} />
+                {subtitleReference && subtitle && ' · '}
+                {subtitle && <span>{subtitle}</span>}
+              </div>
+            )}
             {/* En su línea: junto al nombre ensancharía la tabla y taparía las acciones */}
-            <div className={styles.revokedBadge}>
+            <div className={styles.linkBadges}>
+              <AnonymizedBadge participant={p} />
+              {p.anonimizado && <ReferenceTag reference={p.referencia} />}
               <RevokedLinkBadge participant={p} />
             </div>
             {showMobileLine && (
@@ -431,15 +451,22 @@ function ParticipantRow({
         </div>
       </TableCell>
       <TableCell>
-        <div className={styles.stack}>
-          {p.telefono ? (
-            <span className={styles.mono}>{p.telefono}</span>
-          ) : (
-            <span className={styles.muted}>Sin teléfono</span>
-          )}
-          <span className={styles.sub}>{p.correo || 'Sin correo'}</span>
-          {!isMobile && missingContactBadge}
-        </div>
+        {p.anonimizado && !p.telefono && !p.correo ? (
+          <span className={styles.muted}>
+            <span aria-hidden="true">—</span>
+            <span className={styles.srOnly}>Contacto retirado</span>
+          </span>
+        ) : (
+          <div className={styles.stack}>
+            {p.telefono ? (
+              <span className={styles.mono}>{p.telefono}</span>
+            ) : (
+              <span className={styles.muted}>Sin teléfono</span>
+            )}
+            <span className={styles.sub}>{p.correo || 'Sin correo'}</span>
+            {!isMobile && missingContactBadge}
+          </div>
+        )}
       </TableCell>
       <TableCell className={styles.passes}>
         <div

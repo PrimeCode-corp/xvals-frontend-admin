@@ -1,10 +1,12 @@
 import { RotateCcw } from 'lucide-react'
 
+import { CopyReferenceButton, ReferenceTag } from '@/shared/components/reference-tag'
 import { ToneBadge } from '@/shared/components/tone-badge'
 import { Button } from '@/shared/components/ui/button'
 import { Checkbox } from '@/shared/components/ui/checkbox'
 import { countLabel } from '@/shared/utils/count-label'
 
+import { AnonymizedBadge } from '../../../components/AnonymizedBadge'
 import { ParticipantStatusBadge } from '../../../components/ParticipantStatusBadge'
 import { RevokedLinkBadge } from '../../../components/RevokedLinkBadge'
 import type { DeletedParticipant } from '../../../types/deleted-participants.schemas'
@@ -14,6 +16,8 @@ import { CancellationNoticeBadge } from './CancellationNoticeBadge'
 
 interface IDeletedParticipantRowProps {
   participant: DeletedParticipant
+  /** Completa (quinceaños e invitado); `''` si no la tiene. */
+  reference: string
   selected: boolean
   onSelectedChange: (selected: boolean) => void
   onRestore: () => void
@@ -22,6 +26,7 @@ interface IDeletedParticipantRowProps {
 /** Un eliminado: quién es, quién lo eliminó y cuándo, y cómo estaba. */
 export function DeletedParticipantRow({
   participant: p,
+  reference,
   selected,
   onSelectedChange,
   onRestore,
@@ -49,10 +54,17 @@ export function DeletedParticipantRow({
           <div className={styles.badges}>
             <ParticipantStatusBadge status={p.estado} size="sm" />
             <RevokedLinkBadge participant={p} />
+            <AnonymizedBadge participant={p} />
             {p.mesa_anterior !== null && (
               <ToneBadge size="sm">Tenía la mesa {p.mesa_anterior}</ToneBadge>
             )}
             <CancellationNoticeBadge notice={p.aviso_cancelacion} />
+            {reference && (
+              <span className={styles.reference}>
+                <ReferenceTag reference={reference} />
+                <CopyReferenceButton reference={reference} />
+              </span>
+            )}
           </div>
         </div>
         <Button

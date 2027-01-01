@@ -2,7 +2,9 @@ import { Search, UserPlus } from 'lucide-react'
 import { useState } from 'react'
 import { toast } from 'sonner'
 
+import { useEventReference } from '@/modules/events'
 import { type Participant, ParticipantStatusBadge } from '@/modules/participants'
+import { ReferenceTag } from '@/shared/components/reference-tag'
 import { Button } from '@/shared/components/ui/button'
 import { Checkbox } from '@/shared/components/ui/checkbox'
 import {
@@ -55,12 +57,17 @@ interface IAssignGuestsProps {
 /** Se monta uno por apertura: cada mesa empieza con la búsqueda y las casillas limpias. */
 function AssignGuests({ table, participants, onDone }: IAssignGuestsProps) {
   const assign = useAssignTable()
+  const eventReference = useEventReference()
   // Estado de UI del diálogo: búsqueda, filtro y casillas (no es un formulario con campos)
   const [search, setSearch] = useState('')
   const [includeSeated, setIncludeSeated] = useState(false)
   const [selected, setSelected] = useState<ReadonlySet<number>>(new Set())
 
-  const candidates = assignCandidates(participants, table.id, { search, includeSeated })
+  const candidates = assignCandidates(participants, table.id, {
+    search,
+    includeSeated,
+    eventReference,
+  })
   // Solo cuenta lo que sigue siendo elegible (la lista se refresca por detrás)
   const eligibleIds = new Set(
     assignCandidates(participants, table.id, { search: '', includeSeated: true }).map((p) => p.id),
@@ -119,7 +126,11 @@ function AssignGuests({ table, participants, onDone }: IAssignGuestsProps) {
           </InputGroupAddon>
           <InputGroupInput
             type="search"
-            placeholder="Buscar por nombre"
+            placeholder={
+              participants.some((p) => p.referencia)
+                ? 'Buscar por nombre o referencia'
+                : 'Buscar por nombre'
+            }
             aria-label="Buscar invitados"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
@@ -151,7 +162,11 @@ function AssignGuests({ table, participants, onDone }: IAssignGuestsProps) {
                   disabled={!checked && remaining <= 0}
                   onCheckedChange={(next) => toggle(p.id, next)}
                 />
-                <span className={styles.candidateName}>{p.nombre_visible}</span>
+                {/* Debajo: al lado, el nombre se cortaría en un teléfono */}
+                <span className={styles.candidateText}>
+                  <span className={styles.candidateName}>{p.nombre_visible}</span>
+                  <ReferenceTag reference={p.referencia} />
+                </span>
                 {p.mesa && <span className={styles.candidateFrom}>Mesa {p.mesa.numero}</span>}
                 {p.estado !== 'confirmado' && (
                   <ParticipantStatusBadge status={p.estado} size="sm" />

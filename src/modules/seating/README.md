@@ -30,7 +30,7 @@ Todo es del evento de la URL (`useEventId` de `@/modules/events`): cada petició
 
 - Cuatro cifras (`summarizeSeating`): mesas y asientos, invitados sentados, asientos libres y sin mesa.
 - Una tarjeta por mesa (`TableCard`), por número: ocupación "x de N asientos", barra (verde y etiqueta "Completa" al llenarse), los sentados por nombre (el estado solo se marca si no es confirmado) y, con `seating.write`, quitar a un invitado, "Agregar invitados" (deshabilitado sin asientos) y el menú "⋯" (editar, eliminar).
-- "Agregar invitados" (`AssignGuestsDialog`): quienes no tienen mesa, confirmados primero, con búsqueda; opcionalmente también los de otras mesas (se mueven). No deja marcar más invitados que asientos libres.
+- "Agregar invitados" (`AssignGuestsDialog`): quienes no tienen mesa, confirmados primero, con su referencia y búsqueda por nombre o referencia (en las tarjetas y en "sin mesa" no cabe para todos: solo se ve con los datos retirados); opcionalmente también los de otras mesas (se mueven). No deja marcar más invitados que asientos libres.
 - "Nueva mesa" / "Editar mesa" (`TableFormDialog`, RHF + `tableFormSchema`): número (sugiere el siguiente), capacidad (10 por defecto) y nombre opcional.
 - "Invitados sin mesa": lista de quienes pueden asistir y aún no tienen mesa.
 - Sin permiso de escritura en el evento se ve todo sin ninguna acción.

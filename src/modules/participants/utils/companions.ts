@@ -17,8 +17,9 @@ const isSavedCompanion = (pass: ParticipantPass): pass is SavedCompanion =>
 export const savedCompanions = ({ pases }: Participant): SavedCompanion[] =>
   (pases ?? []).filter(isSavedCompanion)
 
-/** Hay dónde anotarlos (pases extra) o alguno que corregir. */
+/** Hay dónde anotarlos (pases extra) o alguno que corregir. Con los datos retirados, no. */
 export const canEditCompanions = (participant: Participant): boolean =>
+  !participant.anonimizado &&
   participant.estado !== 'cancelado' &&
   (participant.pases_asignados > 0 || savedCompanions(participant).length > 0)
 

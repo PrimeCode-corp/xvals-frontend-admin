@@ -1,4 +1,5 @@
 import type { Participant } from '@/modules/participants'
+import { matchesReference } from '@/shared/utils/reference'
 
 import type { SeatingTable } from '../types/seating.schemas'
 
@@ -71,6 +72,8 @@ interface ICandidateOptions {
   search: string
   /** También los que ya están en otra mesa (se moverían). */
   includeSeated: boolean
+  /** Para buscar también por la referencia completa. */
+  eventReference?: string
 }
 
 /**
@@ -80,14 +83,18 @@ interface ICandidateOptions {
 export function assignCandidates(
   participants: Participant[],
   tableId: number,
-  { search, includeSeated }: ICandidateOptions,
+  { search, includeSeated, eventReference = '' }: ICandidateOptions,
 ): Participant[] {
   const q = search.trim().toLowerCase()
   return participants
     .filter((p) => {
       if (willNotAttend(p) || p.mesa?.id === tableId) return false
       if (p.mesa && !includeSeated) return false
-      return !q || p.nombre_visible.toLowerCase().includes(q)
+      return (
+        !q ||
+        p.nombre_visible.toLowerCase().includes(q) ||
+        matchesReference(p.referencia, search, eventReference)
+      )
     })
     .sort(
       (a, b) =>

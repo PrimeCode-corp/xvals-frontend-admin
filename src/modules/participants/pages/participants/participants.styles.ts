@@ -27,7 +27,7 @@ export const participantsStyles = {
     'absolute -top-1.5 -right-1.5 size-[18px] rounded-full border bg-card text-muted-foreground shadow-xs hover:bg-accent hover:text-primary [&_svg:not([class*=size-])]:size-2.5',
   ),
   missingBadge: cn('ml-1.5 inline-block align-middle'),
-  revokedBadge: cn('mt-1 empty:hidden'),
+  linkBadges: cn('mt-1 flex flex-wrap items-center gap-1.5 empty:hidden'),
   // Móvil: invitar a mano y sus marcas, dentro del ancho visible de la tabla
   mobileLine: cn('mt-1.5 flex max-w-[calc(100vw-11.5rem)] flex-wrap items-center gap-1.5'),
   // Campo de un dato faltante (al editar)
@@ -71,6 +71,7 @@ export const participantsStyles = {
     'grid size-[38px] shrink-0 place-items-center rounded-[14px] bg-accent text-primary [&_svg]:size-[19px]',
   ),
   // Detalle de la invitación
+  anonymizedNotice: cn('mb-3'),
   detailGrid: cn('grid grid-cols-2 gap-2.5'),
   detailItem: cn('min-w-0 rounded-lg border bg-surface-2 px-3 py-2.5'),
   detailLabel: cn(
@@ -78,6 +79,7 @@ export const participantsStyles = {
   ),
   detailValue: cn('mt-0.5 block text-[13.5px] font-semibold wrap-anywhere text-foreground'),
   detailBadges: cn('flex flex-wrap items-center gap-1.5'),
+  detailReference: cn('flex items-center gap-1 font-mono'),
   sectionLabel: cn('mt-5 mb-2.5 font-display text-[19px] font-semibold text-foreground'),
   miniTable: cn('overflow-x-auto rounded-[10px] border'),
   message: cn('mt-3'),

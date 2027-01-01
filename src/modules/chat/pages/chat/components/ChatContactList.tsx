@@ -69,7 +69,9 @@ export function ChatContactList({ participants, selectedId, isLoading }: IChatCo
               <InitialsAvatar name={p.nombre_completo} />
               <span className={styles.contactMain}>
                 <span className={styles.contactName}>{p.nombre_visible}</span>
-                <span className={styles.contactSub}>{p.telefono || 'Sin celular'}</span>
+                <span className={styles.contactSub}>
+                  {p.telefono || (p.anonimizado ? 'Datos retirados' : 'Sin celular')}
+                </span>
               </span>
               <ParticipantStatusBadge status={p.estado} size="sm" />
             </button>

@@ -19,8 +19,16 @@ import { CHANNEL_LABELS, toastNoticeError } from './notice-toast'
  * registrar. Con un backend anterior ambas claves valen `false` y se confirma como siempre.
  */
 export function needsEnrollment(participant: Participant): boolean {
-  return !participant.inscripcion_registrada && participant.puede_inscribir
+  return !participant.inscripcion_registrada && canEnroll(participant)
 }
+
+/** Lo decide el backend. A quien se le retiraron los datos no se le vuelven a pedir. */
+export const canEnroll = (participant: Participant): boolean =>
+  participant.puede_inscribir && !participant.anonimizado
+
+/** Con los datos retirados y sin inscripción no se le puede confirmar: ya no hay cómo inscribirlo. */
+export const canConfirm = (participant: Participant): boolean =>
+  !participant.anonimizado || participant.inscripcion_registrada
 
 /** El backend rechazó confirmarlo (409): aún no tiene inscripción. */
 export function isNotEnrolledError(error: unknown): boolean {

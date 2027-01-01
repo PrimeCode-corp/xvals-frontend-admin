@@ -63,7 +63,9 @@ export function ParticipantDeliveries({
                 ? BLOCKED_INVITATION_HINT
                 : p.correo
                   ? `Enviar invitación a ${p.correo}`
-                  : 'Sin correo registrado')
+                  : p.anonimizado
+                    ? 'Se retiraron sus datos de contacto'
+                    : 'Sin correo registrado')
             }
             aria-label={`Enviar invitación por correo a ${p.nombre_visible}`}
             disabled={unavailableReason !== null || blocked || !p.correo || sendingEmail}

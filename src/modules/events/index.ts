@@ -9,6 +9,7 @@ export { UnlinkRequestNotice } from './components/unlink-request'
 // Hooks
 export { useActiveEvent } from './hooks/useActiveEvent'
 export type { IActiveEvent } from './hooks/useActiveEvent'
+export { useEventReference } from './hooks/useEventReference'
 export { useEventHref } from './hooks/useEventHref'
 export { useEventPermissions } from './hooks/useEventPermissions'
 export type { IEventPermissions, PanelCapability } from './hooks/useEventPermissions'

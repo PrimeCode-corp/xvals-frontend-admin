@@ -48,6 +48,18 @@ describe('DeliveriesPage', () => {
     expect(screen.queryByText('Ana Torres')).not.toBeInTheDocument()
   })
 
+  it('muestra la referencia del invitado y busca por ella', async () => {
+    const { user } = renderWithProviders(<DeliveriesPage />)
+    expect(await screen.findByText('4F2K')).toBeInTheDocument()
+
+    const search = screen.getByLabelText('Buscar envíos')
+    expect(search).toHaveAttribute('placeholder', 'Buscar destinatario, destino o referencia')
+    await user.type(search, 'KX7M-9WPD')
+    expect(screen.getAllByText('9WPD')).toHaveLength(2)
+    expect(screen.queryByText('4F2K')).not.toBeInTheDocument()
+    await user.clear(search)
+  })
+
   it('el envío masivo pide confirmación y muestra el resumen', async () => {
     const { user } = renderWithProviders(<DeliveriesPage />)
 

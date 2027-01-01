@@ -59,6 +59,15 @@ describe('filterAttendance', () => {
     expect(filterAttendance(GUESTS, 'todos', '51')).toEqual([])
   })
 
+  it('busca por la referencia, sola o con la del quinceaños abierto', () => {
+    const search = (text: string) => names(filterAttendance(GUESTS, 'todos', text, 'KX7M'))
+    expect(search('9wpd')).toEqual(['Carla Ruiz'])
+    expect(search('KX7M-9WPD')).toEqual(['Carla Ruiz'])
+    expect(search('B9TR-9WPD')).toEqual([])
+    // Sigue dentro del filtro
+    expect(filterAttendance(GUESTS, 'por_llegar', '9WPD', 'KX7M')).toEqual([])
+  })
+
   it('combina el filtro con la búsqueda', () => {
     expect(filterAttendance(GUESTS, 'por_llegar', 'carla')).toEqual([])
     expect(names(filterAttendance(GUESTS, 'ingresaron', 'carla'))).toEqual(['Carla Ruiz'])

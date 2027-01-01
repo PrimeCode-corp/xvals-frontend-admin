@@ -29,6 +29,7 @@ import { cn } from '@/shared/utils/cn'
 
 import type { EditableParticipantStatus, Participant } from '../../../types/participants.schemas'
 import { canEditCompanions } from '../../../utils/companions'
+import { canConfirm, canEnroll } from '../../../utils/enrollment'
 import { isInvitationClosed } from '../../../utils/invitation-link'
 import { hasMissingData } from '../../../utils/participants-stats'
 import {
@@ -43,7 +44,7 @@ export interface IParticipantActions {
   onDelete: (participant: Participant) => void
   onCopyLink: (participant: Participant) => void
   onChangeStatus: (participant: Participant, status: EditableParticipantStatus) => void
-  /** Registra la inscripción del invitado en su nombre (solo si `puede_inscribir`). */
+  /** Registra la inscripción del invitado en su nombre (solo si `canEnroll`). */
   onEnroll: (participant: Participant) => void
   /** Pide al invitado sus datos faltantes (solo si tiene `datos_faltantes`). */
   onRequestData: (participant: Participant) => void
@@ -113,6 +114,8 @@ export function ParticipantRowActions({
   const canRequestData = canSend && !closed
   const canClear = !cancelled && p.respuesta_vigente_id != null
   const canRevert = !cancelled && Boolean(p.puede_revertir)
+  // Con los datos personales retirados, solo queda por editar lo demás
+  const editLabel = p.anonimizado ? 'Editar estado y pases' : 'Editar datos'
   const hasHistory = (p.total_respuestas ?? 0) > 0
   // Recordatorio a un pendiente por WhatsApp Web: lo envía la persona desde su WhatsApp, sin WABA
   const reminderUrl =
@@ -143,7 +146,7 @@ export function ParticipantRowActions({
   return (
     <div className={styles.rowActions}>
       {/* Con borde: destaca la acción para quien no puede confirmar desde su celular */}
-      {p.puede_inscribir && (
+      {canEnroll(p) && (
         <Button
           variant="outline"
           size="icon"
@@ -190,8 +193,8 @@ export function ParticipantRowActions({
         variant="ghost"
         size="icon"
         className={cn(styles.iconButton, styles.primaryButton)}
-        title="Editar datos"
-        aria-label={`Editar datos de ${p.nombre_visible}`}
+        title={editLabel}
+        aria-label={`${editLabel} de ${p.nombre_visible}`}
         onClick={() => onEdit(p)}
       >
         <Pencil />
@@ -251,7 +254,7 @@ export function ParticipantRowActions({
               <Users /> Acompañantes
             </DropdownMenuItem>
           )}
-          {!cancelled && p.estado !== 'confirmado' && (
+          {!cancelled && p.estado !== 'confirmado' && canConfirm(p) && (
             <DropdownMenuItem onClick={() => onChangeStatus(p, 'confirmado')}>
               <CircleCheck /> Marcar como confirmado
             </DropdownMenuItem>

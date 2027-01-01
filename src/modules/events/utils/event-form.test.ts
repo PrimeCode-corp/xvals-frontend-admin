@@ -7,6 +7,12 @@ import { toEventChanges, toEventFormValues } from './event-form'
 
 const initial = toEventFormValues(eventSchema.parse(withPermissions(TEST_EVENT)))
 
+describe('toEventFormValues', () => {
+  it('no incluye la referencia: es de solo lectura y no se envía', () => {
+    expect(initial).not.toHaveProperty('referencia')
+  })
+})
+
 describe('toEventChanges', () => {
   it('sin cambios, no envía ningún campo', () => {
     expect(toEventChanges(initial, { ...initial })).toEqual({})
